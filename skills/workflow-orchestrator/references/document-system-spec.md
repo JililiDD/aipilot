@@ -25,15 +25,17 @@ While a change is in flight, it never edits the state documents. Merge-back (§6
 | `memory/agent-guideline.md` | State | Project-specific workflow overrides. It never holds plugin-wide defaults. | User; `note-keeper` |
 | `work-items/*.md` | Change | One bounded change, full lifecycle | Five sections, one owner each (§3) |
 | `work-items/merged/` | Change archive | Merged work-items. They are the detailed history. | `workflow-orchestrator` (merge-back) |
-| `CHANGELOG.md` | History | One line per merge-back (timestamp, summary, work-item filename). One `RELEASE <version or channel> — <timestamp>` line per confirmed release. The next release scope derives from the latest such line. | `workflow-orchestrator`; `release-builder` (marker line only) |
+| `CHANGELOG.md` | History | One line per merge-back (timestamp, summary, work-item filename). One marker per confirmed release (below). | `workflow-orchestrator`; `release-builder` (marker line only) |
 | `BACKLOG.md` | Pre-requirement | Deferred ideas. They are not requirements until `product-spec-builder` promotes them. | Any stage, with the user's explicit confirmation |
 | `design-assets/` | Design evidence | Direction-exploration artifacts referenced by the Design Spec or a Design section | `design-spec-builder` |
+
+**Release marker**: use `RELEASE <version or channel> — <timestamp>` for a full release. For a partial release, add `; pending=["<filename>"]` on the same line. The JSON array lists every unshipped work-item from the eligible set, once by filename. Omit the suffix when none remain. Only merge-back lines count as new work, never filenames inside a marker.
 
 Memory files are small by design: every skill reads the whole file when it is present.
 
 **Memory lifecycle is lazy.** A reader treats a missing directory or file as an empty memory category. Reading never creates either one. The skill recording the first entry creates `memory/` and the target file. The new file holds `# Decisions` or `# Lessons` and the first dated entry. `note-keeper` owns the structure of `agent-guideline.md`.
 
-**Work-item directories are invariant infrastructure**: before you create or move a work-item, ensure that `work-items/` and `work-items/merged/` exist. Repair a missing directory. Never treat it as a missing project decision.
+**Work-item directories are invariant infrastructure**: before an authorized creation or move, ensure that `work-items/` and `work-items/merged/` exist. Repair a missing directory. Never treat it as a missing project decision.
 
 ## 3. Work-Item Convention
 
@@ -48,7 +50,7 @@ Memory files are small by design: every skill reads the whole file when it is pr
 3. Otherwise, list the active items:
    - If one item is a plausible candidate, state it and get the user's confirmation in one line before writing.
    - If several items are plausible, ask which one.
-4. If no active item is plausible, the requirement stage has not happened. Route to `product-spec-builder`.
+4. To derive a new item from a confirmed master spec or roadmap, follow §4. Otherwise, if no active item is plausible, route to `product-spec-builder`.
 
 Never write into a work-item without one of these resolutions. Writing into the wrong change's file is the costliest mistake in this system.
 
@@ -93,7 +95,7 @@ Each skill writes only its own section and reads all of them. If an upstream sec
   - a milestone summary, only for work with distinct stages or releases.
 - **Requirement**: the context, the scope with its product non-goals, the behavior or bug symptom, and the Acceptance Criteria. Assumptions, Open Questions, Deferred Choices, and the **Impact on Product-Spec** merge map appear only when they have content. `product-spec-builder` defines the subsections.
 - **Design** (only with a UI surface): design deltas, Design Acceptance Criteria, and the **Impact on Design-Spec** merge map. In-flight design decisions live here, not in `design-spec.md`.
-- **Plan**: approach decisions, stories and tasks with verification, execution granularity, reuse notes, and implementation non-goals. It references acceptance criteria from Requirement and Design. It never invents them. A Plan may also hold an Architecture subsection. `dev-plan-builder`'s `planning-rules.md` defines when. If a change introduces a new page or screen, its Plan opens with **Story 0**. Story 0 is a visual-direction smoke. `dev-plan-builder`'s `planning-rules.md` defines its markers.
+- **Plan**: approach decisions, stories and tasks with verification, execution granularity, reuse notes, and implementation non-goals. It references acceptance criteria from Requirement and Design. It never invents them. A Plan may also hold an Architecture subsection. `dev-plan-builder`'s `planning-rules.md` defines when. If a change introduces a new page or screen, its first story is **Story 0**. Story 0 is a visual-direction smoke. `dev-plan-builder`'s `planning-rules.md` defines its markers.
 - **Execution Record**: what was actually done, with evidence, reviews, and remaining risks. `dev-builder` also records the `code-reviewer` results here. `dev-builder`'s Execution Record Format defines the entries.
 
 Plans use one vocabulary: **Phase → User Story** (user-visible) **or Task Group** (invisible work) **→ Task**. Every task carries its own verification.
@@ -101,6 +103,8 @@ Plans use one vocabulary: **Phase → User Story** (user-visible) **or Task Grou
 ## 4. Routing: Phase Map or Direct
 
 A phase map exists only when the change contains a **verification dependency**. A verification dependency means that part A must be built and verified before part B can meaningfully start. "Big" is not the criterion. `dev-plan-builder` makes this decision and states it (`planning-rules.md`). Each phase maps 1:1 to a work-item.
+
+Without such a dependency, use one work-item. For a confirmed master spec without a work-item, `dev-plan-builder` derives that item directly. Use the same section owners and traceability rules as for phase-derived items (§3). Omit the phase metadata and roadmap.
 
 ## 5. Execution Granularity
 
@@ -116,7 +120,7 @@ In a project without a repository, `dev-builder` cannot commit. Nobody asks for 
 
 ## 6. Merge-back
 
-After `code-reviewer` passes a work-item, `workflow-orchestrator` performs merge-back. Merge-back is one uninterrupted bookkeeping step inside the build–review loop. It needs no extra user confirmation. `workflow-orchestrator` does these steps:
+After the final code review passes and `dev-builder` records Completion, `workflow-orchestrator` performs merge-back. Merge-back is one uninterrupted bookkeeping step inside the build–review loop. It needs no extra user confirmation. `workflow-orchestrator` does these steps:
 
 1. If the Requirement has an **Impact on Product-Spec** map, apply it to update `product-spec.md`. Write only the state-level outcome, with no interview detail. Without the map, leave `product-spec.md` unchanged.
 2. If a Design section exists, apply the **Design section deltas / Impact on Design-Spec** to update `design-spec.md`.
@@ -128,12 +132,16 @@ After `code-reviewer` passes a work-item, `workflow-orchestrator` performs merge
 
 If a work-item is still in the top level, its merge-back is unfinished. Until then, the work-item is the authoritative source for its change. The state documents lag behind it by design. This lag is never a staleness defect.
 
-**Self-healing**: at every `workflow-orchestrator` start, before any routing, scan the top level of `work-items/` for items whose merge-back was interrupted. Either of these signs shows an interrupted merge-back:
+**Self-healing**: before routing, check for interrupted merge-back by exact work-item filename. In read-only scope (§7), report gaps without repairing them. Check these cases:
 
-- the frontmatter already says `status: merged`;
-- the Execution Record shows a passed final code review with no CHANGELOG entry.
+- In the top level of `work-items/`, check for a passed final code review with or without a matching `CHANGELOG.md` entry. A merge-back line or `status: merged` on a top-level item also signals an interruption.
+- After the move, check `work-items/merged/` against phase pointers not yet marked `merged`. For in-repo documents, check staged, unstaged and untracked archive moves for a missing step 7, even without a phase.
 
-Complete the remaining merge-back steps of each such item first.
+Require a passing final review of the current work and its Completion entry. A story review alone never qualifies. If evidence is missing or conflicting, report the gap and stop before writing. This includes duplicate entries or copies in both directories.
+
+Before recovery, verify the applicable steps against the current documents. For step 7, first check whether the recorded policy and repository allow a commit. If so, verify the work branch, git history and pending diff. If the branch, changes or authority are uncertain, stop and report them. Never repeat a commit or include unrelated changes.
+
+Resume only unfinished steps, in order. Apply only missing deltas from the impact maps. If later edits conflict, stop rather than overwrite them. Never append a second merge-back line or overwrite an archived item. For step 6, update only the matching phase.
 
 ## 7. Shared Conventions
 
@@ -200,11 +208,12 @@ Complete the remaining merge-back steps of each such item first.
   Preserve existing IDs during revisions, and never renumber an item already referenced downstream. For a new item, assign the next unused number.
 - **File naming**: ecosystem files keep their conventional capitals (`CHANGELOG.md`, `BACKLOG.md`, `AGENTS.md`, `README.md`). All other names are lowercase kebab-case, including state documents, directories, and work-items.
 - **Reading is idempotent**: each skill's Required Reading lets the skill work without orchestrator priming (direct invocation, clean-context agents, goal runs). Required Reading is not a re-read command. If a file is already in context and unchanged, it counts as read.
+- **Write authority (all skills)**: the request, role and host permissions must all allow each write. A status query is read-only. In read-only scope, inspect only permitted inputs and reply without side effects. Report missing state or pending repairs instead of initializing, repairing, recording memory or committing. This takes precedence over startup, recovery and automatic routing, including direct skill calls and Goal Wraps.
 - **Document root resolution**: every `docs/aipilot/` path in this specification and in all skills means the resolved documents root. Resolve the documents root in this order:
   1. a `Documents root:` line under an `## AIPilot` heading in the project-root `AGENTS.md`;
   2. else, `docs/aipilot/` in the project.
 
-  Read `AGENTS.md` explicitly by path. Never rely on the runtime's auto-loaded context for the pointer. Never search `CLAUDE.md` or other runtime files for it. The `workflow-orchestrator` cold start writes the pointer. If a skill finds neither the pointer nor `docs/aipilot/`, it routes to that cold start instead of proceeding.
+  Read `AGENTS.md` explicitly by path. Never rely on the runtime's auto-loaded context for the pointer. Never search `CLAUDE.md` or other runtime files for it. The `workflow-orchestrator` cold start writes the pointer. If neither the pointer nor `docs/aipilot/` exists, check write authority. In read-only scope, report the missing root. With write authority, route to cold start.
 - **Ask before acting (all skills)**: when material uncertainty exists about scope, behavior, data, risk tolerance, or direction, ask first. Then **wait for the answers before creating documents, writing content, or changing code**. A later summary of open questions is not asking, and neither is asking the user, after the work exists, to confirm a decision you made. Which decisions need the user is your judgment: ask those before writing. For example, a class name rarely needs the user; one that clashes with an existing name may.
 
   Settle the other decisions yourself as recorded assumptions. Do not ask for confirmation of them afterwards. Unresolved items become Open Questions only when the user explicitly declines or defers them.

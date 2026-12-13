@@ -20,13 +20,9 @@ Two **detectors** prompt you to look for that dependency. By themselves, they ro
    - packaging/release.
 
    Multiple categories *without* a verification dependency between them stay one work-item.
-2. **Size estimate**: the breakdown looks likely to exceed ~10 tasks or one reviewable sitting. You can fully measure this only mid-breakdown. That is why it also triggers the escalation valve.
+2. **Size estimate**: the breakdown looks likely to exceed ~10 tasks or one reviewable sitting. If it grows during breakdown, check for a verification dependency again.
 
-Fast lanes:
-
-- If the scope type is New Product, always choose Roadmap.
-- If the scope type is Bug Fix or a bounded Refactor, always choose Breakdown.
-- On ambiguity, choose Breakdown. The valves correct it cheaply.
+Scope type and size never decide the route. A small bug fix can need a verified prerequisite. A new product can fit one work-item. On ambiguity, choose Breakdown. Escalate only when you find a verification dependency.
 
 ## Phase Shapes
 
@@ -121,7 +117,7 @@ For example, a new queue, a new external API, a split service, or a database cha
 
 **Architecture tests**: if the subsection holds a Component view and the language has an architecture-test tool, check `memory/decisions.md` first. Ask whether to test the view's dependencies only when no answer is recorded. Such a test fails when the code adds a dependency that the view does not show. Recommend yes. Examples of the tool are ArchUnit for Java, dependency-cruiser for JS/TS, and import-linter for Python. Tell the user: "I will ask about architecture dependency tests only once per project. If you decline, I will not suggest them again. Ask me later to add them if you change your mind." On yes, add the tests as their own task group. Record the answer in `memory/decisions.md`, and do not ask again automatically. After a yes, each later Plan that alters a Component view also adds or updates the tests of that view. A recorded no skips the tests without another question. If the user later requests the tests, honor the request and supersede a recorded refusal.
 
-**New product**: in Roadmap Mode, write `architecture.md` per `architecture-template.md`. Give it every view that the product needs. Phase work-items then compare their changes with it.
+**New product**: write `architecture.md` per `architecture-template.md`, with or without a roadmap. Give it every view that the product needs. Work-items then compare their changes with it.
 
 **Missing baseline**: when the trigger fires and `architecture.md` does not exist, do these steps:
 

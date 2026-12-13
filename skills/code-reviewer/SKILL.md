@@ -60,8 +60,8 @@ Project-document paths are relative to the resolved documents root. The constitu
   - the coherence of the whole change across stories.
   - the Exit Criteria were run fresh.
   - every Requirement or Design AC is accounted for.
-  - the Execution Record is complete.
-  - the accumulated P3 findings are settled.
+  - the Execution Record is complete through verification. The builder adds Completion after the final pass.
+  - all accumulated and new P3 findings are settled, including those outside the latest diff.
 
   For a **single-story work-item**, the story review and the final review may run as one round. That round checks both the `Done when:` line and the Exit Criteria.
 
@@ -74,7 +74,7 @@ Project-document paths are relative to the resolved documents root. The constitu
   - **P2**: a real defect within the review scope.
   - **P3**: minor.
 
-  Interim reviews block only on P0–P2. P3 findings accumulate, and the final review settles them.
+  Interim reviews block only on P0–P2. Report P3 findings for the builder to accumulate. A P3 is settled only by a verified fix or the user's explicit acceptance of that finding in the Execution Record. Silence or deferral is not acceptance.
 - The Execution Record shows the findings that the user has accepted. These findings are **not re-raised without new information**.
 - A change that the task does not need, or an existing test weakened, skipped, or deleted without a requirement change, is a finding. Examples of an unneeded change are a refactor, reformat, rename, or comment edit elsewhere. Both rules come from the `dev-builder` Engineering Rules.
 - Implemented behavior with no traceable AC is itself a finding. It shows scope creep or a missing requirement. Flag it for routing. Never rewrite documents to fit the code.
@@ -143,7 +143,7 @@ When the builder disputes a finding instead of fixing it, and the same disagreem
 
 Structure your reply in these parts:
 
-- the verdict: pass or fail. **Pass means no open P0–P2 within the given review scope**. A fail lists the blocking findings.
+- the verdict: pass or fail. All reviews require no open P0–P2 within scope to pass. Any unsettled P3 also blocks a final or combined review. A fail lists the blocking findings.
 - the findings, grouped by severity. Give each finding its location and its attached requirement, AC, or risk.
 - the out-of-scope notes, which are non-blocking.
 - the evidence that you spot-checked.

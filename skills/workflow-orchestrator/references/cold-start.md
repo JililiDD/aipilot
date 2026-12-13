@@ -1,6 +1,6 @@
 # Cold Start
 
-This procedure runs once for a project with no documents root. It runs whether the session began with `/aipilot` or with a natural-language request.
+Run this procedure only with write authority (constitution §7) and no documents root. The same rule applies to `/aipilot` and natural-language requests.
 
 1. Ask one low-risk question in the constitution §7 format: "Where should project documents live?" Offer these options:
    - **A. `docs/aipilot/` inside this repo (recommended)**. This location is version-controlled and travels with the code.
@@ -12,5 +12,5 @@ This procedure runs once for a project with no documents root. It runs whether t
 
    Then respect the choice.
 3. Write `Documents root: <path>` under an `## AIPilot` heading in the project-root `AGENTS.md`. If the file is missing, create it with just this section. Never overwrite existing content. Courtesy (optional): if a `CLAUDE.md` exists and does not reference `AGENTS.md`, suggest adding an `@AGENTS.md` import line. With this line, plain Claude Code sessions also see `AGENTS.md`.
-4. Create `work-items/`, `work-items/merged/`, and `design-assets/` at the resolved root. Do not create an empty `memory/` directory or empty memory files. `memory/` and its files are created lazily by the skill that records their first entry. The constitution stays in the plugin.
+4. Create `work-items/`, `work-items/merged/`, and `design-assets/` at the resolved root. Do not create an empty `memory/` directory or empty memory files. These are created lazily by the skill that records their first entry. The constitution stays in the plugin.
 5. Route to `product-spec-builder`. Pass the user's request as the initial requirement statement.

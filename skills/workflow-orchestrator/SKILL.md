@@ -11,17 +11,18 @@ Move AIPilot work forward one stage at a time. Keep the document state intact an
 
 Do these steps in every session:
 
-1. Read the constitution.
-2. Resolve the documents root (§7) and report it once. If there is no pointer and no `docs/aipilot/`, run `references/cold-start.md` first.
-3. At the documents root, ensure `work-items/` and `work-items/merged/` exist.
-4. Finish any interrupted merge-back (§6) before routing.
-5. Read the following:
+1. Read the constitution. Check write authority (§7). Resolve the documents root within the permitted scope and report it once.
+2. For a read-only request or environment, inspect only the permitted state. Report the requested information and any relevant gaps, then return. Do not run cold start, create directories, repair merge-back or start another stage.
+3. If there is no pointer and no `docs/aipilot/`, run `references/cold-start.md` first.
+4. At the documents root, ensure `work-items/` and `work-items/merged/` exist.
+5. Finish any interrupted merge-back (§6) before routing.
+6. Read the following:
    - the state documents;
    - memory;
    - the active work-items;
    - `BACKLOG.md` when deferred items may shape the next step;
    - `memory/agent-guideline.md`.
-6. Apply the project overrides in `memory/agent-guideline.md` to everything below.
+7. Apply the project overrides in `memory/agent-guideline.md` to everything below.
 
 ## Route
 
@@ -55,14 +56,15 @@ One main agent runs every stage and writes all code. Sub-agents are clean-contex
 
    A Goal Wrap uses whole-work-item granularity, so it has no reporting stops. It runs until the work-item's merge-back. A Goal Wrap asks nothing after this intake. It stops only for these blockers:
    - a Plan Stop Condition;
+   - no viable approach within the allowed scope after routing to the responsible owner;
    - a code review that will not converge;
    - a defect that cannot be reproduced, or a Diagnosis dead end;
    - a route that would change content the user confirmed (§7 Routing).
 
    Record the chosen execution mode for this session. Name it in every later handoff for this change. Let it govern every later stop. The original request never waives the stops of (a) or (b). With no execution mode recorded in this session, use (a) until the user asks for more autonomy (gate 3). This case includes a resumed session, a new product, and a roadmap phase that starts with no recorded execution mode.
 2. **Granularity.** Before `dev-builder`, ask the user to confirm the Plan's execution granularity for this session, and wait for the reply. Skip this when the user already chose or confirmed it this session. For example, the user may have chosen it at the (b) intake or in the planning question batch. Under a Goal Wrap, state the granularity and proceed. The handoff names the target and the granularity. The granularity is the one confirmed this session, or whole work-item under a Goal Wrap.
-3. **Continue.** Continue-style words, in any language, authorize one next stage. "Keep going" is not permission for multi-stage automation. For open-ended requests in any language ("do everything", "all remaining phases"), ask whether to run them as a `dev-plan-builder` Goal Wrap. The Goal Wrap starts only after the user confirms goal mode. The rules of the Goal Wrap say which stops it waives.
-4. **Build–review loop.** Inside the loop between `dev-builder` and `code-reviewer`, never stop to ask about code review findings. Fix them, reverify, and repeat the code review until it passes. A blocker still stops the run for the user. Outside a Goal Wrap, the granularity's reporting stops also apply. After the final code review passes, perform merge-back (§6) without asking. A Story 0 marked `[stop: user-confirm]` stops at every granularity. Only a planning-time `[stop: skip]` waives this stop.
+3. **Continue.** Continue-style words, in any language, authorize one next stage. "Keep going" is not permission for multi-stage automation. For open-ended requests in any language, ask whether to run them as a `dev-plan-builder` Goal Wrap. Examples include "do everything" and "all remaining phases". The Goal Wrap starts only after the user confirms goal mode. The rules of the Goal Wrap say which stops it waives.
+4. **Build–review loop.** Inside the loop between `dev-builder` and `code-reviewer`, never stop to ask about code review findings. Record interim P3 findings for final review. Fix blocking findings, reverify, and repeat the code review until it passes. A blocker still stops the run for the user. Outside a Goal Wrap, the granularity's reporting stops also apply. After the final pass and Completion entry, perform merge-back (§6) without asking. A Story 0 marked `[stop: user-confirm]` stops at every granularity. Only a planning-time `[stop: skip]` waives this stop.
 5. **Stage boundaries.** Everywhere else, apply constitution §8 exactly.
 
 Never skip any of these:

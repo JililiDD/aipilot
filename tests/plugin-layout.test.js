@@ -63,7 +63,8 @@ test('dev-builder self-reviews each task and keeps approach decisions implementa
   assert.ok(devBuilder.includes('do not improve unrelated code or invent alternative approaches'));
   assert.ok(devBuilder.includes('only to implementation-level alternatives'));
   assert.ok(devBuilder.includes('Do not treat changing or redesigning those specifications as an implementation approach'));
-  assert.ok(devBuilder.includes('If fewer than two viable candidates remain'));
+  assert.ok(devBuilder.includes('If exactly one viable candidate remains, skip ranking.'));
+  assert.ok(devBuilder.includes('Still apply Evidence, Decide and Record, including any required user decision.'));
   assert.ok(devBuilder.includes('Under an active Goal Wrap, do not stop for an implementation approach decision'));
   assert.ok(!devBuilder.includes("the same carve-out precedent as Story 0's stop marker"));
 });
@@ -388,6 +389,21 @@ const read = relativePath => fs.readFileSync(path.join(root, relativePath), 'utf
 const CONSTITUTION = 'skills/workflow-orchestrator/references/document-system-spec.md';
 const GOAL_WRAP = 'skills/dev-plan-builder/references/goal-wrap.md';
 
+test('read-only startup returns before cold start, directory repair or merge-back', () => {
+  const start = read('skills/workflow-orchestrator/SKILL.md').split('## Start')[1].split('## Route')[0];
+  const spec = read(CONSTITUTION);
+  assert.match(spec, /A status query is read-only\..*reply without side effects/);
+  assert.ok(spec.includes('In read-only scope, report the missing root.'));
+  assert.ok(read('skills/workflow-orchestrator/references/cold-start.md').includes('only with write authority'));
+  assert.ok(read('commands/aipilot.md').includes("as the user's request, including any limits"));
+  const guard = start.indexOf('then return.');
+  assert.ok(guard > 0);
+  assert.match(start.slice(0, guard), /Check write authority[\s\S]*read-only request or environment/);
+  for (const action of ['run `references/cold-start.md`', 'ensure `work-items/`', 'Finish any interrupted merge-back']) {
+    assert.ok(start.indexOf(action) > guard, `${action} must follow the read-only return`);
+  }
+});
+
 test('a change that bypasses the orchestrator still gets its startup and execution-mode question', () => {
   const productSpecBuilder = read('skills/product-spec-builder/SKILL.md');
   const orchestrator = read('skills/workflow-orchestrator/SKILL.md');
@@ -449,6 +465,18 @@ test('a Goal Wrap stops only where Gate 1 lists, and the wrap rules point there'
   assert.ok(!orchestrator.includes('the reporting stops of the granularity chosen'));
   assert.ok(goalWrap.includes('A Goal Wrap stops only where `workflow-orchestrator` Gate 1 lists'));
   assert.ok(!goalWrap.includes('waived until'), 'the wrap must not keep its own stop list');
+});
+
+test('only a verification dependency selects a roadmap, including during breakdown', () => {
+  const planner = read('skills/dev-plan-builder/SKILL.md');
+  const rules = read('skills/dev-plan-builder/references/planning-rules.md');
+  assert.doesNotMatch(rules, /always choose (Roadmap|Breakdown)|size.*triggers the escalation valve/i);
+  assert.ok(rules.includes('Scope type and size never decide the route.'));
+  assert.ok(rules.includes('with or without a roadmap'));
+  assert.ok(planner.includes('With a verification dependency, select **Roadmap Mode**.'));
+  assert.match(planner, /Without one, select \*\*Breakdown Mode\*\*\..*derive one work-item.*Omit the phase number/);
+  assert.match(planner, /\*\*Escalation\*\*:.*only when a verification dependency.*not conversion/);
+  assert.ok(read(CONSTITUTION).includes('Use the same section owners and traceability rules as for phase-derived items'));
 });
 
 test('a multi-phase Goal Wrap needs an explicit goal-mode choice and runs without per-phase interruptions', () => {
@@ -592,7 +620,12 @@ test('project tests run in tiers: fast per story, touched-module full tier at th
   assert.ok(planningRules.includes('`Tests: full` when it touches shared modules'));
   // A Plan with no story layer has nowhere to put a story tier, so the work-item's full tier and Exit Criteria cover it.
   assert.ok(planningRules.includes('the Exit Criteria take the place of `Done when:`. No `Tests:` line is needed'));
-  assert.ok(template.includes('Tests: <fast | full>'));
+  const stories = template.split(/^### /m).filter(section => /^(?:User Story|Task Group|Story) \d+:/.test(section));
+  assert.ok(stories.length >= 3, 'check Story 0 and both sample stories');
+  for (const story of stories) {
+    assert.match(story, /^Tests: <fast \| full>\r?$/m);
+    assert.match(story, /^Done when: .+/m);
+  }
   assert.ok(template.includes('the full test tier passes in a fresh run'));
   assert.ok(devPlanBuilder.includes('the Plan names no test tiers or a story names no `Tests:` tier'));
   assert.ok(devBuilder.includes('run the test tier the story names'));
@@ -693,11 +726,29 @@ test('builder and reviewer agree on the review anchor under every commit policy'
   assert.ok(reviewer.includes("Under `Commit policy: manual`, the anchor is the work-item's starting ref plus the files changed since the previous round"));
 });
 
-test('an interrupted merge-back is detected by the final review, not by a story review', () => {
-  const constitution = read(CONSTITUTION);
+test('merge-back recovery covers both sides of the move without replaying completed steps', () => {
+  const recovery = read(CONSTITUTION).split('**Self-healing**:')[1].split('## 7.')[0];
+  assert.ok(recovery.includes('a passing final review of the current work and its Completion entry'));
+  assert.ok(recovery.includes('A story review alone never qualifies.'));
+  assert.match(recovery, /top level.*final code review with or without a matching `CHANGELOG.md` entry/);
+  assert.match(recovery, /`work-items\/merged\/` against phase pointers not yet marked `merged`/);
+  assert.ok(recovery.includes('archive moves for a missing step 7, even without a phase'));
+  assert.ok(recovery.includes('If evidence is missing or conflicting, report the gap and stop before writing.'));
+  assert.ok(recovery.includes('Resume only unfinished steps, in order.'));
+  assert.ok(recovery.includes('Never append a second merge-back line or overwrite an archived item.'));
+  assert.ok(recovery.includes('Never repeat a commit or include unrelated changes.'));
+});
 
-  // Story reviews also pass and are recorded, so "a passed review" would merge a half-built work-item.
-  assert.ok(constitution.includes('a passed final code review with no CHANGELOG entry'));
+test('successive partial releases carry every unshipped item across the latest marker', () => {
+  const spec = read(CONSTITUTION);
+  const release = read('skills/release-builder/SKILL.md');
+  assert.match(spec, /partial release.*; pending=\[.*\].*on the same line/);
+  assert.ok(spec.includes('Omit the suffix when none remain.'));
+  assert.ok(release.includes("combine the last marker's `pending` filenames with all merge-back lines after that marker"));
+  assert.ok(release.includes('the entire eligible set minus the confirmed scope, including any earlier items still unshipped'));
+  assert.ok(release.includes('If the pending list is malformed or contradicts the history, block the release.'));
+  assert.ok(release.includes('explicit user confirmation of this release and its exact scope'));
+  assert.ok(release.includes('If this release is already recorded, do not append another marker.'));
 });
 
 test('every design question in the bank is asked as multiple choice', () => {
@@ -853,6 +904,17 @@ test('every question comes before the spec is written, and the review offer come
   assert.ok(productSpecBuilder.includes('If a decision still needs the user, ask about it before writing (constitution §7), never in the stage report'));
 });
 
+test('zero viable candidates block implementation even during autonomous planning', () => {
+  const builder = read('skills/dev-builder/SKILL.md');
+  const gate = builder.split('2. **Gate**:')[1].split('3. **Rank**')[0];
+  assert.doesNotMatch(gate, /fewer than two viable candidates/);
+  assert.match(gate, /no viable candidate remains.*Do not rank, choose or implement a rejected candidate/);
+  assert.match(gate, /Route the blocking constraint.*stop and report the blocker, even under a Goal Wrap/);
+  assert.ok(read('skills/dev-plan-builder/SKILL.md').includes('return the failed gates to the main agent instead of a ruling'));
+  assert.ok(read('skills/dev-plan-builder/references/plan-section-template.md').includes('no viable approach remains after routing'));
+  assert.ok(read('skills/workflow-orchestrator/SKILL.md').includes('no viable approach within the allowed scope after routing'));
+});
+
 test('implementation approaches are explored, gated, ranked, and chosen by the builder', () => {
   const devBuilder = read('skills/dev-builder/SKILL.md');
   const devPlanBuilder = read('skills/dev-plan-builder/SKILL.md');
@@ -991,6 +1053,17 @@ test('a UI request that breaks common conventions is challenged before it is bui
   assert.ok(orchestrator.includes('every UI request a convention overrode (the request, what was built, and why)'));
 });
 
+test('P3 findings can wait through interim reviews but block final and combined reviews until settled', () => {
+  const reviewer = read('skills/code-reviewer/SKILL.md');
+  const builder = read('skills/dev-builder/SKILL.md');
+  assert.ok(reviewer.includes('Interim reviews block only on P0–P2.'));
+  assert.ok(reviewer.includes('Any unsettled P3 also blocks a final or combined review.'));
+  assert.ok(reviewer.includes("only by a verified fix or the user's explicit acceptance of that finding in the Execution Record"));
+  assert.ok(builder.includes('Record interim P3 findings in the Execution Record and carry them to final review.'));
+  assert.match(builder, /Before final review, fix every outstanding P3 unless.*explicit acceptance.*new P3 findings at final review/);
+  assert.ok(read('skills/workflow-orchestrator/SKILL.md').includes('Record interim P3 findings for final review.'));
+});
+
 test('fixes from the post-rewrite retests stay in place', () => {
   const devBuilder = read('skills/dev-builder/SKILL.md');
   const devPlanBuilder = read('skills/dev-plan-builder/SKILL.md');
@@ -1000,7 +1073,7 @@ test('fixes from the post-rewrite retests stay in place', () => {
   const productSpecBuilder = read('skills/product-spec-builder/SKILL.md');
 
   // Fixes can break tests the task's own Verify does not cover, so the re-review sees a fresh story tier.
-  assert.ok(devBuilder.includes("When you have handled all findings of the round, rerun the story's test tier and record the fresh evidence. Then rerun the review."));
+  assert.match(devBuilder, /After fixes, rerun the affected stories' test tiers and record the fresh evidence\..*rerun the Exit Criteria\. Then rerun the review\./);
   // Each section has one owner, so moving deferred criteria is routed, and design criteria are not merged early.
   assert.ok(devPlanBuilder.includes('`product-spec-builder` moves them in the Requirement, and `design-spec-builder` moves them in the Design section'));
   // "Never stop to ask" covers review findings only; a dependency or other blocker still reaches the user.
@@ -1260,6 +1333,8 @@ test('planned choices verify premises and pre-check irreversible decisions befor
   assert.ok(planner.includes('Return the ruling without applying the challenge-only steps 1–3.'));
   assert.ok(planner.includes('If no inspectable clean-context result is available, skip the pre-check'));
   assert.ok(template.includes('Pre-check: <Keep | Switch | Escalate>'));
+  for (const text of [planner, template]) assert.ok(text.includes('`Pre-check: clean-context result unavailable`'));
+  assert.ok(planner.includes('a required Pre-check line is missing or gives neither a ruling nor `clean-context result unavailable`'));
   assert.ok(builder.includes('**Simpler outside the scope**'));
   assert.ok(orchestrator.includes('every simpler candidate that only the scope gate dropped'));
 });
@@ -1343,7 +1418,8 @@ test('a plan opens with its approach decisions, one table per choice, and reuse 
   assert.ok(planTemplate.includes('Pre-check: <Keep | Switch | Escalate>'));
   assert.ok(planTemplate.includes('Dropped: <rule that it breaks, or criterion that it lost on>, because <what this candidate does or lacks>'));
   assert.ok(planTemplate.includes('A general reason, such as "failed the constraint", is not enough.'));
-  assert.ok(planTemplate.includes('for an acceptance criterion or a Non-Goal, give its ID;'));
+  assert.ok(planTemplate.includes('for an acceptance criterion, give its ID;'));
+  assert.match(planTemplate, /for a Non-Goal, quote the bullet and name its section\..*already has an `NG-n` ID/);
   assert.ok(planTemplate.includes('Dropped: loses on reuse, because it rebuilds the existing ExpiringKeyCache eviction logic.'));
   assert.ok(devPlanBuilder.includes("a dropped candidate's Result names no specific rule or criterion"));
   assert.ok(devBuilder.includes('For each dropped candidate, name the specific rule that it breaks or the criterion that it lost on.'));

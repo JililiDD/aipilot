@@ -45,8 +45,10 @@ Changes:
 ### Story 0: Visual direction smoke   [stop: user-confirm | skip]
 Direction source: <html | image-generation | user-provided>
 Code marking: <throwaway | base>
+Tests: <fast | full>
 - [ ] Task 0.1: Create or record the visual direction artifact with static or sample data. — Verify: Open the artifact and compare it with the chosen direction.
 - [ ] STOP: The user confirms the visual direction.
+Done when: The Execution Record shows the visual direction and either user confirmation or the required self-check.
 
 ### User Story 1: <user-visible increment>   (AC: AC-3, D-1)
 Touches: <likely files or areas>
@@ -56,6 +58,7 @@ Tests: <fast | full>
 Done when: All task verifies pass. <AC-3 and D-1 are demonstrable by <check>.>
 
 ### User Story 2: <...>   (AC: AC-4)
+Tests: <fast | full>
 - [ ] Task 2.1: <...> — Verify: <...>
 Done when: <...>
 
@@ -76,6 +79,7 @@ Stop and ask the user when:
 - verification cannot run.
 - the change would exceed Non-Goals.
 - a destructive or irreversible action is required.
+- no viable approach remains after routing to the responsible owner.
 - <a stop that is specific to this change>
 ```
 
@@ -91,7 +95,8 @@ Notes on the parts:
 - Source names a project practice and its file, a library feature, or a named technique. Choose this if states when the candidate is best. Leave out a candidate that has no source or no such condition.
 - In Strengths and Weaknesses, name the ranking criterion, such as reuse, blast radius, or consistency. For a dropped candidate, the Result says which rule it breaks or which criterion it lost on. It also says what in the candidate causes that. Name the rule so that a reader can find it:
   - for a constraint of a Deferred Choices line, quote the constraint;
-  - for an acceptance criterion or a Non-Goal, give its ID;
+  - for an acceptance criterion, give its ID;
+  - for a Non-Goal, quote the bullet and name its section. If it already has an `NG-n` ID, cite it too;
   - for a decision, a lesson, or a convention, name it and its file.
 
   A general reason, such as "failed the constraint", is not enough. Example: `Dropped: breaks the constraint "the memory does not grow without limit", because it keeps every event ID.`
@@ -99,10 +104,10 @@ Notes on the parts:
 - List the selected candidate first, in the first row of the table, whether the user or the agent chose it. The review page shows that row in green. Write **Chosen** in its Result cell, and record who chose it in the decision's explanation, not by replacing the Result label.
 - Number the premises across the whole Plan: P1, P2, and so on. An Approach Challenge cites these premises.
 - End each premise with its status. `[verified: …]` names the probe and its result. `[unverified: …]` names the task that checks the premise. Place that task before the tasks that depend on the choice.
-- The Pre-check line appears only when the choice had an approach pre-check (`SKILL.md` Planning Rules).
+- Include the Pre-check line for every choice that requires a pre-check (`SKILL.md` Planning Rules). If no inspectable result is available, replace the ruling line with `Pre-check: clean-context result unavailable`. Do not invent a ruling.
 - Reuse Notes record only what the stories reuse. Where reuse is not enough, they say why a story needs new code.
 - Non-Goals here are implementation exclusions only. Product non-goals live in the Requirement, as its Out of scope list. Write plain bullets without IDs, like the Requirement's Out of scope list. Leave the section out when there are none.
-- Stop Conditions keep the four general lines. After them, add the stops that are specific to this change. Never write a premise as a Stop Condition. When a premise fails, `dev-builder` raises an Approach Challenge, and an arbiter rules on it.
+- Stop Conditions keep the five general lines. After them, add the stops that are specific to this change. Never write a premise as a Stop Condition. When a premise fails, `dev-builder` raises an Approach Challenge, and an arbiter rules on it.
 - When you know a risk at planning time, give it a task or a `— Verify:` that catches it. Cite the AC-n or D-n that the check protects. If no test can check a constraint, write it as a Stop Condition or a Non-Goal.
 
 Rules embedded in the format:

@@ -31,31 +31,33 @@ Load these files on demand:
 
 ## Mode Selection
 
-**Resolve the requirement source first.** Breakdown Mode consumes a work-item. Roadmap Mode consumes a confirmed `product-spec.md`. Architecture Baseline Mode reads the code, so it needs no requirement source. If the source is missing, route to `product-spec-builder` and stop. A missing source means that the requirement stage has not happened. Examples of a missing source:
+**Resolve the requirement source first.** For planning, use a resolved work-item or a confirmed `product-spec.md`. Architecture Baseline Mode reads the code, so it needs no requirement source. If the source is missing, route to `product-spec-builder` and stop. A missing source means that the requirement stage has not happened. Examples of a missing source:
 
 - "plan feature X", and no work-item for X exists;
 - "plan the project", and no confirmed master spec exists.
 
 Then the input selects the planning mode:
 
-- A resolved work-item selects **Breakdown Mode**.
-- A project or large feature to sequence, with no single work-item as the target, selects **Roadmap Mode**.
+- Apply the Routing Checks in `planning-rules.md` to the work being planned. For a new product, write `architecture.md` on either path.
+  - With a verification dependency, select **Roadmap Mode**. For an existing standalone work-item, use Escalation below to preserve its content.
+  - Without one, select **Breakdown Mode**. If the source is the master spec, derive one work-item by steps 1–4 of Phase work-item derivation. Omit the phase number, phase slug prefix and roadmap steps (§4).
+  - For a phase already on the roadmap, check only that phase's scope. If it needs a split, update the existing map instead of creating another.
 - An Approach Challenge from `dev-builder` selects **Arbitration Mode**. So does an approach pre-check from Breakdown Mode. It always runs in a clean-context sub-agent.
 - If the user explicitly requests a new `architecture.md`, select **Architecture Baseline Mode** without asking again. For a question about the architecture while the file does not exist, ask per `planning-rules.md` User request. A yes there, or in Missing baseline, also selects Architecture Baseline Mode. Under a Goal Wrap, `references/goal-wrap.md` gives the yes. A no ends the request.
 
-For a new requirement where the planning mode is genuinely unclear, apply the Routing Checks in `planning-rules.md`. **On ambiguity, default to Breakdown.** The Valves correct a wrong choice cheaply.
+**On ambiguity, default to Breakdown.** Recheck the dependency as the tasks become clear.
 
 State the verdict. Never ask which planning mode to use. Open with "Entering X Mode because Y." The user may override the verdict.
 
 ## Roadmap Mode
 
-Write or update `dev-phase-plan.md` per `references/roadmap-template.md`. Write the map only, with no stories, tasks, or acceptance criteria. That detail lives in each phase's work-item, which is created just in time. Phase shapes and the verification-dependency test are in `planning-rules.md`. For a new product, also write `architecture.md` (`planning-rules.md` Architecture Views).
+Write or update `dev-phase-plan.md` per `references/roadmap-template.md`. Write the map only, with no stories, tasks, or acceptance criteria. That detail lives in each phase's work-item, which is created just in time. Phase shapes and the verification-dependency test are in `planning-rules.md`.
 
 **Phase work-item derivation**: when a phase is next to build, do these steps:
 
 1. First, ensure `work-items/` and `work-items/merged/` exist. If either directory is missing, repair it.
 2. Create the work-item per the file convention: the phase in the slug, `phase: <n>` in the frontmatter, and the canonical skeleton.
-3. Fill its **Quick Overview and Requirement by decomposing the master spec**. Quote or reference the scope and acceptance criteria from `product-spec.md`. Never invent them. Every phase AC traces to a master-spec AC.
+3. Derive the **Quick Overview and Requirement** from `product-spec.md`, or from the deferred lists after Escalation. Trace each AC to its source. Never invent scope or criteria.
 4. Give a phase with a UI surface its Design section, by constitution §3 Phase-derived items. Write a reference-only Design section yourself. Route any other Design section to `design-spec-builder` before breakdown. Examples are a phase that deviates from `design-spec.md`, and a phase that adds a screen that `design-spec.md` does not cover.
 5. Run Breakdown Mode for its Plan.
 6. Backfill the roadmap pointer.
@@ -88,7 +90,9 @@ Fill the **Plan section** of the target work-item. Follow `references/plan-secti
 
 Rule on one Approach Challenge from `dev-builder`, or pre-check one recorded choice from Breakdown Mode. Run in a clean-context sub-agent. Judge only the work-item, the code, and the challenge when one exists. Change no project file. Return the ruling to the main agent.
 
-For a pre-check, inspect the chosen candidate for a failed gate, a contradicted premise, or a stronger unlisted candidate. Apply `dev-builder`'s Explore, Gate, and Rank steps to any new candidate. Rule Keep when you find none. Otherwise, rule Switch or Escalate as in step 4. Return the ruling without applying the challenge-only steps 1–3.
+If no candidate passes the gates, return the failed gates to the main agent instead of a ruling. The main agent follows `dev-builder`'s zero-candidate rule. Never rule Keep or Switch for an invalid candidate.
+
+For a pre-check, inspect the chosen candidate for a failed gate, a contradicted premise, or a stronger unlisted candidate. Apply `dev-builder`'s Explore, Gate, and Rank steps to any new candidate. If the choice passes and still ranks first, rule Keep. Otherwise, if a viable alternative exists, apply step 4. Return the ruling without applying the challenge-only steps 1–3.
 
 1. For an Approach Challenge, check the trigger. If it names neither a contradicted premise nor a new candidate with evidence, rule Keep.
 2. Run the Gate and Rank steps of `dev-builder`'s Approach Decision Discipline on the recorded choice and the proposed candidate. The Requirement's constraints are gates.
@@ -129,12 +133,10 @@ Open-ended wording in any language, such as "do all remaining phases" or "don't 
 
 ## Valves
 
-- **Escalation**: this valve fires when either of these happens mid-breakdown:
-  - the tasks balloon past the size estimate;
-  - a verification dependency appears between stories or task groups.
+- **Escalation**: convert a standalone work-item only when a verification dependency separates stories or task groups. Size alone prompts a recheck, not conversion.
 
-  Then end the breakdown, announce the switch, and convert. The current work-item becomes the first phase's work-item: keep its filename, add `phase: 1`, and carry over what is already written. Route to the section owners to move the later phases' items into a "Deferred to later phases" list, with their IDs. These items are acceptance criteria, assumptions, and non-goals. `product-spec-builder` moves them in the Requirement, and `design-spec-builder` moves them in the Design section. Each owner also trims its Impact map to the first phase. Then the first merge-back applies only the first phase. Write a roadmap of the phases. Later phase work-items decompose from those deferred lists instead of the master spec. Under a Goal Wrap, `references/goal-wrap.md` says how the run continues.
-- **De-escalation**: if a drafted roadmap has only one phase, collapse it into a single work-item and delete the map.
+  End any current breakdown, announce the switch, and convert. The current work-item becomes the first phase's work-item: keep its filename, add `phase: 1`, and carry over what is already written. Route to the section owners to move the later phases' items into a "Deferred to later phases" list, with their IDs where applicable. These items are acceptance criteria, assumptions, and non-goals. `product-spec-builder` moves them in the Requirement, and `design-spec-builder` moves them in the Design section. Each owner also trims its Impact map to the first phase. Then the first merge-back applies only the first phase. Write a roadmap of the phases. Later phase work-items decompose from those deferred lists instead of the master spec. Under a Goal Wrap, `references/goal-wrap.md` says how the run continues.
+- **De-escalation**: if a draft has no verification dependency, use one work-item. Discard only the draft, never an existing roadmap.
 
 Both are normal outcomes, not failures.
 
@@ -148,7 +150,7 @@ Both are normal outcomes, not failures.
   - **Switch**: apply the ruling to the Plan, and record it under the choice.
   - **Escalate**: ask the user (constitution §7), with both sides' reasons.
 
-  Run at most one pre-check per choice. If no inspectable clean-context result is available, skip the pre-check and record `clean-context result unavailable`.
+  Run at most one pre-check per choice. If no inspectable clean-context result is available, skip the pre-check and record `Pre-check: clean-context result unavailable`.
 - When the Plan proposes a new name for a value, a method, or a type, choose it by `engineering-rules.md` Code naming. Such a name can appear in a task or in the Approach Decisions. `dev-builder` copies the names that the Plan gives.
 - When you plan Java backend work, load the `java-backend-expert` overlay for phase/task boundaries, API contracts, and transaction/persistence strategy.
 - Record per constitution §2:
@@ -175,7 +177,7 @@ The plan is not ready if any of these is true:
 - a candidate lacks its source or its "Choose this if" condition;
 - a dropped candidate's Result names no specific rule or criterion, or does not say what in the candidate causes the drop;
 - a premise lacks its status, or an unverified premise lacks a task that checks it;
-- a choice that is hard to reverse or binds future work-items lacks its Pre-check line;
+- a required Pre-check line is missing or gives neither a ruling nor `clean-context result unavailable`;
 - a Stop Condition restates a premise;
 - the Plan names no test tiers or a story names no `Tests:` tier;
 - material uncertainty was filled in silently;

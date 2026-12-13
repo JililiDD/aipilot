@@ -122,19 +122,23 @@ When a Stop Condition **from the Plan's Stop Conditions section** fires, ask the
 2. Then run the test tier the story names (`Tests: fast` or `full`, using the Plan's test tiers). Record the green evidence.
 3. Run review per the Review Cadence.
 
-Findings do not un-tick tasks. A tick means "done and verified once". For each finding, do these steps:
+Findings do not un-tick tasks. A tick means "done and verified once". Record interim P3 findings in the Execution Record and carry them to final review. Do not repeat a passing review for P3 alone.
+
+Before final review, fix every outstanding P3 unless the record shows the user's explicit acceptance of that finding. Apply the same rule to new P3 findings at final review, including a combined round. Never assume acceptance or ask for a waiver inside the loop.
+
+For each required fix, do these steps:
 
 1. Fix the finding.
 2. **Rerun the affected task's original `— Verify:`**.
 3. Append the finding-fix-reverify sequence to the Execution Record.
 
-When you have handled all findings of the round, rerun the story's test tier and record the fresh evidence. Then rerun the review. Repeat until it passes, or until a blocker needs the user.
+After fixes, rerun the affected stories' test tiers and record the fresh evidence. For final review, also rerun the Exit Criteria. Then rerun the review. Repeat until it passes, or until a blocker needs the user.
 
 **After a review passes, follow the Plan's `Commit policy`**:
 
 - `manual` — never commit. Record the reviewed files in the Execution Record. That way, the next review request names the work-item's starting ref plus the files changed since this review. Leave the working tree for the user to check and commit.
 - `branch` — commit on `aipilot/<work-item slug>`, or in a multi-phase Goal Wrap on the run's single `aipilot/<objective slug>` branch. Never commit on mainline. Put the work-item slug and the story or group in the commit message. Create the branch from the current branch before the first commit, and record its name and starting point in the Execution Record. The commit ref becomes the review anchor.
-- `auto` — commit the same way on the current branch.
+- `auto` — commit the same way on the current branch. Record its name in the Execution Record for merge-back recovery.
 
 Write each commit message by `engineering-rules.md` Code text.
 
@@ -183,11 +187,13 @@ Do not treat changing or redesigning those specifications as an implementation a
    - The Plan's checks cannot verify it.
    - It risks security or data loss.
 
-   If fewer than two viable candidates remain, continue with the survivor without involving the user.
+   **Zero candidates**: if no viable candidate remains, record the failed gates. Do not rank, choose or implement a rejected candidate. Route the blocking constraint to its section owner (§7 Routing). If no viable approach remains after routing, stop and report the blocker, even under a Goal Wrap. Never relax a constraint silently.
+
+   If exactly one viable candidate remains, skip ranking. Still apply Evidence, Decide and Record, including any required user decision.
 
    **Simpler outside the scope**: a candidate that only the scope gate dropped can still matter to the user. Check whether it would rank first by a clear margin without that gate. If so, still choose among the survivors. Then ask the user (constitution §7) whether to change the specification. Name the criterion to relax and what the candidate gains. On yes, route to the owner of that section. Under a Goal Wrap, do not ask. Record the candidate with the choice (step 6), and the final report lists it.
 3. **Rank** the survivors by these criteria, earlier ones first. An earlier criterion decides only when the survivors clearly differ on it. If the difference is small, go to the next criterion:
-   1. reuse before new code, preferring sources in the Reuse Scan's order (project code, Story-0 `base` code, helpers, installed dependencies, then the standard library);
+   1. reuse before new code, preferring sources in the Reuse Scan's order;
    2. smallest blast radius: fewest files, modules, callers, and public interfaces touched;
    3. consistency with the surrounding code's structure and layering;
    4. simplicity: fewest new concepts, abstractions, and state; explicit data flow; nothing built for unproved needs;
@@ -197,7 +203,7 @@ Do not treat changing or redesigning those specifications as an implementation a
 
    Sometimes the smallest change needs duplication or a workaround that the next change will likely undo. In that case, prefer a cleaner candidate only if it still passes the scope gate. Otherwise, take the smallest change, and report the cleanup as a `BACKLOG.md` candidate.
 4. **Evidence** (at any step): when a claim decides a gate or a ranking, check it with a probe that leaves project files untouched. Do this before you rely on the claim. Such a claim is, for example, about a library's behavior, performance, or compatibility. Example probes are a scratch script, a REPL, and the official documentation. Prototype two candidates, outside the project, only when reasoning and probes cannot settle the claim.
-5. **Decide**: choose the best candidate yourself. Ask a §7 question, led by your recommendation and its trade-off, only when the choice adds a dependency or when it:
+5. **Decide**: choose the best candidate yourself. Ask a §7 question, led by your recommendation and its trade-off, only when the choice adds a dependency or:
    - changes cost, performance, or security posture;
    - is hard to reverse;
    - binds future work-items;
@@ -227,7 +233,7 @@ A preference without evidence is not a trigger. Below the trigger, note the idea
 1. Append the challenge to the Execution Record. Name the recorded choice, the contradicted premise or the new candidate, the evidence, and the proposed candidate. Also name the cost of switching now, such as tasks to redo.
 2. Until the challenge ends, do not continue the tasks that depend on the choice. Continue the other tasks.
 3. Run the arbiter in a clean-context sub-agent. Give it the challenge and the work-item, with read access to the code. Do not give it this conversation.
-4. Act on the ruling:
+4. If the arbiter reports no viable candidate, apply the zero-candidate rule instead. Otherwise, act on the ruling:
    - **Keep**: continue with the recorded choice. If you have new evidence against the ruling, you may answer once. The arbiter then rules a second time on that evidence only.
    - **Switch**: outside a Goal Wrap, ask the user (constitution §7). Lead with the arbiter's ruling. Give both sides' reasons. Under a Goal Wrap, do not ask. When the Switch goes ahead, route to `dev-plan-builder` to apply it to the Plan.
    - **Escalate**: ask the user, with both sides' reasons. The arbiter never rules Escalate under a Goal Wrap.
@@ -262,7 +268,7 @@ Spawn-only delegation without returned output is not enough. If no inspectable c
    Project source and tests stay unedited until the root cause is written, except Dead-end instrumentation.
 4. **Root cause in writing.** Trace the mechanism, not the symptom. Write the root cause in one sentence in the Execution Record. If verification disproves it, append the revised cause. Never rewrite the earlier entry. That trail *is* the diagnosis.
 5. **Minimal fix at the root.** When the root cause allows more than one fix, choose it by the Approach Decision Discipline. Do not make drive-by refactors. Do not make symptom patches, such as swallowing the exception, widening the timeout, or adding a retry. If the user explicitly accepts a mitigation *as* a mitigation, you may apply that mitigation.
-6. **Regression guard.** When the project's testing strategy supports it, the fix needs a test that fails before the fix and passes after it. The guard is part of the fix. The original failing `— Verify:` check serves when it reproduces the defect deterministically. Add a dedicated guard only when that check does not pin the root cause. For example, pin the timezone for an environment-dependent failure.
+6. **Regression guard.** When the project's testing strategy supports it, require a test that fails before the fix and passes afterward. The guard is part of the fix. The original failing `— Verify:` check serves when it reproduces the defect deterministically. Add a dedicated guard only when that check does not pin the root cause. For example, pin the timezone for an environment-dependent failure.
 
 ## Story 0 Discipline
 
