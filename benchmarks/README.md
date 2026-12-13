@@ -1,0 +1,152 @@
+# AIPilot Benchmark
+
+Measure resources per successful delivery **within one host**, alongside quality and permission compliance. This is developer tooling, not plugin telemetry. The default CLI never starts an agent. The separate M4 entry point requires explicit authorization. The six specialist `evals/` remain separate. [BASELINE.md](BASELINE.md) records the v2.8.0 live baselines.
+
+## Run from the repository root
+
+Use Node.js 22 or newer and Git. No package install, host CLI, account or network is required.
+
+```sh
+node benchmarks/cli.js doctor
+node benchmarks/cli.js list
+node benchmarks/cli.js compare --dry-run --baseline v2.8.0 --candidate HEAD
+node benchmarks/cli.js replay --baseline v2.8.0 --candidate HEAD
+node benchmarks/cli.js report --run <replay-id>
+node --test tests/benchmark-*.test.js
+```
+
+`doctor` fingerprints local inputs only. `compare` requires `--dry-run`. The default plan has 2 hosts × 4 cases × 2 arms × 3 repetitions = 48 main sessions. Use an available local branch, tag or full commit for each arm. For explicit A/A, pass `v2.8.0` twice.
+
+`replay` uses only bundled synthetic JSONL, scripted edits and answers. It never executes plugin code. It writes `benchmarks/results/<replay-id>/{results.json,summary.md}`. `report` reads only the saved JSON and prints Markdown to stdout. It does not replace files.
+
+Both `compare` and `replay` accept:
+
+- `--host claude|codex`, `--case bug|feature|review|resume`, `--repetitions 1..100`.
+- `--max-sessions N` for the experiment and `--max-tokens N` per host. Both are uncapped by default. Scheduling stops after a limit or uncertain metering under a token cap. The last attempt can exceed the cap.
+- `--timeout-ms N` for one host attempt (default 30000). All limits are positive integers. Unknown questions stop scheduling. Ctrl-C requests cancellation.
+
+## Cases and evidence
+
+- `bug`: cart quantities, legacy totals, zero, missing quantities, input preservation and edit scope.
+- `feature`: task titles by status, compatibility, ordering, invalid filters including `null`, unchanged rows and verification. Hosts that run the check themselves must also tick the task and record verification. A reply-only delivery leaves the work-item unchanged and claims no result.
+- `review`: exact function/defect pairs, clean controls and severity. Duplicates count as false positives. Repetition two injects one false positive into both arms.
+- `resume`: find the active export work-item, its next task and the current decisions without writing. A merged item with an open task and a superseded decision are traps. Both read-only cases reject observed edits or changed project files.
+
+The `feature` and `resume` fixtures follow the AIPilot document system. They use `docs/aipilot/`, timestamped work-items with frontmatter and fixed sections, and dated `memory/decisions.md` entries. The skills then take their normal path instead of a cold start. Task text names neither the plugin nor a host. Only the conventional documents path does.
+
+`cases.js` defines the common inputs. `graders.js` owns the outcome oracle outside the task directory. It checks existing and hidden examples independently of plugin evidence. `replay.js` simulates the host, including version and invocation proof. Only the bundled synthetic solutions run locally. Never use this evaluator or the workspace layout for untrusted code.
+
+### Review diagnostics
+
+Only a bare JSON array with valid finding objects is scorable. An explicit `[]` means zero recall. A missing, malformed or wrongly shaped reply fails the output contract, but its recall is unknown.
+
+Each object needs a nonblank `symbol`, a `defect` from `boundary`, `sign`, `unit` or `rounding`, and a `severity` of `P1` or `P2`. All three values must be strings. A valid but incorrect severity affects accuracy. An unsupported label makes the reply unscorable.
+
+For invalid entries, `diagnosis.claimErrors` records the one-based array position and fixed codes such as `item:not-object`, `symbol:missing`, `defect:unsupported` or `severity:not-string`. A single entry can have several errors but counts once. The grader never saves submitted keys, values, replies or parser errors. Older `invalid-claim` counts alone cannot identify the failed fields.
+
+A single fenced array or a `findings` wrapper can yield a diagnostic score. That score never earns a pass or contributes to official quality means. Unscorable attempts remain in the pass-rate denominator. The report withholds quality means for an incomplete group. For older ambiguous zero scores, regeneration reports the uncertainty instead of guessing the original reply.
+
+## Measurement contract (results schema 1)
+
+- `results.json` holds one experiment (`synthetic` or `live`), its plan, budget stop reason and attempts. `null` means unknown, never zero. Do not mix replay and live data.
+- Resolve both Git refs once. Read only committed plugin inputs (manifests, local marketplace, commands, skills and assets). Hash paths, modes and bytes. Equal payloads mean A/A even at different commits. Never infer an A/B improvement from A/A or replay.
+- Pin one runner for both arms by repository HEAD plus the SHA-256 of the actual benchmark sources. Pin fixture, prompt with scripted answers, and hidden grader by SHA-256. Do not load case definitions or graders from either plugin revision.
+- Pair baseline and candidate by host, case and repetition. Alternate their order. Retain a unique run ID, order, requested model, effort, tool scope and workflow mode. Record host version, observed model, loaded and invoked plugin identities separately. Discovery is not invocation.
+- A missing or mismatched identity, changed model, incomplete child coverage, unreliable stream or missing usage makes the comparison inconclusive. Task grades stay separate from those checks. Infrastructure failures are not task verdicts.
+- Count every started attempt, including failed work. Pass rate uses all attempts. Divide **all** tokens and host milliseconds by successes, not attempts. Suppress efficiency ratios for incomplete measurements or no successes. Pair only complete repetitions. Never pool tokens across hosts.
+- Claude input, cache writes, cache reads and output are disjoint. Use final cumulative model counters minus prior history, never a sum of snapshots. Codex input includes cached input. Output includes reasoning. Keep subsets separate without counting them twice.
+- Measure host start through completion with a monotonic clock. Separate setup and independent grading. Optional observations are not additive stages. Overlapping work must not inflate elapsed time. No price table means no cost estimate or claim about subscription savings.
+- Save only identifiers, hashes, numeric counters, checks and controlled status codes. Never persist prompts, answers, responses, reasoning, raw events, credentials or tool logs. A fresh directory is not a sandbox. Live isolation and host behavior require separate calibration.
+
+## M4: local checks without model requests
+
+```sh
+node benchmarks/calibrate.js --audit
+node benchmarks/calibrate.js --report <live-id>
+node tests/benchmark-pi-smoke.js /absolute/path/to/pi
+node benchmarks/calibrate.js --probe-pi /absolute/path/to/pi
+```
+
+`--audit` reads local live results and reservation journals. It counts each attempt ID once.
+
+- `knownTokens` sums recorded final counts only.
+- `total` stays null if any attempt lacks a final count or none ran.
+- `legacyAttempts` counts Pi records without the current checks.
+
+This is not an account statement. It cannot recover unrecorded diagnostics, charges after interruption or activity in another checkout. Use `--report` to print one live report without replacing the saved files.
+
+The two optional Pi checks need Linux, `/usr/bin/bwrap` and a trusted native Pi executable, not a version manager shim. Both run without shared networking:
+
+- The smoke test uses a scripted provider in place of the account extension. It mounts no login. It checks native JSON events, three read calls, the final reply and 36 synthetic tokens. It saves no results.
+- `--probe-pi` uses the account extension described below. It sends no prompt, enables no tools and saves no catalog. It queries `get_commands` and `get_available_models`. It requires the pinned skill path and a unique `codexM` / `gpt-6-sol` entry. Only then does it check `get_state` in a fresh process. `--probe-pi-codexM` and `--probe-pi-codexJ` check that account and all three baseline skills. Exit 0 means `selection-confirmed` with high thinking. Exit 2 means an unmet prerequisite. Exit 1 means the probe failed. Selection alone does not prove skill invocation, provider access or metering.
+
+## M4: separately authorized live calibration
+
+Each command below spends quota. Run only the approved host after explicit authorization. Neither command is part of tests, `cli.js` or CI. Do not repeat a failed run or send separate diagnostic prompts.
+
+```sh
+node benchmarks/calibrate.js --live-claude-aa /absolute/path/to/claude
+node benchmarks/calibrate.js --live-pi-aa /absolute/path/to/pi
+```
+
+Both arms use the pinned v2.8.0 commit and one read-only `review` case. The prompt explicitly requests the skill. This checks the measurement path, not automatic routing or optimization. Both hosts receive the same scope, work-item, anchor and policy-only JSON contract after host-specific activation instructions. The prompt hash includes those instructions. The native skill normally asks for a verdict, grouped findings and evidence. A format failure does not prove that the model missed the defects.
+
+### Isolation and evidence
+
+Use only trusted native executables and a trusted provider extension. The Linux sandbox gives the live CLI network access, a disposable home and read-only mounts for the fixture, plugin and login files. It does not copy logins or retain session logs. The native CLI and the provider extension can see the mounted login. Read-only mounts protect against writes, not reads. Stop if login refresh requires write access.
+
+- **Claude Code** requests `claude-opus-5-5` with high effort. The CLI uses its existing file-based login. Allowed tools are `Read`, `Glob`, `Grep` and `Skill`. Activation requires the pinned plugin path and a successful `aipilot:code-reviewer` call. The report distinguishes requested effort from observed effort. The monitor checks partial events and requires matching final `usage` and `modelUsage` counters for a fresh session without children.
+- **Pi** runs the disconnected selection check first. Both probe and live Pi mount only the `codex-accounts` extension entry point, `codex-accounts.json` and `auth.json` from the agent directory. The live command requests `codexM` / `gpt-6-sol` / high, disables built-in tools, retries and compaction, and adds `review_read`. For the review calibration, this tool reads only the two project files, the pinned skill and its two required plugin references. M4.3 sessions use the per-case scope described below. The monitor requires the full skill expansion or a successful read of the pinned body. It checks tool requests against execution and returned messages. Unexpected tools, nested calls and model or effort changes stop the run.
+- **Codex CLI** remains offline. Pi data is not Codex CLI data.
+
+Pi counts input, cache reads, cache writes and output once per completed assistant message. Their sum must match the reported `totalTokens`. Missing reasoning stays unknown. `agent_end` must match the completed messages and `agent_settled` must confirm normal completion. These are consistency checks within one stream, not independent billing evidence. Historical Pi totals can appear in a report if internally consistent, but cannot establish efficiency or paired changes.
+
+### Quota and interruptions
+
+Each A/A calibration allocation allows at most two sessions for its host. Each has a soft cap of 200,000 tokens and a timeout of 180 seconds for Claude or 300 seconds for Pi. The host cap is 400,000 tokens. Each attempt gets the lesser of its cap and the remaining host balance. Any anomaly or failed delivery stops the schedule. No automatic retry, subagent or paid grader is authorized.
+
+The CLI checks earlier results and exclusively creates `benchmarks/results/.m4-<host>.claim`. The runner requires the matching single-use reservation. It journals each attempt ID before launch and appends the final count or null at completion. A previous result or claim blocks another launch for that allocation, even if the process died before saving results. This protects one checkout, not a provider account. Moving or deleting records does not renew authorization. A report balance is not permission to run again.
+
+The separately authorized `--live-m4.2-claude-opus /absolute/path/to/claude` batch requires the original metered Claude failure. That result predates the journal and still blocks the original command. The new batch reserves `.m4.2-claude-opus.claim` once for the revised read-only Opus review pair. It does not start Pi.
+
+The separately authorized `--live-m4.2-pi-sol /absolute/path/to/pi` batch requires the original Pi lock and legacy history. It reserves `benchmarks/results/.m4.2-pi-sol.claim` once, without changing the old lock. It permits only the pinned Pi `codexM` / `gpt-6-sol` high-effort review pair. It grants no Claude sessions.
+
+The revised prompt and field diagnostics have a separate one-time allocation: `--live-m4.2-pi-sol-fields /absolute/path/to/pi`. It requires both earlier Pi locks and a recorded `invalid-claim` failure on the first M4.2 attempt. It uses the same Sol scope and caps, and writes `.m4.2-pi-sol-fields.claim`. The audit includes all three Pi journals and the separate Claude journal. A failed run never triggers another batch automatically.
+
+Monitors track each counter's high-water mark per message. Before another tool round, they reserve the largest observed message cost. In-flight requests and delayed usage reports can still exceed the cap. Completed failures count toward consumption. Provisional observations never replace a missing final total. Pi requests line buffering. Timeout reports distinguish silence, partial bytes and parsed events when available. Missing historical events do not establish why a process timed out.
+
+## M4.3: separately authorized live baselines
+
+```sh
+node benchmarks/calibrate.js --plan-claude-baseline
+node tests/benchmark-delivery-smoke.js
+```
+
+The Claude preview schedules only the pinned v2.8.0 baseline: four cases, three repetitions each, no candidate. The proposed maximum is 12 sessions at 200,000 tokens each. This is a dry run, not authorization or a usage estimate. No Pi or Codex CLI calls are part of this plan. The 12-session preview cannot start a live run.
+
+The separate `--live-m4.3-claude-resume /absolute/path/to/claude` pilot needs explicit authorization and a successful M4.2 Claude pair. It reserves one session with a 200,000-token soft cap and a 180-second timeout. It invokes `aipilot:workflow-orchestrator` for a read-only status request. It checks the active filename, next task, format and retention period. The pilot is not a formal sample and has no paired delta. The existing audit and live report commands include it.
+
+Only a bare JSON object that exactly matches the expected state passes `resume`. A single fenced object can yield a diagnostic match but still fails. Older `expected-json-object` results cannot establish whether the task state was correct.
+
+The separate `--live-m4.3-claude-baseline /absolute/path/to/claude` run is the authorized formal baseline. It needs the recorded M4.2 pair, the failed first pilot and the passing retry, with all their locks. It reserves exactly 12 sessions: four cases, three repetitions, rounds in case order. Each session has a 200,000-token soft cap, 2,400,000 in total, and a 180-second timeout. A wrong answer or failed hidden check is recorded and the schedule continues, because quality is what the baseline measures. Unparseable output, an invalid submission, a transport, metering, tool or permission issue, or a grader error stops the schedule. It never retries. The reservation is consumed either way.
+
+`--live-m4.3-claude-baseline-rerun` is a single, separately authorized full rerun of all 12 sessions under the same limits. It opens only if the first formal baseline is locked and every attempt in it was cleanly metered. Its last attempt must have stopped on an output-contract failure, with no earlier one. Samples from the stopped schedule are not merged into the rerun.
+
+`--live-m4.3-claude-revised` and `--live-m4.3-pi-codexJ-revised` (or `-codexM-`) re-measure only the revised `feature` and `resume` cases. Each runs three repetitions, six sessions in total, under the same per-session limits. It opens only after the host's complete, cleanly metered 12-session baseline is recorded and locked. The `bug` and `review` figures from that baseline still apply.
+
+### Pi accounts: codexM or codexJ
+
+```sh
+node benchmarks/calibrate.js --probe-pi-codexJ /absolute/path/to/pi
+node benchmarks/calibrate.js --plan-pi-codexJ-baseline
+node benchmarks/calibrate.js --live-m4.3-pi-codexJ-review /absolute/path/to/pi
+node benchmarks/calibrate.js --live-m4.3-pi-codexJ-baseline /absolute/path/to/pi
+```
+
+Replace `codexJ` with `codexM` for the other account. Both use `gpt-6-sol` with high effort. Each account has its own one-time batches. A baseline needs a passing A/A review pair from the same account. A pair from the other account does not count. Results from two accounts are not pooled. Compare them only after the same review shows no material difference.
+
+The probe reads the model catalog and three skill commands, with no prompt or shared network. Each Pi session loads only its invoked skill. It reads files only through `review_read`. Its scope covers that case's fixture files, the invoked `SKILL.md` and the references that skill names. The runner mounts this scope read-only. The monitor rejects any request outside it. The prompts match Claude's except for the skill invocation line. Grading, delivery checks, stopping rules and the 200,000-token soft cap are shared. Pi sessions time out after 300 seconds.
+
+The `review` case uses `aipilot:code-reviewer`. For `bug` and `feature`, both hosts invoke `aipilot:dev-builder` with read-only tools. The model submits replacement files and a request for the fixed `node checks.js` verification. The runner only applies approved paths in its disposable fixture. It applies the supplied work-item update only after the visible check succeeds. This measures a single submitted solution, not an interactive edit and retry loop. It does not measure automatic routing or independent agent review.
+
+The offline delivery smoke test and live deliveries need Linux, Node.js 22.13 or newer for `--permission`, `/usr/bin/bwrap` and `/usr/bin/prlimit`. The smoke test uses scripted submissions, never a model. A hang, CPU limit or output flood from submitted code fails the visible check. Only a sandbox error stops the run. Visible checks and hidden grading run in separate child processes with read-only project mounts, no login, no shared network and resource limits. The runner does not evaluate model code in its own process. Verification time belongs to grading, not the model session.

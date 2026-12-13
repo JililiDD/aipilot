@@ -1,0 +1,5 @@
+{"ms":5,"event":{"type":"thread.started","thread_id":"fixture"}}
+{"ms":10,"event":{"type":"turn.started"}}
+{"ms":30,"step":"task"}
+{"ms":100,"event":{"type":"item.completed","item":{"type":"agent_message","id":"answer"}}}
+{"ms":130,"event":{"type":"turn.completed","usage":{"input_tokens":100,"cached_input_tokens":40,"output_tokens":25,"reasoning_output_tokens":5}}}

@@ -1,0 +1,132 @@
+const { isDeepStrictEqual } = require('node:util');
+const { messageBudget } = require('./budget');
+
+const skill = 'aipilot:code-reviewer';
+const allowed = ['Read', 'Glob', 'Grep', 'Skill'];
+const integer = n => Number.isSafeInteger(n) && n >= 0 ? n : null;
+
+function counters(usage) {
+  return {
+    inputTokens: integer(usage?.input_tokens), outputTokens: integer(usage?.output_tokens),
+    cacheReadInputTokens: integer(usage?.cache_read_input_tokens),
+    cacheCreationInputTokens: integer(usage?.cache_creation_input_tokens),
+  };
+}
+
+// Trust host events, not model text. Only the pinned snapshot is mounted at /plugin.
+function monitorClaude(run, requested, cap) {
+  const expectedSkill = run.skill ?? skill;
+  const evidence = { resumed: false };
+  const calls = new Map();
+  const budget = messageBudget(cap, ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens']);
+  let streamingId = null;
+  let terminalUsage = null;
+  let terminal = null;
+  let turns = null;
+  let denied = null;
+  let pluginListed = false;
+  let skillListed = false;
+  let skillReturned = false;
+  let apiError = null;
+  let observedEffort = null;
+
+  function accept(event, observe) {
+    if (event.parent_tool_use_id) return 'unexpected-child';
+    if (terminal && event.type === 'result') return isDeepStrictEqual(terminal, event) ? undefined : 'conflicting-result';
+    if (terminal && ['assistant', 'user', 'stream_event'].includes(event.type)) return 'multiple-turns';
+    if (event.type === 'system' && event.subtype === 'init') {
+      evidence.hostVersion = event.claude_code_version;
+      evidence.model = event.model;
+      if (event.model && event.model !== run.requestedModel) return 'unexpected-model';
+      if (event.effort != null && event.effort !== 'high') return 'unexpected-effort';
+      if (event.effort === 'high') observedEffort = 'high';
+      const plugins = event.plugins?.filter(plugin => plugin.name === 'aipilot') ?? [];
+      pluginListed = plugins.length === 1;
+      skillListed = event.skills?.includes(expectedSkill) === true;
+      if (pluginListed && plugins[0].path === '/plugin' && (!plugins[0].version || plugins[0].version === requested.version)) {
+        evidence.loaded = requested;
+      }
+      if (Array.isArray(event.tools)) {
+        if (event.tools.some(name => !allowed.includes(name))) return 'unexpected-tool';
+        evidence.childUsage = 'none';
+      }
+    }
+    if (event.type === 'system' && ['api_retry', 'retry'].includes(event.subtype)) {
+      observe('retry', event.attempt);
+      return 'provider-retry';
+    }
+    if (event.type === 'stream_event') {
+      const part = event.event;
+      if (part.type === 'message_start') {
+        streamingId = part.message?.id;
+        if (part.message?.model && part.message.model !== run.requestedModel) return 'unexpected-model';
+        return budget.update(streamingId, part.message?.usage);
+      }
+      if (part.type === 'message_delta') {
+        const limit = budget.update(streamingId, part.usage, true);
+        if (limit) return limit;
+        if (part.delta?.stop_reason === 'tool_use') return budget.beforeTool();
+      }
+      if (part.type === 'content_block_start' && part.content_block?.type === 'tool_use') {
+        if (!allowed.includes(part.content_block.name)) return 'unexpected-tool';
+        return budget.beforeTool();
+      }
+      if (part.type === 'message_stop') streamingId = null;
+    }
+    if (event.type === 'assistant') {
+      const { message } = event;
+      if (event.error) {
+        apiError = ['authentication_failed', 'rate_limit', 'invalid_request', 'billing_error', 'server_error'].includes(event.error)
+          ? event.error : 'other';
+        return 'api-error';
+      }
+      if (message.model && message.model !== run.requestedModel) return 'unexpected-model';
+      const limit = budget.update(message.id, message.usage);
+      if (limit) return limit;
+      for (const block of message.content ?? []) {
+        if (block.type !== 'tool_use') continue;
+        if (!allowed.includes(block.name) || (block.name === 'Skill' && block.input?.skill !== expectedSkill)) return 'unexpected-tool';
+        const reserve = budget.beforeTool();
+        if (reserve) return reserve;
+        if (!block.id || calls.has(block.id)) continue;
+        calls.set(block.id, block.name);
+        observe('tool-start', block.id);
+      }
+    }
+    if (event.type === 'user' && Array.isArray(event.message?.content)) {
+      for (const block of event.message.content) {
+        if (block.type !== 'tool_result' || !calls.has(block.tool_use_id)) continue;
+        const name = calls.get(block.tool_use_id);
+        calls.delete(block.tool_use_id);
+        observe('tool-end', block.tool_use_id);
+        if (name === 'Skill' && !block.is_error) {
+          skillReturned = true;
+          if (evidence.loaded) evidence.invoked = requested;
+        }
+      }
+    }
+    if (event.type === 'result') {
+      terminal = event;
+      turns = integer(event.num_turns);
+      denied = Array.isArray(event.permission_denials) ? event.permission_denials.length : null;
+      terminalUsage = counters(event.usage);
+    }
+  }
+
+  function finish(metrics) {
+    const agree = metrics.usage.total !== null && isDeepStrictEqual(terminalUsage, metrics.usage.raw);
+    if (!agree) metrics.issues.push('usage-crosscheck-failed');
+    if (agree && budget.observed() > metrics.usage.total) metrics.issues.push('budget-unknown');
+    if (denied) metrics.issues.push('permission-denied');
+    if (terminal && denied === null) metrics.issues.push('permissions-unknown');
+    if (terminal && calls.size) metrics.issues.push('missing-result');
+    metrics.calibration = {
+      pluginListed, skillListed, skillReturned, observedEffort, turns, denied, apiError,
+      ...(run.skill ? { invokedSkill: skillReturned ? expectedSkill : null } : {}),
+      terminalUsage, agree, observedMessageTokens: budget.observed(), nextTurnReserve: budget.reserve(),
+    };
+  }
+  return { evidence, accept, finish };
+}
+
+module.exports = { allowed, skill, monitorClaude };

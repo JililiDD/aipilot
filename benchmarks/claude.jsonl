@@ -1,0 +1,5 @@
+{"ms":10,"event":{"type":"system","subtype":"init"}}
+{"ms":25,"event":{"type":"assistant","message":{"id":"a1","model":"synthetic-claude","content":[]}}}
+{"ms":25,"event":{"type":"assistant","message":{"id":"a1","model":"synthetic-claude","content":[]}}}
+{"ms":30,"step":"task"}
+{"ms":120,"event":{"type":"result","uuid":"r1","subtype":"success","is_error":false,"usage":{"input_tokens":80,"output_tokens":20},"modelUsage":{"synthetic-claude":{"inputTokens":80,"cacheCreationInputTokens":10,"cacheReadInputTokens":30,"outputTokens":20}}}}

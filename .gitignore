@@ -3,5 +3,8 @@ docs
 **/.DS_Store
 dist/
 evals/results/
+/benchmarks/results/
+/benchmarks/.run-*/
+/benchmarks/.spec-*/
 /release/
 *.log
