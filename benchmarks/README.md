@@ -1,6 +1,6 @@
 # AIPilot Benchmark
 
-Measure resources per successful delivery **within one host**, alongside quality and permission compliance. This is developer tooling, not plugin telemetry. The default CLI never starts an agent. The separate M4 entry point requires explicit authorization. The six specialist `evals/` remain separate. [BASELINE.md](BASELINE.md) records the v2.8.0 live baselines.
+Measure resources per successful delivery **within one host**, alongside quality and permission compliance. This is developer tooling, not plugin telemetry. The default CLI never starts an agent. The separate M4 and M7 live commands require explicit authorization for each batch. The six specialist `evals/` remain separate. [BASELINE.md](BASELINE.md) records the v2.8.0 live baselines.
 
 ## Run from the repository root
 
@@ -77,7 +77,7 @@ This is not an account statement. It cannot recover unrecorded diagnostics, char
 
 The two optional Pi checks need Linux, `/usr/bin/bwrap` and a trusted native Pi executable, not a version manager shim. Both run without shared networking:
 
-- The smoke test uses a scripted provider in place of the account extension. It mounts no login. It checks native JSON events, three read calls, the final reply and 36 synthetic tokens. It saves no results.
+- The smoke test uses a scripted provider in place of the account extension. It mounts no login. It checks native JSON events, scoped reads, the final reply and 36 synthetic tokens per case. It also reads both new references in the M6 feature case. It saves no results.
 - `--probe-pi` uses the account extension described below. It sends no prompt, enables no tools and saves no catalog. It queries `get_commands` and `get_available_models`. It requires the pinned skill path and a unique `codexM` / `gpt-6-sol` entry. Only then does it check `get_state` in a fresh process. `--probe-pi-codexM` and `--probe-pi-codexJ` check that account and all three baseline skills. Exit 0 means `selection-confirmed` with high thinking. Exit 2 means an unmet prerequisite. Exit 1 means the probe failed. Selection alone does not prove skill invocation, provider access or metering.
 
 ## M4: separately authorized live calibration
@@ -150,3 +150,32 @@ The probe reads the model catalog and three skill commands, with no prompt or sh
 The `review` case uses `aipilot:code-reviewer`. For `bug` and `feature`, both hosts invoke `aipilot:dev-builder` with read-only tools. The model submits replacement files and a request for the fixed `node checks.js` verification. The runner only applies approved paths in its disposable fixture. It applies the supplied work-item update only after the visible check succeeds. This measures a single submitted solution, not an interactive edit and retry loop. It does not measure automatic routing or independent agent review.
 
 The offline delivery smoke test and live deliveries need Linux, Node.js 22.13 or newer for `--permission`, `/usr/bin/bwrap` and `/usr/bin/prlimit`. The smoke test uses scripted submissions, never a model. A hang, CPU limit or output flood from submitted code fails the visible check. Only a sandbox error stops the run. Visible checks and hidden grading run in separate child processes with read-only project mounts, no login, no shared network and resource limits. The runner does not evaluate model code in its own process. Verification time belongs to grading, not the model session.
+
+## M7: paired acceptance
+
+[ACCEPTANCE.md](ACCEPTANCE.md) records both completed comparisons and the two earlier Claude interruptions. All four reservations are closed on the measuring checkout.
+
+Preview the two schedules without mounting a login, starting a host or reserving quota:
+
+```sh
+node benchmarks/calibrate.js --plan-m7-claude
+node benchmarks/calibrate.js --plan-m7-pi-codexJ
+```
+
+- Historical reference: v2.8.0 from [BASELINE.md](BASELINE.md). Use the formal `bug` and `review` and the revised `feature` and `resume`. These samples were collected earlier, not paired with either new arm. Their runner hashes differ. Do not mix them into the new deltas.
+- Paired baseline: M5 `9f2c10b` (workflow fixes). Candidate: M6 `f2dfba5` (on-demand reads). The runner pins both commits and plugin hashes, not the common manifest version or the working tree.
+- Each host runs four cases three times per arm. Within a case the order is M5 then M6, M6 then M5, M5 then M6. Both arms use one runner, the current case hashes, the M4.3 delivery protocol and the same grader. Only the Pi M6 scope adds `diagram-rules.md` and, for `dev-builder` only, `approach-decisions.md`. The Pi tool lists these paths even if the model never reads them.
+
+**Live only after separate approval:** `--live-m7-claude /absolute/path/to/claude` selects Claude Code 2.1.346 with `claude-opus-5-5` (high requested, 180 s). `--live-m7-pi-codexJ /absolute/path/to/pi` selects Pi 1.10.0 with `codexJ` / `gpt-6-sol` (high required, 300 s). Each command requires the two measured and locked M4.3 batches for its host and account. Each consumes a new, single-use claim for at most 24 sessions, 200,000 tokens per session and 4,800,000 per host (soft limits). No automatic retry or second host launch. A wrong answer or failed test counts against quality. Invalid delivery, scope, version, permission, transport or metering failures stop the schedule.
+
+### Claude interruptions and post-login comparison
+
+`--plan-m7-claude-rerun` previews the separately authorized Claude comparison. Its one-time command, `--live-m7-claude-rerun /absolute/path/to/claude`, stopped on HTTP 401 and cannot run again. It needs the original first-attempt `provider-retry` result and the matching closed journal, in addition to both M4.3 prerequisites. It has its own one-time reservation and the same limits. It starts both arms from the beginning. The unknown original charge stays in the audit, outside the new comparison. Pi does not run again.
+
+After a new sign-in and separate approval, `--live-m7-claude-reauth /absolute/path/to/claude` completed a fresh 24-session comparison. It required both earlier interruptions with their closed journals and the second attempt's `authentication_failed` signal (HTTP 401). The same limits, tasks and scoring applied. Its reservation cannot be reused. `--plan-m7-claude-reauth` only previews the schedule.
+
+Claude retry signals still stop the run immediately. For future signals, the monitor retains only a controlled error category and an HTTP error status (400–599), if supplied. A missing or invalid value is unknown. It saves neither the raw error nor session identifiers. Older results cannot recover discarded fields.
+
+### Reading the comparison
+
+Regenerate with `--report <live-id>`. Compare pass rates, review findings and permissions before paired token and time deltas. Show failures and incomplete pairs. Report each host separately. Three pairs per case cannot prove small gains or rule out regressions outside these tasks.

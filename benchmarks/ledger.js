@@ -2,15 +2,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { ensureResults, load, resultId, results } = require('./storage');
 const { measuredTotal, legacyPi } = require('./usage');
+const { isDeepStrictEqual } = require('node:util');
+const { digest } = require('./revisions');
 const { calibrationBaseline, baselineWorkflow, resumePilot, resumeRetry, resumePilots, baselineBatch, baselineRerun, baselineBatches,
   piProviders, piReviewBatches, piBaselineBatches, piProviderOf, revisedCases, claudeRevised, piRevisedBatches,
-  revisedBatches } = require('./contract');
+  revisedBatches, m7Batches, isM7, m7Arms, m7Cases, m7Versions } = require('./contract');
 
 const hosts = ['claude', 'pi'];
 const sessionCap = 200000;
 const limits = Object.freeze({ sessions: 2, tokensPerHost: 2 * sessionCap, tokensPerAttempt: sessionCap });
 // The formal baseline is a separately authorized grant: four cases, three repetitions.
 const baselineLimits = Object.freeze({ sessions: 12, tokensPerHost: 12 * sessionCap, tokensPerAttempt: sessionCap });
+const comparisonLimits = Object.freeze({ sessions: 24, tokensPerHost: 24 * sessionCap, tokensPerAttempt: sessionCap });
 const baselineCases = Object.freeze({ bug: 'aipilot:dev-builder', feature: 'aipilot:dev-builder',
   review: 'aipilot:code-reviewer', resume: 'aipilot:workflow-orchestrator' });
 const reservations = new WeakMap();
@@ -19,22 +22,79 @@ const fieldsBatch = 'm4.2-pi-sol-fields';
 const opusBatch = 'm4.2-claude-opus';
 const batches = Object.freeze({ [solBatch]: 'pi', [fieldsBatch]: 'pi', [opusBatch]: 'claude', [resumePilot]: 'claude', [resumeRetry]: 'claude', [baselineBatch]: 'claude', [baselineRerun]: 'claude',
   ...Object.fromEntries([...Object.keys(piReviewBatches), ...Object.keys(piBaselineBatches), ...Object.keys(piRevisedBatches)]
-    .map(batch => [batch, 'pi'])), [claudeRevised]: 'claude' });
+    .map(batch => [batch, 'pi'])), [claudeRevised]: 'claude', ...m7Batches });
 const formalSessions = batch => revisedBatches.includes(batch) ? revisedCases.length * 3 : 12;
+const formalBatch = batch => baselineBatches.includes(batch) || isM7(batch);
 
-// A revised-case batch follows the host's own complete, cleanly metered 12-session baseline.
-function checkRevised(root, batch, host) {
-  const prior = host === 'claude' ? baselineRerun : `m4.3-pi-${piProviderOf(batch)}-baseline`;
-  let complete = false;
-  for (const { plan, attempts } of history(root)) {
-    if (!plan.hosts.includes(host) && !attempts.some(run => run.host === host)) continue;
-    if (plan.batch === batch) throw claimed();
-    if (plan.batch !== prior) continue;
-    if (complete || !matchesScope(plan, host) || attempts.length !== 12 || !attempts.every(run => run.host === host &&
-      !run.issues.length && measuredTotal(run) !== null && ['passed', 'task-failed'].includes(run.status))) throw claimed();
-    complete = true;
+function verifiedSample(plan, run, i) {
+  const task = plan.cases[i % plan.cases.length];
+  const pin = { commit: calibrationBaseline, hash: 'f21bfa0fc96d8675f54b74268f62308f902dd2a1e6c750f632ad5c55e8dfffbb', version: '2.8.0' };
+  return run.order === i + 1 && run.repetition === 1 + Math.floor(i / plan.cases.length) && run.task === task.id &&
+    run.arm === 'baseline' && plan.arms.baseline.hash === pin.hash && isDeepStrictEqual(run.requestedPlugin, pin) &&
+    isDeepStrictEqual(run.loaded, pin) && isDeepStrictEqual(run.invoked, pin) && run.hostVersion === m7Versions[run.host] &&
+    run.observedModel === plan.models[run.host] && run.calibration.provider === plan.provider &&
+    run.skill === task.skill && run.calibration.invokedSkill === task.skill && !contractFailure(run.grade) &&
+    run.grade?.pass === (run.status === 'passed') && run.grade.checks.scope !== false;
+}
+
+// Only closed interruptions before the first Claude reply qualify for a separate grant.
+function checkClaudeInterruption(root, prior) {
+  const [run] = prior?.attempts ?? [];
+  const issues = ['missing-result', 'invocation-unproven', 'incomplete-usage', 'usage-crosscheck-failed', 'provider-retry'];
+  if (!run || prior.attempts.length !== 1 || !matchesScope(prior.plan, 'claude') || prior.stopReason !== 'budget-unknown' ||
+      run.host !== 'claude' || run.order !== 1 || run.task !== 'bug' || run.arm !== 'baseline' || run.repetition !== 1 ||
+      !resultId.test(run.id) || run.status !== 'infrastructure' || !isDeepStrictEqual(run.issues, issues) ||
+      run.messages !== 0 || run.invoked !== null || run.grade !== null || run.usage.total !== null ||
+      run.hostVersion !== m7Versions.claude || !isDeepStrictEqual(run.loaded, { ...m7Arms.baseline, version: '2.8.0' })) {
+    throw new Error('Missing original Claude interruption');
   }
-  if (!complete || !fs.lstatSync(claimPath(host, root, prior)).isFile()) throw new Error('Missing complete formal baseline');
+  if (prior.plan.batch === 'm7-claude-rerun' &&
+      !isDeepStrictEqual(run.calibration?.retry, { status: 401, category: 'authentication_failed' })) {
+    throw new Error('Missing Claude authentication failure');
+  }
+  const file = claimPath('claude', root, prior.plan.batch);
+  if (!fs.lstatSync(file).isFile() || fs.realpathSync(file) !== file) throw new Error('Invalid Claude claim');
+  const journal = fs.readFileSync(file, 'utf8').trimEnd().split('\n').map(line => JSON.parse(line));
+  if (!isDeepStrictEqual(journal, [
+    { host: 'claude', batch: prior.plan.batch, ...comparisonLimits },
+    { event: 'started', id: run.id, total: null }, { event: 'finished', id: run.id, total: null },
+  ])) throw new Error('Mismatched Claude interruption journal');
+}
+
+// M7 needs both completed M4 batches on this host/account, not a balance left on either claim.
+function checkBaselines(root, batch, host) {
+  const prior = host === 'claude' ? baselineRerun : `m4.3-pi-${piProviderOf(batch)}-baseline`;
+  const revised = host === 'claude' ? claudeRevised : `m4.3-pi-${piProviderOf(batch)}-revised`;
+  const required = isM7(batch) ? [prior, revised] : [prior];
+  const complete = new Map();
+  const interrupted = batch === 'm7-claude-reauth' ? ['m7-claude', 'm7-claude-rerun'] :
+    batch === 'm7-claude-rerun' ? ['m7-claude'] : [];
+  const previousAttempts = new Set();
+  for (const { plan, attempts, stopReason } of history(root)) {
+    if (plan.batch === batch) throw claimed();
+    if (interrupted.includes(plan.batch)) {
+      checkClaudeInterruption(root, { plan, attempts, stopReason });
+      if (complete.has(plan.batch) || previousAttempts.has(attempts[0].id)) throw claimed();
+      previousAttempts.add(attempts[0].id);
+      complete.set(plan.batch, plan.cases);
+    }
+    if (!required.includes(plan.batch)) continue;
+    if (complete.has(plan.batch) || !matchesScope(plan, host) || stopReason || attempts.length !== plan.sessions ||
+        !attempts.every((run, i) => run.host === host && !run.issues.length && measuredTotal(run) !== null &&
+          ['passed', 'task-failed'].includes(run.status) && (!isM7(batch) || verifiedSample(plan, run, i)))) throw claimed();
+    complete.set(plan.batch, plan.cases);
+  }
+  for (const key of required) {
+    if (!complete.has(key) || !fs.lstatSync(claimPath(host, root, key)).isFile()) throw new Error('Missing complete formal baseline');
+  }
+  if (!isM7(batch)) return;
+  if (previousAttempts.size !== interrupted.length) throw new Error('Missing Claude interruption');
+  // Only bug and review carry over from the original grader (BASELINE.md). Never accept its old feature or resume.
+  const oldGrader = 'd66e2231a537e82398d6dd5bd1e472c2b9f2b22c5ba83d3ce644089f230d2897';
+  const updates = complete.get(revised);
+  const cases = complete.get(prior).map(task => updates.find(update => update.id === task.id) ??
+    (task.graderHash === oldGrader ? { ...task, graderHash: updates[0].graderHash } : task));
+  if (digest(JSON.stringify(cases)) !== m7Cases[host]) throw new Error('Mismatched historical baseline');
 }
 
 // A provider's baseline requires that provider's own passing A/A review pair. Accounts are never pooled.
@@ -75,16 +135,16 @@ function* history(root) {
   if (!fs.lstatSync(root).isDirectory()) throw new Error('Invalid results folder');
   for (const id of fs.readdirSync(root)) {
     if (!resultId.test(id)) continue;
-    const { plan, attempts } = load(id, root);
+    const { plan, attempts, stopReason } = load(id, root);
     if (plan.dataset === 'synthetic') continue;
     if (plan.dataset !== 'live' || !Array.isArray(plan.hosts) || !Array.isArray(attempts)) throw new Error('Unknown budget history');
-    yield { plan, attempts };
+    yield { plan, attempts, stopReason };
   }
 }
 
 function checkAvailable(host, root = results, batch) {
   if (fs.existsSync(claimPath(host, root, batch))) throw claimed();
-  if (revisedBatches.includes(batch)) return checkRevised(root, batch, host);
+  if (revisedBatches.includes(batch) || isM7(batch)) return checkBaselines(root, batch, host);
   const piProvider = piProviderOf(batch);
   if (piProvider) return checkPi(root, batch, piProvider);
   let legacy = false;
@@ -181,6 +241,12 @@ function matchesScope(plan, host) {
     : piProviders.includes(plan.provider) && plan.provider === (piProviderOf(plan.batch) ?? 'codexM') &&
       plan.models?.pi === 'gpt-6-sol' && plan.budgets.timeoutMs === 300000;
   if (!selection || plan.hosts.length !== 1 || plan.hosts[0] !== host || plan.effort !== 'high' || plan.dryRun) return false;
+  if (isM7(plan.batch)) {
+    return m7Batches[plan.batch] === host && plan.comparison === 'A/B' && plan.workflow === baselineWorkflow &&
+      plan.sessions === comparisonLimits.sessions && plan.repetitions === 3 && isDeepStrictEqual(plan.arms, m7Arms) &&
+      digest(JSON.stringify(plan.cases)) === m7Cases[host] &&
+      Object.entries(comparisonLimits).every(([key, value]) => plan.budgets[key] === value);
+  }
   if (baselineBatches.includes(plan.batch)) {
     const ids = revisedBatches.includes(plan.batch) ? revisedCases : Object.keys(baselineCases);
     const pi = Object.hasOwn(piBaselineBatches, plan.batch) || Object.hasOwn(piRevisedBatches, plan.batch);
@@ -205,7 +271,7 @@ function matchesScope(plan, host) {
 // Only an exclusive reservation can authorize a live schedule. A callback alone is not a claim.
 function consumeClaim(plan, record) {
   const reservation = reservations.get(record);
-  if (!reservation || plan.dryRun || (plan.workflow === baselineWorkflow && !resumePilots.includes(plan.batch) && !baselineBatches.includes(plan.batch)) ||
+  if (!reservation || plan.dryRun || (plan.workflow === baselineWorkflow && !resumePilots.includes(plan.batch) && !formalBatch(plan.batch)) ||
       plan.hosts.length !== 1 || reservation.host !== plan.hosts[0] ||
       reservation.batch !== plan.batch || (plan.batch !== undefined && !matchesScope(plan, reservation.host)) ||
       plan.sessions !== reservation.sessions || Object.keys(limits).some(key => plan.budgets[key] !== reservation[key])) {
@@ -218,7 +284,8 @@ function consumeClaim(plan, record) {
 function claimCalibration(host, directory, budgets = limits, batch) {
   const { sessions, tokensPerHost, tokensPerAttempt } = budgets;
   const reservation = { host, batch, sessions, tokensPerHost, tokensPerAttempt };
-  const max = baselineBatches.includes(batch) ? baselineLimits : limits;
+  const max = isM7(batch) ? comparisonLimits : baselineBatches.includes(batch) ? baselineLimits : limits;
+  if (isM7(batch) && Object.keys(max).some(key => reservation[key] !== max[key])) throw new Error('Invalid comparison budget');
   if (baselineBatches.includes(batch) && (sessions !== formalSessions(batch) || tokensPerHost !== sessions * sessionCap)) {
     throw new Error('Invalid baseline budget');
   }
@@ -245,7 +312,7 @@ function claimCalibration(host, directory, budgets = limits, batch) {
       active = id;
     } else if (event === 'finished' && active === id) {
       total = measuredTotal(run);
-      const scored = run.status === 'passed' || (baselineBatches.includes(batch) && run.status === 'task-failed');
+      const scored = run.status === 'passed' || (formalBatch(batch) && run.status === 'task-failed' && !contractFailure(run.grade));
       remaining = total !== null && total <= budget.allowance && !run.issues.length && scored ? remaining - total : 0;
       active = null;
       order++;
@@ -265,7 +332,7 @@ function auditHistory(root = results) {
   for (const { plan, attempts } of history(root)) {
     for (const host of plan.hosts) prior.add(host);
     for (const run of attempts) {
-      const pilot = (resumePilots.includes(plan.batch) || baselineBatches.includes(plan.batch)) && run.workflow === baselineWorkflow;
+      const pilot = (resumePilots.includes(plan.batch) || formalBatch(plan.batch)) && run.workflow === baselineWorkflow;
       if (!hosts.includes(run.host) || !plan.hosts.includes(run.host) || (!pilot && run.workflow !== 'explicit-skill-calibration') ||
           !resultId.test(run.id) || charges[run.host].has(run.id)) throw new Error('Invalid attempt');
       charges[run.host].set(run.id, measuredTotal(run));
@@ -284,7 +351,8 @@ function auditHistory(root = results) {
       if (fs.realpathSync(file) !== file || !fs.lstatSync(file).isFile()) throw new Error('Invalid claim');
       // The first line is a reservation. Older claims have no attempt records.
       const journal = new Map();
-      const most = baselineBatches.some(batch => file === path.join(root, `.${batch}.claim`)) ? baselineLimits.sessions : limits.sessions;
+      const key = path.basename(file, '.claim').slice(1);
+      const most = isM7(key) ? comparisonLimits.sessions : baselineBatches.includes(key) ? baselineLimits.sessions : limits.sessions;
       let active = null;
       for (const line of fs.readFileSync(file, 'utf8').trimEnd().split('\n').slice(1)) {
         const { event, id, total } = JSON.parse(line);
@@ -312,4 +380,5 @@ function auditHistory(root = results) {
   return report;
 }
 
-module.exports = { limits, baselineLimits, batches, contractFailure, checkAvailable, claimCalibration, consumeClaim, auditHistory };
+module.exports = { limits, baselineLimits, comparisonLimits, batches, formalBatch, matchesScope, contractFailure, checkAvailable,
+  claimCalibration, consumeClaim, auditHistory };

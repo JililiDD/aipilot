@@ -255,12 +255,37 @@ test('first anomaly stops M4: no discovery-only pass, mismatched counters, model
     assert.ok(data.attempts[0].issues.includes(issue), issue);
     assert.equal(data.attempts[0].status, 'infrastructure', issue);
     assert.match(render(data, 'live'), /inconclusive/);
+    if (issue === 'api-error') assert.match(render(data, 'live'), /Claude API error: rate_limit/);
   }
   const data = await runExperiment(suite, prepared, undefined, mockHost(({ result }) => {
     result.usage.input_tokens = result.modelUsage[model].inputTokens = 200000;
   }));
   assert.equal(data.attempts.length, 1);
   assert.equal(data.stopReason, 'token-limit');
+});
+
+test('Claude stops at the first retry signal and keeps only its bounded diagnostics', async () => {
+  const prepared = calibrationPlan();
+  for (const [subtype, error_status, error, status, category] of [
+    ['api_retry', 429, 'rate_limit', 429, 'rate_limit'], ['api_retry', 503, 'server_error', 503, 'server_error'],
+    ['api_retry', 529, 'overloaded', 529, 'overloaded'], ['api_retry', null, 'unknown', null, 'unknown'],
+    ['retry', 600, 'private', null, 'unknown'], ['retry', '429', { message: 'private' }, null, 'unknown'],
+  ]) {
+    const data = await runExperiment(suite, prepared, undefined, mockHost(({ call }) => {
+      Object.assign(call, { type: 'system', subtype, attempt: 1, error_status, error, session_id: 'private', uuid: 'private' });
+    }));
+    assert.equal(data.stopReason, 'budget-unknown');
+    assert.equal(data.attempts.length, 1);
+    const [run] = data.attempts;
+    assert.equal(run.messages, 0);
+    assert.equal(run.timing.retries, 1);
+    assert.equal(run.usage.total, null);
+    assert.equal(run.invoked, null);
+    assert.deepEqual(run.calibration.retry, { status, category });
+    const report = render(data, 'live');
+    assert.ok(report.includes(`retry signal: ${category}, HTTP ${status ?? 'unknown'}`));
+    assert.doesNotMatch(JSON.stringify(data) + report, /private|session_id|shipping/);
+  }
 });
 
 test('live host sees only the remaining allowance, not the original cap, on the second arm', async () => {

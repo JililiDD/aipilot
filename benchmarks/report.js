@@ -1,10 +1,11 @@
 const { isDeepStrictEqual } = require('node:util');
-const { schema, dataset, arms, hosts, baselineWorkflow, resumePilots } = require('./contract');
+const { schema, dataset, arms, hosts, baselineWorkflow, resumePilots, isM7, m7Versions, schedule } = require('./contract');
 const { resultId } = require('./storage');
-const { batches } = require('./ledger');
+const { batches, matchesScope } = require('./ledger');
 const liveHosts = ['claude', 'pi'];
 const { measuredTotal, legacyPi } = require('./usage');
 const { summarize, median } = require('./accounting');
+const { claudeError, retryStatus } = require('./claude-monitor');
 
 const show = n => Number.isFinite(n) ? String(Number(n.toFixed(2))) : '—';
 const percent = n => Number.isFinite(n) ? `${show(100 * n)}%` : '—';
@@ -15,7 +16,9 @@ function validate({ plan, attempts }, expected) {
   }
   const single = plan.comparison === 'baseline';
   if (plan.dryRun) throw new Error('Cannot report a preview');
-  if (single) {
+  if (isM7(plan.batch)) {
+    if (expected !== 'live' || !matchesScope(plan, plan.hosts[0])) throw new Error('Invalid comparison');
+  } else if (single) {
     if (expected !== 'live' || plan.workflow !== baselineWorkflow || plan.arms.candidate ||
         !['claude', 'pi'].includes(plan.hosts.join()) || (plan.hosts[0] === 'pi') !== (plan.provider !== undefined) ||
         plan.sessions !== plan.repetitions * plan.cases.length) {
@@ -30,7 +33,12 @@ function validate({ plan, attempts }, expected) {
   const { baseline, candidate } = plan.arms;
   if (!single && baseline.commit === candidate.commit && baseline.hash !== candidate.hash) throw new Error('Conflicting plugin hashes');
   const seen = new Set();
+  const sequence = isM7(plan.batch) ? schedule(plan) : null;
   for (const run of attempts) {
+    if (sequence) {
+      const next = sequence.next().value;
+      if (!next || ['order', 'arm', 'task', 'repetition'].some(key => run[key] !== next[key])) throw new Error('Invalid pairing order');
+    }
     const key = JSON.stringify([run.host, run.task, run.repetition, run.arm]);
     if (!resultId.test(run.id) || seen.has(run.id) || seen.has(key) || !arms.includes(run.arm) || !plan.hosts.includes(run.host) ||
         (single && run.arm !== 'baseline') || (expected === 'live' && run.workflow !== plan.workflow) ||
@@ -61,7 +69,8 @@ function compare(plan, task, runs) {
         !isDeepStrictEqual(run.tools, task.tools)) issues.add('conditions-changed');
     if (!['none', 'included'].includes(run.childUsage)) issues.add('child-usage-unknown');
     if (run.status === 'infrastructure') issues.add('infrastructure');
-    if (single && (!task.skill || run.skill !== task.skill || run.calibration?.invokedSkill !== task.skill)) issues.add('skill-unproven');
+    if (isM7(plan.batch) && run.hostVersion !== m7Versions[run.host]) issues.add('host-version-changed');
+    if ((single || isM7(plan.batch)) && (!task.skill || run.skill !== task.skill || run.calibration?.invokedSkill !== task.skill)) issues.add('skill-unproven');
     if (run.host === 'pi' && (!plan.provider || run.calibration?.provider !== plan.provider ||
         run.calibration?.observedEffort !== plan.effort)) issues.add('conditions-changed');
     if (task.id === 'review' && run.grade && (!run.grade.quality || ambiguousReview(run.grade))) issues.add('review-unscorable');
@@ -110,6 +119,11 @@ function budgetLines(plan, runs) {
       if (final === null) details.push(`next-turn reserve ${show(nextTurnReserve)}`);
       else if (Number.isSafeInteger(observedMessageTokens)) details.push(`final minus observed ${final - observedMessageTokens}`);
       details.push(observedEffort === 'high' ? 'high effort observed' : 'effort unconfirmed');
+      if (run.host === 'claude') {
+        const { retry, apiError } = run.calibration;
+        if (retry) details.push(`retry signal: ${claudeError(retry.category)}, HTTP ${retryStatus(retry.status) ?? 'unknown'}`);
+        if (apiError) details.push(`Claude API error: ${claudeError(apiError)}`);
+      }
     }
     if (run.issues.includes('timeout')) {
       const t = run.transport;
@@ -157,12 +171,14 @@ function render(data, expected = dataset) {
   const { plan, attempts, stopReason } = data;
   const { baseline, candidate } = plan.arms;
   const single = plan.comparison === 'baseline';
-  const comparison = single ? 'single revision' : baseline.hash === candidate.hash ? 'A/A — identical plugin inputs' : 'A/B — synthetic only';
-  const title = single ? (resumePilots.includes(plan.batch) ? 'LIVE pilot' : 'LIVE baseline') : expected === 'live' ? 'LIVE calibration' : 'SYNTHETIC replay';
+  const paired = isM7(plan.batch);
+  const comparison = paired ? 'A/B — M5 vs M6' : single ? 'single revision' : baseline.hash === candidate.hash ? 'A/A — identical plugin inputs' : 'A/B — synthetic only';
+  const title = paired ? 'LIVE comparison' : single ? (resumePilots.includes(plan.batch) ? 'LIVE pilot' : 'LIVE baseline') : expected === 'live' ? 'LIVE calibration' : 'SYNTHETIC replay';
   const lines = [
     `# ${title} · ${comparison}`, '',
     expected === 'live'
-      ? `Requested: ${plan.hosts.map(host => plan.models[host]).join(', ')}${plan.provider ? ` via Pi provider ${plan.provider}` : ''}, ${plan.effort} effort. Explicit skill invocation. This is not an optimization trial.`
+      ? `Requested: ${plan.hosts.map(host => plan.models[host]).join(', ')}${plan.provider ? ` via Pi provider ${plan.provider}` : ''}, ${plan.effort} effort. Explicit skill invocation. ` +
+        (paired ? 'Only M5 and M6 are paired. Historical v2.8.0 is not part of these deltas.' : 'This is not an optimization trial.')
       : 'No models ran. Times and tokens are scripted, not performance data. Plugin activation evidence is simulated.',
     single ? 'No paired comparison or savings claim. A dash means unknown or not applicable.' :
       'Do not infer savings or rank hosts. Deltas are candidate minus baseline. A dash means unknown or not applicable.', '',
@@ -187,7 +203,7 @@ function render(data, expected = dataset) {
           tokens.reasoning, tokens.total, s.tokensPerSuccess, s.msPerSuccess];
         lines.push(`| ${task.id} | ${arm} | ${s.successes}/${s.attempts} | ${percent(s.passRate)} | ${s.taskFailures} / ${s.infrastructure} / ${s.timeouts} / ${show(s.retries)} | ${resources.map(show).join(' | ')} |`);
         if (task.id === 'review') pairs.push(...reviewLines(arm, group));
-        else if (single) {
+        else if (single || paired) {
           for (const run of group) {
             if (!run.grade || run.grade.pass) continue;
             const failed = Object.keys(run.grade.checks).filter(key => !run.grade.checks[key]);

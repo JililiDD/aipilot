@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { piCalibrationPlan, baselinePlan, piBaselineSuite } = require('../benchmarks/calibrate');
+const { piCalibrationPlan, baselinePlan, comparisonPlan, piBaselineSuite } = require('../benchmarks/calibrate');
 const { schedule } = require('../benchmarks/contract');
 const { prepare, withWorkspace } = require('../benchmarks/workspace');
 const { piEnv, piProbeArgs, piSandboxArgs, piTask } = require('../benchmarks/pi-host');
@@ -39,12 +39,16 @@ function fixture(pi, skill, reads, provider) {
   });
 }
 
-async function check(binary, provider = 'codexM', id) {
-  const { plan, plugins } = id ? baselinePlan(undefined, provider) : piCalibrationPlan(undefined, provider);
-  const run = [...schedule(plan)].find(entry => !id || entry.task === id);
+async function check(binary, provider = 'codexM', id, arm) {
+  const { plan, plugins } = arm ? comparisonPlan('m7-pi-codexJ') : id ? baselinePlan(undefined, provider) : piCalibrationPlan(undefined, provider);
+  const run = [...schedule(plan)].find(entry => (!id || entry.task === id) && (!arm || entry.arm === arm));
   const task = id ? piBaselineSuite.tasks.find(entry => entry.id === id) : piTask;
   const reads = id ? [Object.keys(task.files)[0], `/project/${Object.keys(task.files).at(-1)}`] : ['policy.md', '/project/billing.js'];
-  return withWorkspace(plugins.baseline, task, async dirs => {
+  if (arm === 'candidate') {
+    reads.push('/plugin/skills/workflow-orchestrator/references/diagram-rules.md');
+    if (task.skill === 'aipilot:dev-builder') reads.push('/plugin/skills/dev-builder/references/approach-decisions.md');
+  }
+  return withWorkspace(plugins[run.arm], task, async dirs => {
     function invoke(args) {
       assert.ok(args.includes('--unshare-all'));
       assert.ok(!args.some(arg => /--share-net|auth\.json|codex-accounts|credentials/.test(arg)));
@@ -62,13 +66,13 @@ async function check(binary, provider = 'codexM', id) {
     const { metrics, reply } = await execute(run, spec, {
       timeoutMs: 15000, monitor, observe(type) { if (type === 'tool-end') calls.push(type); },
       start(_, io) {
-        const output = invoke(piSandboxArgs(binary, dirs, spec, true, provider));
+        const output = invoke(piSandboxArgs(binary, dirs, spec, true, provider, arm));
         for (let i = 0; i < output.length; i += 113) io.write(output.subarray(i, i + 113));
         return { exitCode: 0 };
       },
     });
     assert.deepEqual(metrics.issues, []);
-    assert.equal(calls.length, 3);
+    assert.equal(calls.length, reads.length + 1);
     assert.equal(metrics.calibration.skillRead, true);
     assert.equal(metrics.calibration.agree, true);
     assert.equal(metrics.usage.total, 36);
@@ -83,7 +87,8 @@ async function check(binary, provider = 'codexM', id) {
 async function main(binary) {
   const version = await check(binary);
   for (const id of ['bug', 'feature', 'review', 'resume']) await check(binary, 'codexJ', id);
-  console.log(`Pi ${version}: synthetic protocol passed (legacy codexM review and four codexJ cases; 3 reads, 2 replies, 36 scripted tokens each).`);
+  for (const arm of ['baseline', 'candidate']) await check(binary, 'codexJ', 'feature', arm);
+  console.log(`Pi ${version}: synthetic protocol passed (legacy codexM review, four codexJ cases and M5/M6 feature with on-demand references; 36 scripted tokens each).`);
 }
 
 if (require.main === module) main(process.argv[2]).catch(error => {

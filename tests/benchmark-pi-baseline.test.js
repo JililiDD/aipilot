@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const { scratch } = require('./benchmark-support');
-const { piCalibrationPlan, baselinePlan, piBaselineSuite } = require('../benchmarks/calibrate');
+const { piCalibrationPlan, baselinePlan, piBaselineSuite, comparisonPlan } = require('../benchmarks/calibrate');
 const { piSandboxArgs, piTask, prompt } = require('../benchmarks/pi-host');
 const { monitorPi } = require('../benchmarks/pi-monitor');
 const { scopeFor, permitted, legacy } = require('../benchmarks/pi-read');
@@ -121,6 +121,31 @@ test('codexJ sessions select only codexJ, load one skill and mount only that cas
   assert.throws(() => monitorPi({ requestedModel: 'gpt-6-sol' }, {}, 1, 'x', { provider: 'other' }), /provider/);
 });
 
+test('only M6 exposes the new Pi references, scoped to the invoked skill', async () => {
+  const { plan, plugins } = comparisonPlan('m7-pi-codexJ');
+  const diagrams = '/plugin/skills/workflow-orchestrator/references/diagram-rules.md';
+  const approaches = '/plugin/skills/dev-builder/references/approach-decisions.md';
+  for (const run of [...schedule(plan)].slice(0, 8)) {
+    const task = piBaselineSuite.tasks.find(t => t.id === run.task);
+    await withWorkspace(plugins[run.arm], task, dirs => {
+      const spec = prepare(run, task, dirs);
+      const prior = scopeFor(Object.keys(task.files), task.skill.slice(8));
+      if (run.arm === 'candidate') {
+        prior.plugin.push(diagrams);
+        if (sources[run.task]) prior.plugin.push(approaches);
+      }
+      assert.deepEqual(spec.scope, prior);
+      assert.equal(permitted('/plugin/skills/dev-plan-builder/SKILL.md', spec.scope), null);
+      for (const file of spec.scope.plugin) assert.ok(fs.statSync(path.join(dirs.source, file.slice(8))).isFile());
+      const args = (arm, provider = 'codexJ') => piSandboxArgs('/mock/pi', dirs, spec, true, provider, arm);
+      assert.ok(!args(run.arm).includes('--share-net'));
+      assert.throws(() => args(undefined), /scope/);
+      assert.throws(() => args(run.arm === 'baseline' ? 'candidate' : 'baseline'), /scope/);
+      assert.throws(() => args(run.arm, 'codexM'), /scope/);
+    });
+  }
+});
+
 test('a codexJ baseline needs its own passing review pair, then records twelve skill-proven sessions', async t => {
   const root = scratch(t);
   const reserve = batch => claimCalibration('pi', root, batch.includes('baseline') ? baselinePlan(batch).plan.budgets : undefined, batch);
@@ -167,6 +192,10 @@ test('a codexJ baseline needs its own passing review pair, then records twelve s
   // codexJ's complete baseline opens its revised cases, never codexM's.
   assert.throws(() => claimCalibration('pi', root, baselinePlan('m4.3-pi-codexM-revised').plan.budgets,
     'm4.3-pi-codexM-revised'), /Missing complete formal baseline/);
+  const batch = 'm7-pi-codexJ';
+  const trial = comparisonPlan(batch, false);
+  const grant = () => claimCalibration('pi', root, trial.plan.budgets, batch);
+  assert.throws(grant, /baseline/);
   const revised = baselinePlan('m4.3-pi-codexJ-revised');
   assert.equal(revised.plan.provider, 'codexJ');
   assert.equal(revised.plan.sessions, 6);
@@ -177,6 +206,31 @@ test('a codexJ baseline needs its own passing review pair, then records twelve s
   persist(root, extra);
   assert.throws(() => claimCalibration('pi', root, revised.plan.budgets, 'm4.3-pi-codexJ-revised'), /already/);
   assert.equal(auditHistory(root).pi.attempts, 21);
+  const saved = path.join(root, extra.attempts[0].id, 'results.json');
+  for (const damage of [d => { d.plan.cases[1].fixtureHash = 'different'; }, d => { d.attempts[0].invoked = null; },
+    d => { d.attempts[0].calibration.provider = 'codexM'; }, d => { d.attempts[1].issues.push('permission-denied'); }]) {
+    const damaged = structuredClone(extra);
+    damage(damaged);
+    fs.writeFileSync(saved, JSON.stringify(damaged));
+    assert.throws(grant);
+  }
+  fs.writeFileSync(saved, JSON.stringify(extra));
+  const recordM7 = grant();
+  assert.throws(grant, /already/);
+  const wrongAccount = { ...trial.plan, provider: 'codexM' };
+  await assert.rejects(runExperiment(scripted, { ...trial, plan: wrongAccount }, undefined, piHost(), recordM7), /claim/);
+  const compared = await runExperiment(scripted, trial, undefined, piHost(({ run, last }) => {
+    if (run.order === 19) last.content[0].text = 'invalid submission';
+  }), recordM7);
+  assert.equal(compared.stopReason, 'calibration-stop');
+  assert.equal(compared.attempts.length, 19);
+  assert.equal(compared.attempts.at(-1).status, 'task-failed');
+  assert.ok(compared.attempts.at(-1).issues.includes('invalid-delivery'));
+  persist(root, compared);
+  assert.equal(auditHistory(root).pi.attempts, 40);
+  assert.match(render(compared, 'live'), /inconclusive: incomplete-pairs/);
+  fs.renameSync(path.join(root, `.${batch}.claim`), path.join(root, 'moved'));
+  assert.throws(grant, /already/);
 });
 
 test('a Pi case stops when the model reads outside its scope or another case skill', async t => {

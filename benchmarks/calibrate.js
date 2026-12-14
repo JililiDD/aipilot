@@ -12,8 +12,8 @@ const { probePi } = require('./pi-probe');
 const { piTask, piBaselineTasks, piEnv, piSandboxArgs } = require('./pi-host');
 const { model: piModel, provider: defaultProvider, monitorPi } = require('./pi-monitor');
 const { calibrationBaseline: baseline, baselineWorkflow, resumePilots, baselineBatches, piProviders, piProviderOf,
-  piBaselineBatches, revisedBatches, revisedCases } = require('./contract');
-const { limits, batches, checkAvailable, claimCalibration, auditHistory } = require('./ledger');
+  piBaselineBatches, revisedBatches, revisedCases, m7Batches, isM7, m7Arms, m7Versions, pinnedPlugin } = require('./contract');
+const { limits, comparisonLimits, matchesScope, batches, checkAvailable, claimCalibration, auditHistory } = require('./ledger');
 const { snapshot } = require('./revisions');
 const { render } = require('./report');
 
@@ -50,6 +50,22 @@ function baselinePlan(batch, previewProvider) {
   return { plan, plugins };
 }
 
+// Historical v2.8.0 is a separate reference, never a member of these interleaved pairs.
+function comparisonPlan(batch, dryRun = true) {
+  if (!isM7(batch)) throw new Error('Invalid comparison batch');
+  const host = m7Batches[batch];
+  const pi = host === 'pi';
+  const prepared = experiment(pi ? piBaselineSuite : baselineSuite, {
+    baseline: m7Arms.baseline.commit, candidate: m7Arms.candidate.commit, selectedHosts: [host], repetitions: 3,
+    budgets: { ...comparisonLimits, timeoutMs: pi ? 300000 : 180000 },
+  });
+  Object.assign(prepared.plan, { batch, dataset: 'live', workflow: baselineWorkflow, effort: 'high',
+    ...(pi ? { provider: piProviderOf(batch), models: { pi: piModel } } : { models: { claude: model } }) });
+  if (!matchesScope(prepared.plan, host)) throw new Error('Comparison inputs changed');
+  if (dryRun) prepared.plan.dryRun = true;
+  return prepared;
+}
+
 function preparePlan(host, cases, timeoutMs, selection) {
   const prepared = experiment(cases, {
     baseline, candidate: baseline, selectedHosts: [host], repetitions: 1, budgets: { ...limits, timeoutMs },
@@ -63,10 +79,10 @@ const piCalibrationPlan = (batch, provider = piProviderOf(batch) ?? defaultProvi
   preparePlan('pi', piSuite, 300000, { batch, provider, models: { pi: piModel } });
 
 // Fresh home in a disposable mount namespace. Only Claude's own CLI can use its read-only login.
-function sandboxArgs(binary, dirs, spec, offline = false) {
+function sandboxArgs(binary, dirs, spec, offline = false, comparisonArm) {
   const selected = baselineSuite.tasks.find(entry => entry.prompt === spec.prompt);
   if (!path.isAbsolute(binary) || path.basename(binary) !== 'claude' || spec.tools.join() !== 'read' ||
-      spec.requested.commit !== baseline || !selected) throw new Error('Invalid calibration scope');
+      !pinnedPlugin(spec.requested, comparisonArm) || !selected) throw new Error('Invalid calibration scope');
   return [
     ...mounts(binary, 'claude', dirs), ...(offline ? [] : ['--share-net']), '--dir', '/home/user/.claude',
     '--ro-bind', '/etc/resolv.conf', '/etc/resolv.conf', '--ro-bind', '/etc/ssl/certs/ca-certificates.crt', '/etc/ssl/certs/ca-certificates.crt',
@@ -91,18 +107,25 @@ async function live(host, binary, batch) {
   if (!path.isAbsolute(binary) || path.basename(binary) !== host) throw new Error('Invalid binary');
   checkAvailable(host, undefined, batch);
   const pi = host === 'pi';
+  const paired = isM7(batch);
   const pilot = resumePilots.includes(batch) || baselineBatches.includes(batch);
-  const prepared = pilot ? baselinePlan(batch) : pi ? piCalibrationPlan(batch) : calibrationPlan(batch);
+  const prepared = paired ? comparisonPlan(batch, false) : pilot ? baselinePlan(batch) : pi ? piCalibrationPlan(batch) : calibrationPlan(batch);
   const provider = prepared.plan.provider;
   const skills = [...new Set(prepared.plan.cases.map(task => (task.skill ?? 'aipilot:code-reviewer').replace(/^aipilot:/, '')))];
-  const probe = pi ? await probePi(binary, prepared.plugins.baseline, undefined, { provider, skills }) : null;
-  if (pi && probe.status !== 'selection-confirmed') throw new Error('Pi preflight failed');
+  let probe;
+  if (pi) {
+    for (const plugin of new Set(Object.values(prepared.plugins))) {
+      probe = await probePi(binary, plugin, undefined, { provider, skills });
+      if (probe.status !== 'selection-confirmed' || (paired && probe.hostVersion !== m7Versions.pi)) throw new Error('Pi preflight failed');
+    }
+  }
   const record = claimCalibration(host, undefined, prepared.plan.budgets, batch);
   const controller = new AbortController();
   process.once('SIGINT', () => controller.abort());
   function createHost(run, dirs, spec) {
     const { allowance } = run.budget;
-    const args = pi ? piSandboxArgs(binary, dirs, spec, false, provider) : sandboxArgs(binary, dirs, spec);
+    const arm = paired ? run.arm : undefined;
+    const args = pi ? piSandboxArgs(binary, dirs, spec, false, provider, arm) : sandboxArgs(binary, dirs, spec, false, arm);
     const monitor = pi
       ? monitorPi(run, spec.requested, allowance, spec.skillBody, { provider, skillPath: spec.skillPath, scope: spec.scope })
       : monitorClaude(run, spec.requested, allowance);
@@ -126,7 +149,7 @@ async function live(host, binary, batch) {
     }
     return { start, monitor };
   }
-  const chosen = pilot ? (pi ? piBaselineSuite : baselineSuite) : pi ? piSuite : suite;
+  const chosen = paired || pilot ? (pi ? piBaselineSuite : baselineSuite) : pi ? piSuite : suite;
   const data = await runExperiment(chosen, prepared, controller.signal, createHost, record);
   const id = save(data, render(data, 'live'));
   return JSON.stringify({ id, batch, dataset: data.plan.dataset, host, provider: data.plan.provider, model: data.plan.models[host],
@@ -136,6 +159,8 @@ async function live(host, binary, batch) {
 async function main(args) {
   if (args.length === 1 && args[0] === '--audit') return JSON.stringify(auditHistory(), null, 2) + '\n';
   if (args.length === 1 && args[0] === '--plan-claude-baseline') return JSON.stringify(baselinePlan().plan, null, 2) + '\n';
+  const preview = Object.keys(m7Batches).find(key => args[0] === `--plan-${key}`);
+  if (args.length === 1 && preview) return JSON.stringify(comparisonPlan(preview).plan, null, 2) + '\n';
   const previewPi = /^--plan-pi-(codexM|codexJ)-baseline$/.exec(args[0]);
   if (args.length === 1 && previewPi) return JSON.stringify(baselinePlan(undefined, previewPi[1]).plan, null, 2) + '\n';
   if (args.length !== 2) throw new Error('Expected one mode and argument');
@@ -155,13 +180,13 @@ async function main(args) {
   throw new Error('Explicit calibration required');
 }
 
-module.exports = { calibrationPlan, claimCalibration, piCalibrationPlan, baselinePlan, baselineSuite, piBaselineSuite,
+module.exports = { calibrationPlan, claimCalibration, piCalibrationPlan, baselinePlan, comparisonPlan, baselineSuite, piBaselineSuite,
   piBaselineBatches, sandboxArgs, env, suite };
 
 if (require.main === module) {
   main(process.argv.slice(2)).then(result => process.stdout.write(result)).catch(error => {
-    console.error(error.code === 'M4_CLAIMED' ? 'M4 allowance already claimed. No new session started.' :
-      'Calibration cannot proceed. Check the explicit mode, pinned revision and isolated CLI prerequisites.');
+    console.error(error.code === 'M4_CLAIMED' ? 'Benchmark allowance unavailable. No new session started.' :
+      'Benchmark cannot proceed. Check the explicit mode, pinned revisions, prior results and isolated CLI prerequisites.');
     process.exitCode = 1;
   });
 }

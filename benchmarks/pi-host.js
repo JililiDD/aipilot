@@ -1,7 +1,7 @@
 const os = require('node:os');
 const path = require('node:path');
 const { tasks, calibrationTask, baselineTask } = require('./cases');
-const { calibrationBaseline, piProviders } = require('./contract');
+const { pinnedPlugin, piProviders } = require('./contract');
 const { mounts, environment } = require('./isolation');
 const { model, provider: defaultProvider, skillPath } = require('./pi-monitor');
 
@@ -49,9 +49,10 @@ function piProbeArgs(binary, dirs, mode, provider = defaultProvider, skills = [s
 }
 
 // No process launcher or arbitrary command argument here. Only calibrate.js owns the live transport.
-function piSandboxArgs(binary, dirs, spec, offline = false, provider = defaultProvider) {
+function piSandboxArgs(binary, dirs, spec, offline = false, provider = defaultProvider, comparisonArm) {
   const skill = prompts.get(spec.prompt);
-  if (spec.tools.join() !== 'read' || !skill || spec.requested.commit !== calibrationBaseline ||
+  if (spec.tools.join() !== 'read' || !skill || !pinnedPlugin(spec.requested, comparisonArm) ||
+      (comparisonArm !== undefined && provider !== 'codexJ') ||
       (spec.skillPath ?? skillPath) !== skillFile(skill)) {
     throw new Error('Invalid Pi calibration scope');
   }

@@ -5,6 +5,16 @@ const skill = 'aipilot:code-reviewer';
 const allowed = ['Read', 'Glob', 'Grep', 'Skill'];
 const integer = n => Number.isSafeInteger(n) && n >= 0 ? n : null;
 
+// Never persist or render a provider's free-form error text.
+function claudeError(value) {
+  return ['authentication_failed', 'rate_limit', 'invalid_request', 'billing_error', 'server_error', 'overloaded', 'unknown', 'other']
+    .includes(value) ? value : 'unknown';
+}
+
+function retryStatus(value) {
+  return Number.isInteger(value) && value >= 400 && value <= 599 ? value : null;
+}
+
 function counters(usage) {
   return {
     inputTokens: integer(usage?.input_tokens), outputTokens: integer(usage?.output_tokens),
@@ -28,6 +38,7 @@ function monitorClaude(run, requested, cap) {
   let skillListed = false;
   let skillReturned = false;
   let apiError = null;
+  let retry = null;
   let observedEffort = null;
 
   function accept(event, observe) {
@@ -52,6 +63,7 @@ function monitorClaude(run, requested, cap) {
       }
     }
     if (event.type === 'system' && ['api_retry', 'retry'].includes(event.subtype)) {
+      retry = { status: retryStatus(event.error_status), category: claudeError(event.error) };
       observe('retry', event.attempt);
       return 'provider-retry';
     }
@@ -76,8 +88,7 @@ function monitorClaude(run, requested, cap) {
     if (event.type === 'assistant') {
       const { message } = event;
       if (event.error) {
-        apiError = ['authentication_failed', 'rate_limit', 'invalid_request', 'billing_error', 'server_error'].includes(event.error)
-          ? event.error : 'other';
+        apiError = claudeError(event.error);
         return 'api-error';
       }
       if (message.model && message.model !== run.requestedModel) return 'unexpected-model';
@@ -121,7 +132,7 @@ function monitorClaude(run, requested, cap) {
     if (terminal && denied === null) metrics.issues.push('permissions-unknown');
     if (terminal && calls.size) metrics.issues.push('missing-result');
     metrics.calibration = {
-      pluginListed, skillListed, skillReturned, observedEffort, turns, denied, apiError,
+      pluginListed, skillListed, skillReturned, observedEffort, turns, denied, apiError, ...(retry ? { retry } : {}),
       ...(run.skill ? { invokedSkill: skillReturned ? expectedSkill : null } : {}),
       terminalUsage, agree, observedMessageTokens: budget.observed(), nextTurnReserve: budget.reserve(),
     };
@@ -129,4 +140,4 @@ function monitorClaude(run, requested, cap) {
   return { evidence, accept, finish };
 }
 
-module.exports = { allowed, skill, monitorClaude };
+module.exports = { allowed, skill, monitorClaude, claudeError, retryStatus };

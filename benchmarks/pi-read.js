@@ -10,12 +10,14 @@ const references = Object.freeze({
   'workflow-orchestrator': [`${shared}/cold-start.md`, `${shared}/document-system-spec.md`],
 });
 
-function scopeFor(projectFiles, skill) {
+function scopeFor(projectFiles, skill, m6 = false) {
   if (!Object.hasOwn(references, skill)) throw new Error('Unknown Pi skill');
-  return {
-    project: [...projectFiles],
-    plugin: [`/plugin/skills/${skill}/SKILL.md`, ...references[skill].map(file => `/plugin/skills/${file}`)],
-  };
+  const files = [`${skill}/SKILL.md`, ...references[skill]];
+  if (m6) {
+    files.push(`${shared}/diagram-rules.md`);
+    if (skill === 'dev-builder') files.push('dev-builder/references/approach-decisions.md');
+  }
+  return { project: [...projectFiles], plugin: files.map(file => `/plugin/skills/${file}`) };
 }
 
 // The original review scope, kept byte-identical for historical calibrations.

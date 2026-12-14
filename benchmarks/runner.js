@@ -1,12 +1,12 @@
 const { setImmediate } = require('node:timers/promises');
-const { planExperiment, schedule, baselineWorkflow, baselineBatches } = require('./contract');
+const { planExperiment, schedule, baselineWorkflow, isM7, m7Versions, pinnedPlugin, arms } = require('./contract');
 const { resolveCommit, snapshot } = require('./revisions');
 const { withWorkspace, prepare } = require('./workspace');
 const { execute } = require('./adapter');
 const { elapsed, observeHost } = require('./timing');
 const { normalizeUsage } = require('./usage');
 const { tokenBudget } = require('./budget');
-const { consumeClaim, contractFailure } = require('./ledger');
+const { consumeClaim, contractFailure, formalBatch } = require('./ledger');
 
 function experiment(suite, options) {
   const first = resolveCommit(options.baseline);
@@ -19,7 +19,7 @@ function experiment(suite, options) {
   return { plan, plugins };
 }
 
-async function attempt(suite, run, plugin, timeoutMs, signal, createHost) {
+async function attempt(suite, run, plugin, timeoutMs, signal, createHost, expectedVersion) {
   const task = suite.tasks.find(task => task.id === run.task);
   const setupStart = performance.now();
   return withWorkspace(plugin, task, async dirs => {
@@ -44,6 +44,7 @@ async function attempt(suite, run, plugin, timeoutMs, signal, createHost) {
       start, now, monitor: host.monitor, observe: observer.observe, answers: task.answers, timeoutMs, signal,
     });
     const timing = { ...observer.finish(), setupMs, gradingMs: null };
+    if (expectedVersion && metrics.hostVersion !== expectedVersion) metrics.issues.push('host-version-changed');
     let grade = null;
     // A broken or unverified transport cannot produce a passing delivery.
     if (!metrics.issues.length) {
@@ -63,6 +64,8 @@ async function attempt(suite, run, plugin, timeoutMs, signal, createHost) {
 async function runExperiment(suite, { plan, plugins }, signal, createHost, record) {
   const attempts = [];
   const budget = tokenBudget(plan);
+  const paired = isM7(plan.batch);
+  if (paired && arms.some(arm => !pinnedPlugin(plugins[arm].identity, arm))) throw new Error('Mismatched plugin snapshot');
   if (plan.dataset === 'live') consumeClaim(plan, record);
   else if (plan.dataset !== 'synthetic' || record) throw new Error('Invalid experiment dataset');
   const { sessions, timeoutMs } = plan.budgets;
@@ -74,14 +77,17 @@ async function runExperiment(suite, { plan, plugins }, signal, createHost, recor
     if (sessions !== null && attempts.length >= sessions) { stopReason = 'session-limit'; break; }
     run.budget = budget.allocate(run.host);
     record?.('started', run);
-    const result = await attempt(suite, run, plugins[run.arm], timeoutMs, signal, createHost);
+    const result = await attempt(suite, run, plugins[run.arm], timeoutMs, signal, createHost, paired ? m7Versions[run.host] : undefined);
+    if (paired && result.grade) {
+      if (contractFailure(result.grade)) result.issues.push('invalid-delivery');
+      if (result.grade.checks.scope === false) result.issues.push('scope-violation');
+    }
     attempts.push(result);
     const budgetStop = budget.settle(result, attempts.length < plan.sessions);
     record?.('finished', result);
     const blocker = result.issues.find(issue => ['cancelled', 'unscripted-question', 'setup-error'].includes(issue));
-    // A formal baseline records wrong answers as quality data. Unparseable output or broken transport
-    // invalidates the measurement itself, so it still stops the schedule.
-    const quality = plan.workflow === baselineWorkflow && baselineBatches.includes(plan.batch) && !result.issues.length &&
+    // Formal measurements retain wrong answers. A broken contract or a permission violation stops M7.
+    const quality = plan.workflow === baselineWorkflow && formalBatch(plan.batch) && !result.issues.length &&
       result.status === 'task-failed' && !contractFailure(result.grade);
     const failed = !quality && (result.issues.length || result.status !== 'passed');
     stopReason = blocker ?? budgetStop ?? (plan.dataset === 'live' && failed ? 'calibration-stop' : null);
