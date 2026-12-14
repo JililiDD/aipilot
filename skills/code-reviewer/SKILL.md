@@ -38,7 +38,7 @@ If any of the three items is missing, return the request to the builder. Never g
 
 ## Required Reading
 
-If the host's full, current copy of this skill is in context, do not reread this `SKILL.md`. Resolve plugin references from this skill's directory, never from the project.
+If the host's full, current copy of this skill is in context, do not reread this `SKILL.md`. Resolve plugin references from this skill's directory, never from the project. Batch the reads. In one turn, request every file in this section that you can already name, as parallel reads. Request the files that they point to in one later turn.
 
 Read both plugin files. If either required file is unavailable, report the gap to the builder without a verdict.
 

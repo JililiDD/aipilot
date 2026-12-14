@@ -9,7 +9,7 @@ Move AIPilot work forward one stage at a time. Keep the document state intact an
 
 ## Start
 
-If the host's full, current copy of this skill is in context, do not reread this `SKILL.md`. Resolve plugin references from this skill's directory, never from the project. If the constitution is unavailable, report the gap and stop.
+If the host's full, current copy of this skill is in context, do not reread this `SKILL.md`. Resolve plugin references from this skill's directory, never from the project. If the constitution is unavailable, report the gap and stop. Batch the reads. At each step, request every file that you can already name in one turn, as parallel reads.
 
 Do these steps in every session:
 

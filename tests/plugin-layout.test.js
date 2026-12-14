@@ -408,6 +408,16 @@ test('an expanded skill skips only its own duplicate read, never the inputs of a
   assert.ok(reviewer.includes('The target work-item: read all of its sections.'));
 });
 
+test('measured skills batch their required reads to save turns', () => {
+  // Each turn rereads the whole context, so a read that waits for another read costs a full turn.
+  for (const name of ['dev-builder', 'code-reviewer']) {
+    const reading = read(`skills/${name}/SKILL.md`).split('## Required Reading\n')[1].split('\n## ')[0];
+    assert.ok(reading.includes('In one turn, request every file in this section that you can already name, as parallel reads.'), name);
+  }
+  const start = read('skills/workflow-orchestrator/SKILL.md').split('## Start\n')[1].split('## Route\n')[0];
+  assert.ok(start.includes('At each step, request every file that you can already name in one turn, as parallel reads.'));
+});
+
 test('direct calls resolve mandatory rules in the plugin, not in the project', () => {
   for (const name of ['dev-builder', 'dev-plan-builder', 'code-reviewer']) {
     const reading = read(`skills/${name}/SKILL.md`).split('## Required Reading\n')[1].split('\n## ')[0];
