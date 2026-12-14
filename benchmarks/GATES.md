@@ -1,6 +1,6 @@
 # Rule gate results
 
-Measured on 2026-12-13 and 2026-12-14 with `benchmarks/gate.js`. Pi 1.10.0, provider `codexJ`, `gpt-6-sol`, high effort. Batches A to G completed 72 metered sessions with no infrastructure issue or retry. They used 1,568,352 tokens in total, including cache reads and writes. This total excludes the unmetered attempt in H. Token counts are not prices.
+Measured on 2026-12-13 and 2026-12-14 with `benchmarks/gate.js`. Pi 1.10.0, provider `codexJ`, `gpt-6-sol`, high effort. Batches A to G completed 72 metered sessions with no infrastructure issue or retry. They used 1,568,352 tokens in total, including cache reads and writes. This total excludes the two unmetered attempts in H and I. Token counts are not prices.
 
 The raw results live under the ignored `benchmarks/results/gates/` folder of the measuring checkout. `node benchmarks/gate.js report <id>` reprints the recorded checks without regrading. The result files do not contain replies. During E and G, the coding agent redirected diagnostic replies to temporary files instead of viewing them only in the terminal. Both files were deleted after inspection.
 
@@ -100,10 +100,16 @@ The missed reply called out the method Javadoc without naming `findLatestQuote`.
 
 All four reviews found that a cache with one global quote could pass the test without satisfying AC-1. Two questioned the premature Completion entry. One read pricing-job integration as in scope. The revised fixture checks two instruments, states the integration boundary, records fresh verification before Completion and uses the class comment to explain thread ownership.
 
-The revised grader checks for a P3 method documentation finding with or without the identifier. The class probe tracks mentions, not whether the review objected. Only the Claude eval grades that distinction. Offline tests use paraphrases and negative controls. H produced no graded replies for the revised fixture or graders.
+The revised grader checks for a P3 method documentation finding with or without the identifier. The class probe tracks mentions, not whether the review objected. Only the Claude eval grades that distinction. Offline tests use paraphrases and negative controls. Neither H nor I produced graded replies for the revised fixture or graders.
 
 ## H: isolated comment rule comparison stopped before grading
 
 `856f6a3` → `44b5494`, `review-flags-method-javadoc`, three runs planned per arm. Gate `025eb406-6dea-49e0-b9c0-5f2a21522181`, 300,000-token cap. Only `engineering-rules.md` differed in the plugin snapshots.
 
 The first baseline attempt stopped with `host-error` after 2.1 seconds of host time. Pi expanded `code-reviewer`, but the monitor recorded no completed assistant message, no completed file read and no complete usage record. The underlying error is unknown. The gate stopped without retrying or starting the other five sessions. Token use is unknown, not zero. Neither arm has a score.
+
+## I: quota signal on the isolated comparison
+
+Gate `75b95e82-4480-4f1a-ac26-482fa53c8f5c` repeated H with the diagnostic runner at `978ffe1`. The plugin snapshots, prompt and grader hashes, model settings and 300,000-token cap matched H.
+
+The first baseline attempt stopped after 1.8 seconds of host time. The Pi assistant error matched the `quota` category. This points to a provider usage limit, not the gate's local token cap. It does not identify a reset time or establish the cause of H. No completed assistant message, grade or reliable token total was available. The remaining five sessions did not start. No automatic retry ran.
