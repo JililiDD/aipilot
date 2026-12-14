@@ -41,7 +41,7 @@ node benchmarks/gate.js report <gate-id>
 - Cases come from `evals/`. The gate runs only cases whose graders are all deterministic. They are listed in `rule-cases.js`. A case is selected when a changed file is one that its skill session can read.
 - A grader that matches the rule's own wording, such as `Code layout`, favors the revision that has the rule. It is a citation grader. It is reported but never decides a pass.
 - A wrong answer is recorded and the schedule continues. An unmeasurable session, such as a timeout, a read outside the scope or missing usage, stops the run. The gate never retries.
-- Results go to `benchmarks/results/gates/`, apart from the single-use calibration ledger. They hold grader booleans and counters, never the reply.
+- Results go to `benchmarks/results/gates/`, apart from the single-use calibration ledger. They hold grader booleans, counters and the paths each session read, never the reply. `--show-replies` prints each reply to the terminal for a diagnosis. It still saves none.
 
 Read the result per case. `candidate-worse` means the candidate passed fewer runs than the baseline. Treat it as a reason to read the rule change, not as proof. Three runs per arm show a rough signal only. The full four-case benchmark stays the tool for cost and time claims.
 

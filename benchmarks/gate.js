@@ -85,7 +85,7 @@ function gatePlan({ baseline, candidate, cases, repetitions = 3, maxTokens = nul
   return { plan, plugins, tasks };
 }
 
-async function attempt(run, task, plugin, createHost, signal, limitMs) {
+async function attempt(run, task, plugin, createHost, signal, limitMs, onReply) {
   const setupStart = performance.now();
   return withWorkspace(plugin, task, async dirs => {
     let spec;
@@ -107,6 +107,7 @@ async function attempt(run, task, plugin, createHost, signal, limitMs) {
       start, now, monitor: host.monitor, observe: observer.observe, answers: {}, timeoutMs: limitMs, signal,
     });
     const timing = { ...observer.finish(), setupMs };
+    onReply?.(run, reply);
     let grade = null;
     if (!metrics.issues.length) {
       try {
@@ -121,7 +122,8 @@ async function attempt(run, task, plugin, createHost, signal, limitMs) {
 }
 
 // A wrong answer is what the gate measures, so the schedule continues. An unmeasurable session stops it.
-async function runGate({ plan, plugins, tasks }, createHost, record, signal) {
+// `onReply` sees each reply for a terminal-only diagnosis. The saved results never hold it.
+async function runGate({ plan, plugins, tasks }, createHost, record, signal, onReply) {
   const attempts = [];
   const budget = tokenBudget(plan);
   let stopReason = null;
@@ -131,7 +133,7 @@ async function runGate({ plan, plugins, tasks }, createHost, record, signal) {
     run.budget = budget.allocate(run.host);
     record?.('started', run);
     const task = tasks.find(entry => entry.id === run.task);
-    const result = await attempt(run, task, plugins[run.arm], createHost, signal, plan.budgets.timeoutMs);
+    const result = await attempt(run, task, plugins[run.arm], createHost, signal, plan.budgets.timeoutMs, onReply);
     attempts.push(result);
     const budgetStop = budget.settle(result, attempts.length < plan.sessions);
     record?.('finished', result);
@@ -282,17 +284,20 @@ async function live(binary, options) {
     }
     return { start, monitor };
   }
-  const data = await runGate(prepared, createHost, record, controller.signal);
+  const show = options.showReplies ? (run, reply) => process.stderr.write(
+    `\n===== reply: ${run.task} / ${run.arm} / repetition ${run.repetition} (not saved) =====\n${reply ?? '(no reply)'}\n`) : undefined;
+  const data = await runGate(prepared, createHost, record, controller.signal, show);
   const id = save(data);
   return `${render(data)}\nSaved as gate ${id}. Reprint it with: node benchmarks/gate.js report ${id}\n`;
 }
 
 function parse(args) {
-  const options = { cases: [], repetitions: 3, maxTokens: null, provider: 'codexJ', label: null };
+  const options = { cases: [], repetitions: 3, maxTokens: null, provider: 'codexJ', label: null, showReplies: false };
   const [command, ...rest] = args;
   for (let i = 0; i < rest.length; i++) {
     const [flag, value] = [rest[i], rest[i + 1]];
     if (!flag.startsWith('--')) { options.positional = flag; continue; }
+    if (flag === '--show-replies') { options.showReplies = true; continue; }
     if (value === undefined) throw new Error(`${flag} needs a value`);
     i++;
     if (flag === '--baseline') options.baseline = value;

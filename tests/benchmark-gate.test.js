@@ -74,6 +74,7 @@ test('the CLI parser rejects unknown options and a flag without a value', () => 
   assert.deepEqual(parse(['plan', '--baseline', 'a', '--candidate', 'b', '--case', `${layout},${names}`]).options.cases, [layout, names]);
   assert.equal(parse(['report', '0123']).options.positional, '0123');
   assert.throws(() => parse(['plan', '--baseline']), /needs a value/);
+  assert.equal(parse(['live', '--show-replies', '--baseline', 'a']).options.showReplies, true);
   assert.throws(() => parse(['plan', '--force', 'yes']), /Unknown option/);
 });
 
@@ -136,7 +137,10 @@ test('a scripted gate pairs both arms, measures each session and keeps no reply 
   const prepared = scripted({ repetitions: 2 });
   const reply = run => run.arm === 'candidate' ? goodLayout : 'Verdict: pass. No P0-P2 findings.';
   const journal = [];
-  const data = await runGate(prepared, mockPi(reply), (event, run) => journal.push([event, run.arm]));
+  const shown = [];
+  const data = await runGate(prepared, mockPi(reply), (event, run) => journal.push([event, run.arm]), undefined,
+    (run, text) => shown.push([run.arm, text]));
+  assert.deepEqual(shown[1], ['candidate', goodLayout], 'a diagnosis sees the reply');
 
   assert.equal(data.stopReason, null);
   assert.deepEqual(data.attempts.map(run => run.arm), ['baseline', 'candidate', 'candidate', 'baseline']);
