@@ -81,7 +81,7 @@ function piSandboxArgs(binary, dirs, spec, offline = false, provider = defaultPr
 // A rule gate compares any two local revisions, so it checks the session's shape instead of pinned commits.
 function piGateArgs(binary, dirs, spec, offline = false, provider = 'codexJ') {
   const skill = /^\/plugin\/skills\/([a-z-]+)\/SKILL\.md$/.exec(spec.skillPath ?? '')?.[1];
-  if (spec.tools.join() !== 'read' || !skill || spec.scope?.project?.length !== 0 || spec.scope.plugin[0] !== spec.skillPath) {
+  if (spec.tools.join() !== 'read' || !skill || !Array.isArray(spec.scope?.project) || spec.scope.plugin[0] !== spec.skillPath) {
     throw new Error('Invalid Pi gate scope');
   }
   return session(binary, dirs, skill, offline, provider, spec.prompt);

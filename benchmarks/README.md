@@ -37,7 +37,7 @@ node benchmarks/gate.js report <gate-id>
 
 - `plan` lists the changed plugin files, the selected cases and the session count. It never starts a model.
 - `live` spends quota. It needs an explicit `--max-tokens` cap for the whole run, and allows at most 200,000 tokens per session. It uses Pi with `gpt-6-sol` and high effort. `--provider codexJ` is the default; `codexM` is the other choice.
-- Options: `--case id[,id]` runs named cases without a matching change. `--repetitions N` sets the runs per arm (default 3). A plan runs once. To run the same comparison again, pass a new `--label`.
+- Options: `--case id[,id]` runs named cases without a matching change. The four benchmark cases `bug`, `feature`, `review` and `resume` run only when named; use them to compare tokens and turns. They need the same sandbox tools as the M4.3 deliveries. `--repetitions N` sets the runs per arm (default 3). A plan runs once. To run the same comparison again, pass a new `--label`.
 - Cases come from `evals/`. The gate runs only cases whose graders are all deterministic. They are listed in `rule-cases.js`. A case is selected when a changed file is one that its skill session can read.
 - A grader that matches the rule's own wording, such as `Code layout`, favors the revision that has the rule. It is a citation grader. It is reported but never decides a pass.
 - A wrong answer is recorded and the schedule continues. An unmeasurable session, such as a timeout, a read outside the scope or missing usage, stops the run. The gate never retries.

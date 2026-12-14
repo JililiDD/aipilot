@@ -17,7 +17,8 @@ const { tokenBudget } = require('./budget');
 const { normalizeUsage, measuredTotal, gateWorkflow } = require('./usage');
 const { median } = require('./accounting');
 const { gateCases, loadCase, readablePaths, gradeReply, graderHash } = require('./rule-cases');
-const { piInvoke, piGateArgs, piEnv } = require('./pi-host');
+const { gradeDelivery, deliveryHash } = require('./delivery');
+const { piInvoke, piGateArgs, piEnv, piBaselineTasks } = require('./pi-host');
 const { model, monitorPi } = require('./pi-monitor');
 const { probePi } = require('./pi-probe');
 const { results, resultId } = require('./storage');
@@ -27,6 +28,22 @@ const gates = path.join(results, 'gates');
 const sessionCap = 200000;
 const timeoutMs = 300000;
 const arms = ['baseline', 'candidate'];
+// The four benchmark cases measure cost and turns. They are easy, so they run only when named with --case.
+const standardCases = Object.freeze(Object.fromEntries(piBaselineTasks.map(task => [task.id, task])));
+
+function loadTask(id) {
+  if (Object.hasOwn(standardCases, id)) {
+    const task = standardCases[id];
+    const grade = (project, reply, timing, invoked) => {
+      const result = gradeDelivery(task, project, reply, timing);
+      const fired = invoked === task.skill;
+      return { ...result, pass: result.pass && fired, checks: { ...result.checks, 'skill-fired': fired } };
+    };
+    return { ...task, grade, graderHash: deliveryHash };
+  }
+  const task = loadCase(id, piInvoke);
+  return { ...task, grade: (_, reply, __, invoked) => gradeReply(task, reply, invoked), graderHash: graderHash(task) };
+}
 
 function changedFiles(first, second) {
   const index = plugin => new Map(plugin.files.map(file => [file.name, digest(file.bytes)]));
@@ -37,7 +54,7 @@ function changedFiles(first, second) {
 
 function selectCases(changed, requested) {
   if (requested?.length) {
-    const unknown = requested.filter(id => !Object.hasOwn(gateCases, id));
+    const unknown = requested.filter(id => !Object.hasOwn(gateCases, id) && !Object.hasOwn(standardCases, id));
     if (unknown.length) throw new Error(`Unknown gate case: ${unknown.join(', ')}`);
     return [...new Set(requested)];
   }
@@ -53,7 +70,7 @@ function gatePlan({ baseline, candidate, cases, repetitions = 3, maxTokens = nul
   const plugins = { baseline: snapshot(first) };
   plugins.candidate = first === second ? plugins.baseline : snapshot(second);
   const changed = changedFiles(plugins.baseline, plugins.candidate);
-  const tasks = selectCases(changed, cases).map(id => loadCase(id, piInvoke));
+  const tasks = selectCases(changed, cases).map(loadTask);
   const sessions = tasks.length * repetitions * arms.length;
   const plan = {
     schema: 1, dataset: 'preview', workflow: gateWorkflow, label, benchmark: runnerIdentity(),
@@ -61,7 +78,7 @@ function gatePlan({ baseline, candidate, cases, repetitions = 3, maxTokens = nul
     comparison: plugins.baseline.identity.hash === plugins.candidate.identity.hash ? 'A/A' : 'A/B',
     changed, hosts: ['pi'], provider, models: { pi: model }, effort: 'high',
     cases: tasks.map(task => ({ id: task.id, skill: task.skill, tools: task.tools, promptHash: digest(task.prompt),
-      graderHash: graderHash(task) })),
+      fixtureHash: digest(JSON.stringify(task.files)), graderHash: task.graderHash })),
     repetitions, sessions, priceTable: null,
     budgets: { sessions, tokensPerHost: maxTokens, tokensPerAttempt: maxTokens && Math.min(sessionCap, maxTokens), timeoutMs },
   };
@@ -90,7 +107,14 @@ async function attempt(run, task, plugin, createHost, signal, limitMs) {
       start, now, monitor: host.monitor, observe: observer.observe, answers: {}, timeoutMs: limitMs, signal,
     });
     const timing = { ...observer.finish(), setupMs };
-    const grade = metrics.issues.length ? null : gradeReply(task, reply, metrics.calibration?.invokedSkill);
+    let grade = null;
+    if (!metrics.issues.length) {
+      try {
+        grade = task.grade(dirs.project, reply, timing, metrics.calibration?.invokedSkill);
+      } catch {
+        metrics.issues.push('grader-error');
+      }
+    }
     const status = !grade ? 'infrastructure' : grade.pass ? 'passed' : 'task-failed';
     return { ...run, ...metrics, timing, grade, status };
   });
@@ -125,13 +149,14 @@ function summarize({ plan, attempts }) {
       const graded = runs.filter(run => run.grade);
       const graders = {};
       for (const run of graded) {
-        for (const [name, ok] of Object.entries(run.grade.checks)) graders[name] = (graders[name] ?? 0) + (ok ? 1 : 0);
+        for (const [name, ok] of Object.entries(run.grade.checks)) graders[name] = (graders[name] ?? 0) + (ok === true ? 1 : 0);
       }
       const tokens = runs.map(measuredTotal);
       row[arm] = {
         attempts: runs.length, graded: graded.length, passes: graded.filter(run => run.grade.pass).length, graders,
         medianTokens: tokens.includes(null) ? null : median(tokens),
         medianMs: median(runs.map(run => run.timing.hostMs).filter(Number.isFinite)),
+        medianTurns: median(runs.map(run => run.messages).filter(Number.isFinite)),
       };
     }
     const complete = arms.every(arm => row[arm].graded === plan.repetitions);
@@ -148,15 +173,17 @@ function render(data) {
     `Pi ${plan.provider} / ${plan.models.pi} / ${plan.effort}. ${plan.repetitions} repetitions per arm. ` +
       `Attempts: ${attempts.length} of ${plan.sessions}. Stop reason: ${stopReason ?? 'none'}.`, '',
     'A case passes when every deciding grader matches. Citation graders are diagnostics only.', '',
-    '| Case | Baseline passes | Candidate passes | Delta | Verdict | Median tokens (B / C) | Median host s (B / C) |',
-    '|---|---:|---:|---:|---|---|---|',
+    '| Case | Baseline passes | Candidate passes | Delta | Verdict | Median tokens (B / C) | Median turns (B / C) | ' +
+      'Median host s (B / C) |',
+    '|---|---:|---:|---:|---|---|---|---|',
   ];
   const seconds = ms => ms === null ? '?' : (ms / 1000).toFixed(1);
   const rows = summarize(data);
   for (const row of rows) {
     const { baseline: b, candidate: c } = row;
     lines.push(`| ${row.id} | ${b.passes}/${b.graded} | ${c.passes}/${c.graded} | ${row.delta ?? '?'} | ${row.verdict} | ` +
-      `${b.medianTokens ?? '?'} / ${c.medianTokens ?? '?'} | ${seconds(b.medianMs)} / ${seconds(c.medianMs)} |`);
+      `${b.medianTokens ?? '?'} / ${c.medianTokens ?? '?'} | ${b.medianTurns ?? '?'} / ${c.medianTurns ?? '?'} | ` +
+      `${seconds(b.medianMs)} / ${seconds(c.medianMs)} |`);
   }
   lines.push('', '## Graders (matches per arm)', '', '| Case | Grader | Baseline | Candidate |', '|---|---|---:|---:|');
   for (const row of rows) {

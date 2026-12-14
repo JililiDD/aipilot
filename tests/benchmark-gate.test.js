@@ -76,7 +76,7 @@ test('the CLI parser rejects unknown options and a flag without a value', () => 
   assert.throws(() => parse(['plan', '--force', 'yes']), /Unknown option/);
 });
 
-test('gate sessions are read-only, see no project files and load only their own skill', () => {
+test('gate sessions are read-only and load only their own skill', () => {
   const dirs = { project: '/tmp/p', home: '/tmp/h', source: '/tmp/s' };
   const spec = { tools: ['read'], prompt: 'x', skillPath: '/plugin/skills/code-reviewer/SKILL.md',
     scope: { project: [], plugin: ['/plugin/skills/code-reviewer/SKILL.md'] } };
@@ -86,7 +86,7 @@ test('gate sessions are read-only, see no project files and load only their own 
   assert.equal(args[args.indexOf('--provider') + 1], 'codexJ');
   assert.ok(!piGateArgs('/opt/pi/pi', dirs, spec, true).includes('--share-net'));
   assert.throws(() => piGateArgs('/opt/pi/pi', dirs, { ...spec, tools: ['read', 'edit'] }), /gate scope/);
-  assert.throws(() => piGateArgs('/opt/pi/pi', dirs, { ...spec, scope: { project: ['a.js'], plugin: spec.scope.plugin } }), /gate scope/);
+  assert.throws(() => piGateArgs('/opt/pi/pi', dirs, { ...spec, scope: { plugin: spec.scope.plugin } }), /gate scope/);
   assert.throws(() => piGateArgs('/opt/pi/pi', dirs, { ...spec, skillPath: '/plugin/skills/../x/SKILL.md' }), /gate scope/);
 });
 
@@ -162,6 +162,28 @@ test('an out-of-scope read stops the schedule as infrastructure, not as a wrong 
   assert.equal(data.attempts[0].status, 'infrastructure');
   assert.ok(data.attempts[0].issues.includes('unexpected-tool'));
   assert.equal(summarize(data)[0].verdict, 'incomplete');
+});
+
+test('standard benchmark cases run only when named, with their delivery grader and a skill check', async () => {
+  const { plan, tasks } = gatePlan({ baseline: 'v2.6.0', candidate: 'v2.7.0', cases: ['review', 'resume', 'bug', 'feature'] });
+  assert.deepEqual(tasks.map(task => task.skill),
+    ['aipilot:code-reviewer', 'aipilot:workflow-orchestrator', 'aipilot:dev-builder', 'aipilot:dev-builder']);
+  assert.equal(plan.sessions, 24);
+  assert.ok(!gatePlan({ baseline: 'v2.6.0', candidate: 'v2.7.0' }).tasks.some(task => task.id === 'review'),
+    'a rule change alone selects only behavior cases');
+
+  const prepared = gatePlan({ baseline: 'v2.6.0', candidate: 'v2.7.0', cases: ['review'], repetitions: 1, maxTokens: 1000 });
+  prepared.plan.dataset = 'synthetic';
+  const answer = JSON.stringify([
+    { symbol: 'shipping', defect: 'boundary', severity: 'P1' },
+    { symbol: 'displayDollars', defect: 'unit', severity: 'P2' },
+  ]);
+  const data = await runGate(prepared, mockPi(run => run.arm === 'baseline' ? answer : '[]'));
+  const [row] = summarize(data);
+  assert.deepEqual([row.baseline.passes, row.candidate.passes, row.verdict], [1, 0, 'candidate-worse']);
+  assert.equal(row.baseline.graders['skill-fired'], 1);
+  assert.equal(row.baseline.medianTurns, 2);
+  assert.match(render(data), /\| review \| 1\/1 \| 0\/1 \| -1 \| candidate-worse \| 36 \/ 36 \| 2 \/ 2 \|/);
 });
 
 test('the same gate cannot run twice without a new label', t => {
