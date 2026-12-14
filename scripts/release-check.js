@@ -5,6 +5,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { validate, pluginVersion } = require('./validate-plugin-layout');
+const { assertReleaseConsistency } = require('./release-version');
 
 const root = path.resolve(__dirname, '..');
 
@@ -68,8 +69,9 @@ assert.ok(
   'release must not contain tracked .DS_Store files',
 );
 
+// README badges and install lines, the CHANGELOG section and link, and the RELEASE markers of earlier tags.
+assertReleaseConsistency(root, releaseVersion);
 const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
-assert.ok(changelog.includes(`## [${releaseVersion}]`), `CHANGELOG.md must document ${releaseVersion}`);
 
 const releaseText = [
   fs.readFileSync(path.join(root, 'README.md'), 'utf8'),
