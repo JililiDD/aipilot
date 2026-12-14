@@ -31,7 +31,7 @@ Load these files on demand:
 - `references/roadmap-template.md`, when you write `dev-phase-plan.md`.
 - `references/architecture-template.md`, when you write `architecture.md`.
 - `references/plan-section-template.md`, when you write a Plan section.
-- `../dev-builder/references/approach-decisions.md`, before choosing or revisiting an approach that shapes the Plan and on every entry to Arbitration Mode. If it is unavailable, follow constitution §7 Reading is idempotent.
+- `../dev-builder/SKILL.md`, for its Approach Decision Discipline and Approach Challenge sections. Read it before choosing or revisiting an approach that shapes the Plan and on every entry to Arbitration Mode. If it is unavailable, follow constitution §7 Reading is idempotent.
 - `references/goal-wrap.md`, when goal mode is chosen or a Goal Wrap is running.
 
 ## Mode Selection
@@ -93,7 +93,7 @@ Fill the **Plan section** of the target work-item. Follow `references/plan-secti
 
 ## Arbitration Mode
 
-Apply `approach-decisions.md` to both challenges and pre-checks. Rule on one Approach Challenge from `dev-builder`, or pre-check one recorded choice from Breakdown Mode. Run in a clean-context sub-agent. Judge only the work-item, the code, and the challenge when one exists. Change no project file. Return the ruling to the main agent.
+Rule on one Approach Challenge from `dev-builder`, or pre-check one recorded choice from Breakdown Mode. Run in a clean-context sub-agent. Judge only the work-item, the code, and the challenge when one exists. Change no project file. Never ask, route, record or run another arbiter. Use only the Explore, Gate, Rank and Evidence steps of `dev-builder`'s Approach Decision Discipline. Return the ruling to the main agent.
 
 If no candidate passes the gates, return the failed gates to the main agent instead of a ruling. The main agent follows `dev-builder`'s zero-candidate rule. Never rule Keep or Switch for an invalid candidate. With one survivor, skip ranking, not the evidence check. Treat that candidate as the winner.
 
@@ -148,10 +148,10 @@ Both are normal outcomes, not failures.
 ## Planning Rules
 
 - **Material Uncertainty Scan** before writing: look for a missing decision that affects behavior, acceptance, data boundaries, integration, verification expectations, trust, cost, or data-loss risk. If you find one, ask the smallest useful question and stop. `planning-rules.md` Risk Routing says where each kind of gap goes. Under a Goal Wrap, take the recommended option and record it as an assumption instead (constitution §7). Never infer material requirements from convention or convenience, and never silently turn uncertainty into plan text. You may choose low-risk implementation defaults, but label them as assumptions.
-- An approach choice can shape the Plan, for example which layer to change or which library or pattern to use. When it does, choose it by `dev-builder`'s Approach Decision Discipline in `approach-decisions.md`. Each `[plan]` line in the Requirement's Deferred Choices is such a choice. Its constraints are gates that every candidate must pass. Record the choice, the dropped candidates, and the premises of the choice in the Plan's Approach Decisions. A premise is a checkable claim that the choice relies on.
+- An approach choice can shape the Plan, for example which layer to change or which library or pattern to use. When it does, choose it by `dev-builder`'s Approach Decision Discipline. Each `[plan]` line in the Requirement's Deferred Choices is such a choice. Its constraints are gates that every candidate must pass. Record the choice, the dropped candidates, and the premises of the choice in the Plan's Approach Decisions. A premise is a checkable claim that the choice relies on.
 - Do not reopen a settled choice without new evidence. If you skip a comparison because the way is obvious, give one line in the stage report explaining why no alternative is viable. Still record every `[plan]` choice. Skipping a comparison never waives the gates, evidence or a required user decision.
 - **Premise status**: check each premise while you plan, when a probe that leaves project files untouched can check it. Mark it `[verified]`, with the probe and its result. Mark each other premise `[unverified]`, and give it a task that checks it. Place that task before the tasks that depend on the choice. A premise that fails while you plan drops its candidate, so choose again.
-- **Approach pre-check**: run one when an approach choice is hard to reverse or binds future work-items. Run it before the stage report, in Arbitration Mode, in a clean-context sub-agent. Give the sub-agent the work-item, with read access to the code. Do not give it this conversation. Failed gates are a result, not an unavailable pre-check. If no candidate survives, apply the zero-candidate rule in `approach-decisions.md`. Otherwise, act on the ruling:
+- **Approach pre-check**: run one when an approach choice is hard to reverse or binds future work-items. Run it before the stage report, in Arbitration Mode, in a clean-context sub-agent. Give the sub-agent the work-item, with read access to the code. Do not give it this conversation. Failed gates are a result, not an unavailable pre-check. If no candidate survives, apply `dev-builder`'s zero-candidate rule. Otherwise, act on the ruling:
   - **Keep**: record `Pre-check: Keep` under the choice.
   - **Switch**: apply the ruling to the Plan, and record it under the choice.
   - **Escalate**: ask the user (constitution §7), with both sides' reasons.

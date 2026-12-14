@@ -388,9 +388,8 @@ test('Story 0 reuses a mock the Design section already chose', () => {
 
 const read = relativePath => fs.readFileSync(path.join(root, relativePath), 'utf8');
 const CONSTITUTION = 'skills/workflow-orchestrator/references/document-system-spec.md';
-const DIAGRAM_RULES = 'skills/workflow-orchestrator/references/diagram-rules.md';
 const GOAL_WRAP = 'skills/dev-plan-builder/references/goal-wrap.md';
-const APPROACH_DECISIONS = 'skills/dev-builder/references/approach-decisions.md';
+const APPROACH_DECISIONS = 'skills/dev-builder/SKILL.md';
 
 test('an expanded skill skips only its own duplicate read, never the inputs of a clean-context run', () => {
   for (const name of ['workflow-orchestrator', 'dev-builder', 'code-reviewer']) {
@@ -955,41 +954,42 @@ test('a settled task skips the comparison, but new evidence and blocked choices 
   const builder = read('skills/dev-builder/SKILL.md');
   const decision = builder.split('## Approach Decision Discipline\n')[1].split('## Approach Challenge\n')[0];
   const challenge = builder.split('## Approach Challenge\n')[1].split('## Review Cadence\n')[0];
-  assert.doesNotMatch(builder.split('## Approach Decision Discipline')[0], /approach-decisions\.md/);
-  assert.doesNotMatch(builder, /1\. \*\*Explore\*\*|Run the arbiter in a clean-context sub-agent/);
-  assert.match(decision, /Skip it when the way is obvious or the Plan already fixed it.*only if none of the triggers below applies/);
+  // Splitting these rules into an on-demand file saved bytes but added turns on Claude (M7), so they stay inline.
+  for (const gone of ['skills/dev-builder/references/approach-decisions.md', 'skills/workflow-orchestrator/references/diagram-rules.md']) {
+    assert.ok(!fs.existsSync(path.join(root, gone)), gone);
+  }
+  assert.doesNotMatch(builder, /approach-decisions\.md/);
+  assert.match(decision, /Skip it when the way is obvious or the Plan already fixed it, unless one of the cases below applies/);
   assert.match(decision, /say in one line why no other direction is viable.*Write that line in the Execution Record/);
-  assert.match(decision, /read `references\/approach-decisions\.md` before exploring alternatives/i);
-  assert.match(decision, /even if only one candidate survives/);
   // A lone implementation that adds a dependency still needs the decision rules before any edit.
+  assert.match(decision, /even when only one candidate seems viable/);
   assert.match(decision, /unsettled choice adds a dependency.*cost, performance or security.*hard to reverse.*future work-items.*Decide/);
-  assert.match(decision, /Viability is unclear or no approach looks viable.*stop even under a Goal Wrap/);
+  assert.match(decision, /Viability is unclear or no approach looks viable.*zero-candidate rule/);
   assert.match(decision, /New evidence contradicts your own choice/);
-  assert.match(decision, /evaluate or resume an Approach Challenge/);
-  assert.match(decision, /reference is unavailable.*§7 Reading is idempotent/);
-  assert.match(challenge, /read `references\/approach-decisions\.md` before testing an unlisted candidate or acting on a failed premise/i);
-  const rules = read(APPROACH_DECISIONS);
-  assert.match(rules, /Until the challenge ends, do not continue the tasks that depend on the choice/);
-  assert.match(rules, /If the arbiter reports no viable candidate, apply the zero-candidate rule instead/);
+  assert.ok(decision.includes('1. **Explore**') && decision.includes('7. **Revisit**'));
+  assert.match(challenge, /On resuming, use the recorded steps and count earlier rulings toward the limit/);
+  assert.match(challenge, /Until the challenge ends, do not continue the tasks that depend on the choice/);
+  assert.match(challenge, /If the arbiter reports no viable candidate, apply the zero-candidate rule instead/);
   // No survivors and no usable response require different actions, even in a Goal Wrap.
-  assert.match(rules, /Failed gates with no survivor count as a result.*Only if no such result is available/);
+  assert.match(challenge, /Failed gates with no survivor count as a result.*Only if no such result is available/);
 });
 
-test('planning and clean-context arbitration load the same comparison rules without the build loop', () => {
+test('planning and clean-context arbitration load the comparison rules from the builder', () => {
   const planner = read('skills/dev-plan-builder/SKILL.md');
   const demand = planner.split('Load these files on demand:')[1].split('## Mode Selection')[0];
-  assert.match(demand, /`\.\.\/dev-builder\/references\/approach-decisions\.md`.*Plan.*Arbitration Mode.*§7 Reading is idempotent/);
-  assert.match(planner, /## Arbitration Mode\n\n.*`approach-decisions\.md`.*pre-check/);
-  assert.match(planner, /With one survivor, skip ranking, not the evidence check/);
-  assert.match(planner, /choose it by `dev-builder`'s Approach Decision Discipline in `approach-decisions\.md`/);
+  assert.match(demand, /`\.\.\/dev-builder\/SKILL\.md`, for its Approach Decision Discipline and Approach Challenge sections.*Plan.*Arbitration Mode.*§7 Reading is idempotent/);
+  assert.doesNotMatch(planner, /approach-decisions\.md/);
+  const arbitration = planner.split('## Arbitration Mode\n')[1].split('## Architecture Baseline Mode')[0];
+  assert.match(arbitration, /Use only the Explore, Gate, Rank and Evidence steps of `dev-builder`'s Approach Decision Discipline/);
+  assert.match(arbitration, /Change no project file\. Never ask, route, record or run another arbiter/);
+  assert.match(arbitration, /With one survivor, skip ranking, not the evidence check/);
+  assert.match(planner, /choose it by `dev-builder`'s Approach Decision Discipline\./);
   assert.match(planner, /skip a comparison.*stage report.*Still record every `\[plan\]` choice/);
   assert.match(planner, /Skipping a comparison never waives.*gates.*evidence.*user decision/);
-  assert.match(planner, /Failed gates are a result.*zero-candidate rule/);
-  const rules = read(APPROACH_DECISIONS);
-  assert.match(rules, /Arbitration Mode.*Return the result without changing project files/);
-  assert.match(rules, /Arbitration Mode.*Never ask, route, record or run another arbiter/);
-  assert.match(rules, /Record.*during planning.*Plan's Approach Decisions/);
-  assert.match(rules, /Engineering Rules of `dev-builder`.*unless CI formats whole files.*shared code.*other callers/);
+  assert.match(planner, /Failed gates are a result.*apply `dev-builder`'s zero-candidate rule/);
+  const builder = read(APPROACH_DECISIONS);
+  assert.match(builder, /Record.*during planning.*Plan's Approach Decisions/);
+  assert.match(builder, /violates the Surgical changes or Keep existing tests rule in the Engineering Rules below/);
 });
 
 test('zero viable candidates block implementation even during autonomous planning', () => {
@@ -1184,25 +1184,21 @@ test('fixes from the post-rewrite retests stay in place', () => {
   assert.ok(orchestrator.includes('a roadmap phase that starts with no recorded execution mode'));
 });
 
-test('diagram rules load for diagram work, including recovery, not for every document read', () => {
+test('diagram and architecture view rules stay in the constitution', () => {
   const spec = read(CONSTITUTION);
   const diagrams = spec.split('- **Diagrams (all project documents)**:')[1].split('- **IDs**:')[0];
-  assert.match(diagrams, /Before you draw, change or validate a diagram, read `diagram-rules\.md` beside this file/);
-  assert.ok(diagrams.includes('diagram work during merge-back and recovery (§6)'));
-  assert.ok(diagrams.includes("the meaning of a diagram's node type, link or system boundary"));
-  assert.ok(diagrams.includes('Reading a document alone does not require this reference.'));
-  assert.match(diagrams, /rules are unavailable.*§7 Reading is idempotent/);
+  assert.doesNotMatch(spec, /diagram-rules\.md/);
+  assert.ok(diagrams.includes('every diagram starts with `flowchart TD`'));
+  assert.ok(diagrams.includes('these rules cover the diagrams in `architecture.md` and in a Plan\'s Architecture subsection.'));
+  assert.ok(diagrams.includes('They do not cover the Quick Overview.'));
+  assert.ok(diagrams.includes('`Batch job` (Compute)'));
   const baseline = read('skills/dev-plan-builder/SKILL.md').split('## Architecture Baseline Mode\n')[1].split('## Goal Wrap')[0];
   assert.match(baseline, /§7 Architecture views.*\n\n1\. .*project files/);
-  assert.match(diagrams, /Architecture views.*`architecture\.md`.*Plan's Architecture subsection/);
-  assert.ok(diagrams.includes('Only the flowchart rules apply to the Quick Overview.'));
-  assert.doesNotMatch(spec, /flowchart TD|`Batch job` \(Compute\)/);
-  assert.ok(read(DIAGRAM_RULES).includes('part of the constitution (`document-system-spec.md` §7)'));
 });
 
 test('diagrams use a Mermaid subset that draws readably on the review page, and a script checks them', () => {
   const constitution = read(CONSTITUTION);
-  const rules = read(DIAGRAM_RULES);
+  const rules = constitution;
 
   // Text diagrams showed as raw code on the review page, where reviewers expect a picture.
   assert.ok(constitution.includes('a visual flow sized to the change, drawn per §7 Diagrams'));
@@ -1222,9 +1218,9 @@ test('diagrams use a Mermaid subset that draws readably on the review page, and 
 
 test('the optional architecture rules and the Mermaid checker use the same core types and groups', () => {
   const { loadTypeCatalog } = require('../skills/workflow-orchestrator/scripts/architecture-types');
-  const views = read(DIAGRAM_RULES).split('## Architecture views\n')[1];
+  const views = read(CONSTITUTION).split('- **Architecture views (all project documents)**:')[1].split('- **IDs**:')[0];
   const types = [...views.matchAll(/^\s*- `([^`]+)` \((\w+)\):/gm)].map(([, type, group]) => [type, group]);
-  const catalog = loadTypeCatalog(path.join(root, DIAGRAM_RULES));
+  const catalog = loadTypeCatalog(path.join(root, CONSTITUTION));
   assert.equal(types.length, catalog.groupsByType.size);
   assert.deepStrictEqual(new Map(types), catalog.groupsByType);
   assert.ok(views.includes('Only a Component view uses it.'));

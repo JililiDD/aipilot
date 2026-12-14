@@ -158,7 +158,13 @@ If the Plan names no test tiers, run the whole test suite at each story. At comp
 
 ## Approach Decision Discipline
 
-Use it when a task, or a bug fix whose root cause is written, can be done in materially different ways. Skip it when the way is obvious or the Plan already fixed it, but only if none of the triggers below applies. In that case, skip the reference too. When you skip it because the way is obvious, say in one line why no other direction is viable. Write that line in the Execution Record. Do not reopen a settled choice without new evidence.
+Use it when a task, or a bug fix whose root cause is written, can be done in materially different ways. Skip it when the way is obvious or the Plan already fixed it, unless one of the cases below applies. When you skip it because the way is obvious, say in one line why no other direction is viable. Write that line in the Execution Record. Do not reopen a settled choice without new evidence. `dev-plan-builder` applies the same discipline to an approach choice that shapes the Plan.
+
+Apply it even when only one candidate seems viable, in these cases:
+
+- An unsettled choice adds a dependency, changes cost, performance or security, is hard to reverse, or binds future work-items. Apply Decide before implementation.
+- Viability is unclear or no approach looks viable. Apply the zero-candidate rule in the Gate.
+- New evidence contradicts your own choice. Revisit it before continuing.
 
 **Scope**: apply it only to implementation-level alternatives that preserve all of these:
 
@@ -170,14 +176,57 @@ Use it when a task, or a bug fix whose root cause is written, can be done in mat
 
 Do not treat changing or redesigning those specifications as an implementation approach. A missing, contradictory, or infeasible specification goes through Section Ownership and the Stop Conditions.
 
-Read `references/approach-decisions.md` before exploring alternatives. Follow its comparison steps even if only one candidate survives. The reference is also required in these cases:
+1. **Explore**: look for candidates that differ on one of these points:
+   - where the change lives, such as the layer or the module;
+   - which mechanism it uses;
+   - what it reuses.
 
-- An unsettled choice adds a dependency, changes cost, performance or security, is hard to reverse, or binds future work-items. Apply Decide before implementation.
-- Viability is unclear or no approach looks viable. If routing leaves no viable approach, stop even under a Goal Wrap.
-- New evidence contradicts your own choice. Revisit it before continuing.
-- You need to evaluate or resume an Approach Challenge (below).
+   Always list these two as candidates: the smallest change, and the candidate that reuses the most existing code. Listing them does not choose them. These two can be one candidate. Variants of one idea are one candidate. Make each one the best version of its strategy. Never add a candidate only to fill the list.
 
-If the required reference is unavailable, follow constitution §7 Reading is idempotent.
+   Write every candidate in one line before you gate or rank any of them. Give each candidate these two facts:
+   - its source: an existing practice in the project with its file, a feature of a library or framework, or a named general technique;
+   - the condition under which you would choose it, written as "Choose this if …".
+
+   Drop a candidate that has no source or no such condition. It is not a real alternative.
+2. **Gate**: drop a candidate when one of these is true:
+   - It is not correct: it misses a cited acceptance criterion, or, as a bug fix, it treats the symptom instead of the root cause.
+   - It is out of scope, because it does one of these things:
+     - It changes specified behavior, a contract, or the UI.
+     - It crosses a Non-Goal.
+     - It violates the Surgical changes or Keep existing tests rule in the Engineering Rules below.
+   - It contradicts the recorded decisions or lessons, or the project's conventions.
+   - The Plan's checks cannot verify it.
+   - It risks security or data loss.
+
+   **Zero candidates**: if no viable candidate remains, record the failed gates. Do not rank, choose or implement a rejected candidate. Route the blocking constraint to its section owner (§7 Routing). If no viable approach remains after routing, stop and report the blocker, even under a Goal Wrap. Never relax a constraint silently.
+
+   If exactly one viable candidate remains, skip ranking. Still apply Evidence, Decide and Record, including any required user decision.
+
+   **Simpler outside the scope**: a candidate that only the scope gate dropped can still matter to the user. Check whether it would rank first by a clear margin without that gate. If so, still choose among the survivors. Then ask the user (constitution §7) whether to change the specification. Name the criterion to relax and what the candidate gains. On yes, route to the owner of that section. Under a Goal Wrap, do not ask. Record the candidate with the choice (step 6), and the final report lists it.
+3. **Rank** the survivors by these criteria, earlier ones first. An earlier criterion decides only when the survivors clearly differ on it. If the difference is small, go to the next criterion:
+   1. reuse before new code, preferring sources in the Reuse Scan's order: project code, Story-0 `base` code, helpers, installed dependencies, then native or standard-library features;
+   2. smallest blast radius: fewest files, modules, callers, and public interfaces touched;
+   3. consistency with the surrounding code's structure and layering;
+   4. simplicity: fewest new concepts, abstractions, and state; explicit data flow; nothing built for unproved needs;
+   5. testability, including a regression guard for a bug fix;
+   6. reversibility;
+   7. runtime qualities (performance, resources, concurrency), only when the requirement or context makes them matter.
+
+   Sometimes the smallest change needs duplication or a workaround that the next change will likely undo. In that case, prefer a cleaner candidate only if it still passes the scope gate. Otherwise, take the smallest change, and report the cleanup as a `BACKLOG.md` candidate.
+4. **Evidence** (at any step): when a claim decides a gate or a ranking, check it with a probe that leaves project files untouched. Do this before you rely on the claim. Such a claim is, for example, about a library's behavior, performance, or compatibility. Example probes are a scratch script, a REPL, and the official documentation. Prototype two candidates, outside the project, only when reasoning and probes cannot settle the claim.
+5. **Decide**: choose the best candidate yourself. Ask a §7 question, led by your recommendation and its trade-off, only when the choice adds a dependency or:
+   - changes cost, performance, or security posture;
+   - is hard to reverse;
+   - binds future work-items;
+   - depends on the user's priorities, when the top candidates are close.
+
+   Under an active Goal Wrap, do not stop for an implementation approach decision. Proceed with the recommendation, and record the rationale. The run's final report lists each choice that you would otherwise have asked about.
+6. **Record**: during planning, use the Plan's Approach Decisions and the planning rules for memory. During implementation, record the choice as follows:
+   - If the choice constrains future work-items and is not visible in the state documents, record it in `memory/decisions.md`.
+   - If the choice is task-scoped, record it in the Execution Record.
+
+   Record the chosen candidate, each other candidate with the gate that it failed or the criterion that it lost on, and the evidence. For each dropped candidate, name the specific rule that it breaks or the criterion that it lost on. Say what in the candidate causes that result. A general reason, such as "failed a constraint" or "lost on reuse", is not enough. Record the source and the "Choose this if" condition of every candidate. Before you implement, re-run any Reuse, Maintainability, or YAGNI scan that the choice invalidates.
+7. **Revisit**: when evidence found while implementing contradicts a claim that the choice rested on, stop forcing it. Return to the Gate with the new evidence, and record why the approach changed. This step covers your own choices. For a choice that the Plan's Approach Decisions record, raise an Approach Challenge instead.
 
 ## Approach Challenge
 
@@ -190,7 +239,23 @@ The Plan owns each approach choice that its Approach Decisions record. Never cha
 
 A preference without evidence is not a trigger. Below the trigger, note the idea in the Execution Record. Then continue.
 
-Read `references/approach-decisions.md` before testing an unlisted candidate or acting on a failed premise. For a new or resumed challenge, follow its Approach Challenge procedure before continuing any dependent task.
+**Procedure**: the main agent follows it. On resuming, use the recorded steps and count earlier rulings toward the limit.
+
+1. Append the challenge to the Execution Record. Name the recorded choice, the contradicted premise or the new candidate, the evidence, and the proposed candidate. Also name the cost of switching now, such as tasks to redo.
+2. Until the challenge ends, do not continue the tasks that depend on the choice. Continue the other tasks.
+3. Run the arbiter in a clean-context sub-agent. Give it the challenge and the work-item, with read access to the code. Do not give it this conversation.
+4. If the arbiter reports no viable candidate, apply the zero-candidate rule instead. Otherwise, act on the ruling:
+   - **Keep**: continue with the recorded choice. If you have new evidence against the ruling, you may answer once. The arbiter then rules a second time on that evidence only.
+   - **Switch**: outside a Goal Wrap, ask the user (constitution §7). Lead with the arbiter's ruling. Give both sides' reasons. Under a Goal Wrap, do not ask. When the Switch goes ahead, route to `dev-plan-builder` to apply it to the Plan.
+   - **Escalate**: ask the user, with both sides' reasons. The arbiter never rules Escalate under a Goal Wrap.
+5. Allow at most two rulings. Outside a Goal Wrap, a disagreement that remains after the second ruling goes to the user. Under a Goal Wrap, the second ruling is final.
+
+Use only a result that the main agent receives and can inspect. Failed gates with no survivor count as a result. Only if no such result is available, use this fallback:
+
+- Outside a Goal Wrap, ask the user.
+- Under a Goal Wrap, rule as the main agent. Then record `clean-context result unavailable`.
+
+Record every challenge, ruling, and outcome in the Execution Record. A Goal Wrap's final report lists each challenge and its ruling.
 
 ## Review Cadence
 
