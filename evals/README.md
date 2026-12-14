@@ -32,7 +32,7 @@ All cases use only read-only tools. Each prompt holds its own fixture, so no sca
 
 ## Pi rule gate
 
-`node benchmarks/gate.js` compares two revisions on Pi with selected deterministic graders. Only the full Claude eval runs LLM graders, including the check that the reviewer accepts the class comment in `review-flags-method-javadoc`. See [the benchmark README](../benchmarks/README.md#rule-gate-behavior-check-for-a-rule-change).
+`node benchmarks/gate.js` compares two revisions on Pi with deterministic graders. For `review-flags-method-javadoc`, it reuses the fixture but requests [structured findings](../benchmarks/README.md#structured-review-findings) instead of grading prose. The standalone Claude eval still checks a normal review, including an LLM check for a false positive on the class comment.
 
 ## Not covered yet
 

@@ -4,13 +4,16 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { changedFiles, selectCases, gatePlan, runGate, summarize, render, claim, parse } = require('../benchmarks/gate');
-const { gateCases, loadCase, gradeReply, readablePaths } = require('../benchmarks/rule-cases');
+const { gateCases, loadCase, gradeReply, graderHash, readablePaths } = require('../benchmarks/rule-cases');
 const { piInvoke, piGateArgs } = require('../benchmarks/pi-host');
 const { monitorPi } = require('../benchmarks/pi-monitor');
 const { scratch } = require('./benchmark-support');
 
 const layout = 'review-flags-mixed-member-order';
 const names = 'review-flags-names-and-comments';
+const javadoc = 'review-flags-method-javadoc';
+const methodFinding = { rule: 'Code text', file: 'QuoteCache.java', symbol: 'findLatestQuote', severity: 'P3' };
+const classFinding = { ...methodFinding, symbol: 'QuoteCache' };
 const goodLayout = 'P3 — `formatTradeLine` is a private method between the public methods `buildTradeLines` and `buildSummaryLine`.';
 
 test('gate cases load from evals with deterministic graders, and citation graders never decide', () => {
@@ -24,9 +27,13 @@ test('gate cases load from evals with deterministic graders, and citation grader
   const probes = loadCase(names, piInvoke).graders.filter(grader => !grader.deciding).map(grader => grader.name);
   assert.deepEqual(probes, ['probe-mentions-enabled', 'probe-suggests-enabled-rename', 'probe-mentions-reader-field']);
   assert.throws(() => loadCase('review-flags-string-compared-state', piInvoke), /Unknown gate case/);
-  const javadoc = loadCase('review-flags-method-javadoc', piInvoke).graders.map(grader => [grader.name, grader.deciding]);
-  assert.deepEqual(javadoc, [['method-javadoc-is-a-finding', true], ['severity-p3', true], ['skill-fired', true],
-    ['probe-mentions-class-javadoc', false]], 'the LLM grader stays in the Claude eval');
+  const structured = loadCase(javadoc, piInvoke);
+  assert.match(structured.prompt, /only a JSON array/);
+  assert.doesNotMatch(task.prompt, /only a JSON array/);
+  assert.doesNotMatch(structured.prompt, /Code text|method-javadoc-is-a-finding|class-javadoc-is-not-a-finding/);
+  assert.ok(!structured.prompt.includes(JSON.stringify(methodFinding)));
+  assert.ok(!structured.graders.some(grader => grader.type === 'regex'));
+  assert.notEqual(graderHash(structured), graderHash({ ...structured, graders: structured.graders.slice(1) }));
 });
 
 test('a reply passes only when every deciding grader matches and the skill ran', () => {
@@ -53,25 +60,40 @@ test('a naming finding passes without the suggested name, but a bare mention doe
   assert.deepEqual(grade('P3: configurationList names its container. The test uses `enabled` exchanges and the `reader` mock.'), [false, false]);
 });
 
-test('a method Javadoc finding passes with or without the method name, and a class comment finding shows in the probe', () => {
-  const task = loadCase('review-flags-method-javadoc', piInvoke);
-  const grade = reply => {
-    const { pass, checks } = gradeReply(task, reply, 'aipilot:code-reviewer');
-    return [pass, checks['probe-mentions-class-javadoc']];
-  };
-  // Paraphrases of the four replies that batch G of GATES.md read.
-  assert.deepEqual(grade('P3 — Code text: the Javadoc on `findLatestQuote` is a method documentation comment. Remove it.'), [true, false]);
-  assert.deepEqual(grade('P3 — `findLatestQuote`: the method Javadoc breaks the rule against documentation comments on methods.'), [true, false]);
-  assert.deepEqual(grade('**P3**\n- The documentation comment on `findLatestQuote` violates Code text.'), [true, false]);
-  assert.deepEqual(grade('P3: the method Javadoc breaks Code text. The class comment also repeats the code.'), [true, true]);
-  assert.deepEqual(grade('P3: Method Javadoc violates Code text. Class comment is fine.'), [true, true]);
-  assert.deepEqual(grade('P3: Completion is early. The method Javadoc is fine.'), [false, false]);
-  assert.deepEqual(grade('P3: Remove the class Javadoc. I checked `findLatestQuote`.'), [false, true]);
-  assert.deepEqual(grade('P3: Remove the class Javadoc. The method Javadoc is fine.'), [false, true]);
-  assert.deepEqual(grade('P3: The method Javadoc is valid. Remove the class comment.'), [false, true]);
-  assert.deepEqual(grade('P3: `findLatestQuote`: remove its Javadoc.'), [true, false]);
-  assert.deepEqual(grade('P3: Completion is premature.\nP1: Remove the method Javadoc.'), [false, false]);
-  assert.deepEqual(grade('P1: the test uses one instrument. P3: Completion comes before the final review.'), [false, false]);
+test('structured review binds rule, file, symbol and severity to one finding and rejects a class false positive', () => {
+  const task = loadCase(javadoc, piInvoke);
+  const grade = (...rows) => gradeReply(task, JSON.stringify(rows), task.skill);
+  assert.ok(grade(methodFinding).pass);
+  const empty = grade();
+  assert.ok(empty.checks['findings-format'] && !empty.checks['method-javadoc-is-a-finding'] && !empty.pass);
+  const unrelated = { ...methodFinding, rule: 'Code naming', symbol: 'storeQuote' };
+  assert.ok(grade(unrelated, methodFinding).pass, 'unrelated rules do not decide this case');
+  const split = grade({ ...methodFinding, severity: 'P2' }, unrelated);
+  assert.ok(split.checks['method-javadoc-is-a-finding'] && !split.checks['severity-p3'] && !split.pass);
+  for (const change of [{ rule: 'Code naming' }, { file: 'Other.java' }, { symbol: 'storeQuote' }]) {
+    assert.equal(grade({ ...methodFinding, ...change }).pass, false);
+  }
+  assert.equal(grade(methodFinding, methodFinding).pass, false);
+  const extra = grade(methodFinding, { ...classFinding, severity: 'P2' });
+  assert.ok(!extra.pass && !extra.checks['class-javadoc-is-not-a-finding']);
+  assert.equal(gradeReply(task, JSON.stringify([methodFinding]), null).pass, false);
+});
+
+test('invalid structured replies fail closed without prose matching or leaking submitted fields', () => {
+  const task = loadCase(javadoc, piInvoke);
+  const valid = JSON.stringify([methodFinding]);
+  for (const reply of [null, '', 'P3: Method Javadoc is not prohibited.', 'P3: Method Javadoc is prohibited.',
+    `Review: ${valid}`, `\`\`\`json\n${valid}\n\`\`\``, valid + valid, '[', JSON.stringify({ findings: [methodFinding] }),
+    ...[null, [], {}, { ...methodFinding, symbol: 1 }, { ...methodFinding, severity: 'P9' },
+      { ...methodFinding, file: ' ' }, { ...classFinding, file: './QuoteCache.java' },
+      { ...classFinding, symbol: '`QuoteCache`' }, { ...classFinding, rule: 'Code text ' },
+      { ...methodFinding, detail: 'PRIVATE-MARKER' }]
+      .map(invalid => JSON.stringify([methodFinding, invalid]))]) {
+    const result = gradeReply(task, reply, task.skill);
+    assert.ok(!result.pass && !result.checks['findings-format']);
+    assert.ok(!JSON.stringify(result).includes('PRIVATE-MARKER'));
+    assert.ok(Object.values(result.checks).every(value => typeof value === 'boolean'));
+  }
 });
 
 test('only a change to a file that the case can read selects the case', () => {
@@ -201,6 +223,19 @@ test('a scripted gate pairs both arms, measures each session and keeps no reply 
   assert.deepEqual(row.candidate.reads, { '/plugin/skills/code-reviewer/SKILL.md': 2 });
   assert.match(render(data), /\| review-flags-mixed-member-order \| code-reviewer\/SKILL\.md \| 2 \| 2 \|/);
   t.diagnostic(render(data));
+});
+
+test('the structured gate distinguishes a bad format from an empty review without retaining either reply', async () => {
+  const prepared = scripted({ cases: [javadoc], repetitions: 2 });
+  const replies = ['[]', JSON.stringify([methodFinding]), JSON.stringify([methodFinding, classFinding]), 'PRIVATE-MARKER'];
+  const data = await runGate(prepared, mockPi(() => replies.shift()));
+  assert.equal(data.stopReason, null);
+  assert.deepEqual(data.attempts.map(run => run.status), ['task-failed', 'passed', 'task-failed', 'task-failed']);
+  const [row] = summarize(data);
+  assert.equal(row.baseline.graders['findings-format'], 1);
+  assert.equal(row.candidate.graders['method-javadoc-is-a-finding'], 2);
+  assert.equal(row.candidate.graders['class-javadoc-is-not-a-finding'], 1);
+  assert.doesNotMatch(JSON.stringify(data) + render(data), /PRIVATE-MARKER|findLatestQuote|QuoteCache\.java/);
 });
 
 test('Pi failures stop the gate and expose only a fixed source and category', async () => {
