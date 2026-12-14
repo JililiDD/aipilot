@@ -8,9 +8,14 @@ const evals = path.join(path.dirname(__dirname), 'evals');
 // Behavior cases from evals/ whose graders are all deterministic. Cases with LLM graders stay Claude-only evals.
 // A citation grader looks for the rule's own wording. It favors the revision that has the rule,
 // so it is reported as a diagnostic and never decides a pass.
+// A probe is a gate-only diagnostic. It tells a missed finding from a finding with another suggested name.
 const gateCases = Object.freeze({
-  'review-flags-mixed-member-order': { skill: 'code-reviewer', citations: ['cites-code-layout'] },
-  'review-flags-names-and-comments': { skill: 'code-reviewer', citations: [] },
+  'review-flags-mixed-member-order': { skill: 'code-reviewer', citations: ['cites-code-layout'], probes: {} },
+  'review-flags-names-and-comments': { skill: 'code-reviewer', citations: [], probes: {
+    'probe-mentions-enabled': '`enabled`',
+    'probe-suggests-enabled-rename': '\\benabled[A-Z]\\w*',
+    'probe-mentions-reader-field': '`reader`',
+  } },
 });
 
 // The prompt is self-contained, so the project directory stays empty and every read targets plugin rules.
@@ -43,7 +48,7 @@ function loadGrader(file) {
 
 function loadCase(id, invoke, root = evals) {
   if (!Object.hasOwn(gateCases, id)) throw new Error(`Unknown gate case ${id}`);
-  const { skill, citations } = gateCases[id];
+  const { skill, citations, probes } = gateCases[id];
   const dir = path.join(root, id);
   const { body } = frontmatter(fs.readFileSync(path.join(dir, 'prompt.md'), 'utf8'), id);
   const graders = fs.readdirSync(path.join(dir, 'graders')).filter(name => name.endsWith('.md')).sort()
@@ -55,7 +60,10 @@ function loadCase(id, invoke, root = evals) {
   return {
     id, skill: qualified, tools: ['read'], answers: {}, files: {},
     prompt: [invoke(qualified), scopeNote, body].join('\n'),
-    graders: graders.map(grader => ({ ...grader, citation: citations.includes(grader.name) })),
+    graders: [
+      ...graders.map(grader => ({ ...grader, deciding: !citations.includes(grader.name) })),
+      ...Object.entries(probes).map(([name, pattern]) => ({ name, type: 'regex', pattern, flags: '', deciding: false })),
+    ],
   };
 }
 
@@ -71,7 +79,7 @@ function gradeReply(task, reply, invokedSkill) {
   for (const grader of task.graders) {
     checks[grader.name] = grader.type === 'skill' ? invokedSkill === task.skill : new RegExp(grader.pattern, grader.flags).test(text);
   }
-  const deciding = task.graders.filter(grader => !grader.citation);
+  const deciding = task.graders.filter(grader => grader.deciding);
   return { pass: Boolean(text) && deciding.every(grader => checks[grader.name]), checks, replied: Boolean(text) };
 }
 

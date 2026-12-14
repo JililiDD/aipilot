@@ -69,12 +69,13 @@ function reviewTools(skillBody, onSkill, skillFile, scope) {
       pending.delete(id);
     } else if (type !== 'tool_execution_update' || call.state !== 'running') return 'unexpected-tool';
   }
-  return { expect, accept, pending };
+  const reads = () => [...calls.values()].filter(call => call.state === 'complete').map(call => call.file);
+  return { expect, accept, pending, reads };
 }
 
 // Pi's message_end and agent_end are two views of one stream, not two billing sources.
 function monitorPi(run, requested, cap, skillBody, options = {}) {
-  const { provider: selected = provider, skillPath: skillFile = skillPath, scope = legacy } = options;
+  const { provider: selected = provider, skillPath: skillFile = skillPath, scope = legacy, recordReads = false } = options;
   if (run.requestedModel !== model) throw new Error('Unexpected Pi model');
   if (!piProviders.includes(selected)) throw new Error('Unexpected Pi provider');
   const pi = { messages: 0 };
@@ -215,6 +216,8 @@ function monitorPi(run, requested, cap, skillBody, options = {}) {
       ...(run.skill ? { invokedSkill: skillExpanded || skillRead ? run.skill : null } : {}), observedEffort: pi.messages ? 'high' : null, agentEndTokens,
       agree: settled && agentEndTokens === metrics.usage.total && agentEndTokens === budget.observed(),
       observedMessageTokens: budget.observed(), nextTurnReserve: budget.reserve(),
+      // Paths only, in request order. Calibration records keep their original shape.
+      ...(recordReads ? { reads: tools.reads() } : {}),
     };
   }
   return { evidence, accept, finish };

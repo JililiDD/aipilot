@@ -151,9 +151,14 @@ function summarize({ plan, attempts }) {
       for (const run of graded) {
         for (const [name, ok] of Object.entries(run.grade.checks)) graders[name] = (graders[name] ?? 0) + (ok === true ? 1 : 0);
       }
+      const reads = {};
+      for (const run of runs) {
+        for (const file of new Set(run.calibration?.reads ?? [])) reads[file] = (reads[file] ?? 0) + 1;
+      }
       const tokens = runs.map(measuredTotal);
       row[arm] = {
-        attempts: runs.length, graded: graded.length, passes: graded.filter(run => run.grade.pass).length, graders,
+        attempts: runs.length, graded: graded.length, passes: graded.filter(run => run.grade.pass).length, graders, reads,
+        expanded: runs.filter(run => run.calibration?.skillExpanded).length,
         medianTokens: tokens.includes(null) ? null : median(tokens),
         medianMs: median(runs.map(run => run.timing.hostMs).filter(Number.isFinite)),
         medianTurns: median(runs.map(run => run.messages).filter(Number.isFinite)),
@@ -189,6 +194,17 @@ function render(data) {
   for (const row of rows) {
     for (const name of new Set([...Object.keys(row.baseline.graders), ...Object.keys(row.candidate.graders)])) {
       lines.push(`| ${row.id} | ${name} | ${row.baseline.graders[name] ?? 0} | ${row.candidate.graders[name] ?? 0} |`);
+    }
+  }
+  const short = file => file.replace(/^\/(?:plugin\/skills|project)\//, '');
+  if (rows.some(row => arms.some(arm => Object.keys(row[arm].reads).length))) {
+    lines.push('', '## Files read (runs per arm)', '', 'A skill that Pi expanded into the prompt needs no read of its own `SKILL.md`.', '',
+      '| Case | File | Baseline | Candidate |', '|---|---|---:|---:|');
+    for (const row of rows) {
+      lines.push(`| ${row.id} | skill expanded in prompt | ${row.baseline.expanded} | ${row.candidate.expanded} |`);
+      for (const file of new Set([...Object.keys(row.baseline.reads), ...Object.keys(row.candidate.reads)])) {
+        lines.push(`| ${row.id} | ${short(file)} | ${row.baseline.reads[file] ?? 0} | ${row.candidate.reads[file] ?? 0} |`);
+      }
     }
   }
   const issues = [...new Set(attempts.flatMap(run => run.issues))];
@@ -249,7 +265,7 @@ async function live(binary, options) {
   function createHost(run, dirs, spec) {
     const args = piGateArgs(binary, dirs, spec, false, provider);
     const monitor = monitorPi(run, spec.requested, run.budget.allowance, spec.skillBody,
-      { provider, skillPath: spec.skillPath, scope: spec.scope });
+      { provider, skillPath: spec.skillPath, scope: spec.scope, recordReads: true });
     monitor.evidence.hostVersion = hostVersion;
     function start(_, io) {
       return new Promise((resolve, reject) => {

@@ -19,8 +19,9 @@ test('gate cases load from evals with deterministic graders, and citation grader
   assert.ok(task.prompt.startsWith('/skill:code-reviewer '));
   assert.ok(task.prompt.includes('TradeReportBuilder'));
   assert.ok(!task.prompt.includes('allowed_tools'), 'the eval frontmatter stays out of the prompt');
-  assert.deepEqual(task.graders.filter(grader => grader.citation).map(grader => grader.name), ['cites-code-layout']);
-  assert.ok(loadCase(names, piInvoke).graders.every(grader => !grader.citation));
+  assert.deepEqual(task.graders.filter(grader => !grader.deciding).map(grader => grader.name), ['cites-code-layout']);
+  const probes = loadCase(names, piInvoke).graders.filter(grader => !grader.deciding).map(grader => grader.name);
+  assert.deepEqual(probes, ['probe-mentions-enabled', 'probe-suggests-enabled-rename', 'probe-mentions-reader-field']);
   assert.throws(() => loadCase('review-flags-string-compared-state', piInvoke), /Unknown gate case/);
 });
 
@@ -94,7 +95,7 @@ test('gate sessions are read-only and load only their own skill', () => {
 function mockPi(replyFor, change = () => {}) {
   return (run, dirs, spec) => {
     const monitor = monitorPi(run, spec.requested, run.budget.allowance, spec.skillBody,
-      { provider: 'codexJ', skillPath: spec.skillPath, scope: spec.scope });
+      { provider: 'codexJ', skillPath: spec.skillPath, scope: spec.scope, recordReads: true });
     monitor.evidence.hostVersion = '1.10.0';
     return { monitor, start(_, io) {
       const usage = { input: 11, output: 4, cacheRead: 2, cacheWrite: 1, reasoning: 1, totalTokens: 18 };
@@ -147,6 +148,9 @@ test('a scripted gate pairs both arms, measures each session and keeps no reply 
   assert.equal(row.baseline.graders['severity-p3'], 0, 'the baseline reply lacks P3');
   assert.ok(!JSON.stringify(data).includes('formatTradeLine'), 'results never hold the reply');
   assert.match(render(data), /\| review-flags-mixed-member-order \| 0\/2 \| 2\/2 \| 2 \| candidate-better \|/);
+  assert.deepEqual(data.attempts[0].calibration.reads, ['/plugin/skills/code-reviewer/SKILL.md']);
+  assert.deepEqual(row.candidate.reads, { '/plugin/skills/code-reviewer/SKILL.md': 2 });
+  assert.match(render(data), /\| review-flags-mixed-member-order \| code-reviewer\/SKILL\.md \| 2 \| 2 \|/);
   t.diagnostic(render(data));
 });
 
