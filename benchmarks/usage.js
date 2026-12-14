@@ -71,9 +71,8 @@ function measuredTotal(run) {
   if (count(usage?.total) === null || run.issues.some(issue => unreliable.has(issue)) ||
       !isDeepStrictEqual(usage, fromCounters(host, usage.raw, usage.prior))) return null;
   if (run.workflow === 'scripted-manual' && ['claude', 'codex'].includes(host)) return usage.total;
-  // A rule gate runs the same explicit-skill protocol on Pi, so its receipts settle the same way.
-  const baseline = ['claude', 'pi'].includes(host) && run.workflow === baselineWorkflow ||
-    host === 'pi' && run.workflow === gateWorkflow;
+  // Both rule gate adapters use the same explicit-skill receipts as their baseline host.
+  const baseline = ['claude', 'pi'].includes(host) && [baselineWorkflow, gateWorkflow].includes(run.workflow);
   if ((!baseline && run.workflow !== 'explicit-skill-calibration') || run.childUsage !== 'none' || !c || !usage.total) return null;
   if (host === 'pi') {
     if (c.observedMessageTokens !== usage.total || !(run.messages > 0)) return null;

@@ -1,13 +1,12 @@
 const { spawn } = require('node:child_process');
 const path = require('node:path');
-const os = require('node:os');
+const { model, env, claudeArgs } = require('./claude-host');
 const { tasks, calibrationTask, baselineTask } = require('./cases');
 const { gradeDelivery, deliveryHash } = require('./delivery');
 const { grade, graderHash } = require('./graders');
-const { allowed, skill, monitorClaude } = require('./claude-monitor');
+const { skill, monitorClaude } = require('./claude-monitor');
 const { experiment, runExperiment } = require('./runner');
 const { save, load } = require('./storage');
-const { mounts, environment } = require('./isolation');
 const { probePi } = require('./pi-probe');
 const { piTask, piBaselineTasks, piEnv, piSandboxArgs } = require('./pi-host');
 const { model: piModel, provider: defaultProvider, monitorPi } = require('./pi-monitor');
@@ -17,7 +16,6 @@ const { limits, comparisonLimits, matchesScope, batches, checkAvailable, claimCa
 const { snapshot } = require('./revisions');
 const { render } = require('./report');
 
-const model = 'claude-opus-5-5';
 const task = calibrationTask(`Invoke ${skill} via the Skill tool first.`);
 const suite = { tasks: [task], grade, graderHash };
 const piSuite = { tasks: [piTask], grade, graderHash };
@@ -83,24 +81,8 @@ function sandboxArgs(binary, dirs, spec, offline = false, comparisonArm) {
   const selected = baselineSuite.tasks.find(entry => entry.prompt === spec.prompt);
   if (!path.isAbsolute(binary) || path.basename(binary) !== 'claude' || spec.tools.join() !== 'read' ||
       !pinnedPlugin(spec.requested, comparisonArm) || !selected) throw new Error('Invalid calibration scope');
-  return [
-    ...mounts(binary, 'claude', dirs), ...(offline ? [] : ['--share-net']), '--dir', '/home/user/.claude',
-    '--ro-bind', '/etc/resolv.conf', '/etc/resolv.conf', '--ro-bind', '/etc/ssl/certs/ca-certificates.crt', '/etc/ssl/certs/ca-certificates.crt',
-    ...(offline ? [] : ['--ro-bind', path.join(os.homedir(), '.claude/.credentials.json'), '/home/user/.claude/.credentials.json']),
-    '--', '/cli/claude', '--print', '--verbose', '--output-format', 'stream-json',
-    '--include-partial-messages', '--no-session-persistence', '--no-chrome', '--restricted', '--strict-mcp-config',
-    '--prompt-suggestions', 'false',
-    '--permission-prompts', 'none', '--permission-mode', 'dontAsk', '--plugin-dir', '/plugin', '--add-dir', '/plugin',
-    '--tools', allowed.join(','), '--allowedTools', `Skill(${selected.skill})`,
-    '--disallowedTools', 'Read(//home/**),Read(//proc/**),Grep(//home/**),Grep(//proc/**),Glob(//home/**),Glob(//proc/**)',
-    '--model', model, '--effort', 'high', ...(offline ? ['--input-format', 'stream-json'] : []),
-  ];
+  return claudeArgs(binary, dirs, selected.skill, offline);
 }
-
-const env = {
-  ...environment, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
-  DISABLE_AUTOUPDATER: '1', DISABLE_TELEMETRY: '1', CLAUDE_CODE_MAX_RETRIES: '0', ANTHROPIC_MAX_RETRIES: '0',
-};
 
 // This is the sole networked process boundary. Never export it as an injectable host.
 async function live(host, binary, batch) {

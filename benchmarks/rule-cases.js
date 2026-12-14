@@ -3,6 +3,7 @@ const path = require('node:path');
 const { digest } = require('./revisions');
 const { scopeFor } = require('./pi-read');
 const { parseReply, graderHash: parserHash } = require('./graders');
+const { instructions, gradeContract } = require('./eval-contracts');
 
 const evals = path.join(path.dirname(__dirname), 'evals');
 
@@ -34,6 +35,10 @@ const gateCases = Object.freeze({
       'comment-is-a-finding': { rule: 'Code text', file: service.file, symbol: 'findInstrumentsOfEnabledExchanges' },
     },
   },
+  'review-flags-unneeded-and-stale-comments': { skill: 'code-reviewer', contract: 'comments' },
+  'review-flags-string-compared-state': { skill: 'code-reviewer', contract: 'enumComparison' },
+  'precheck-finds-false-premise': { skill: 'dev-plan-builder', contract: 'precheck' },
+  'plan-lists-real-candidates': { skill: 'dev-plan-builder', contract: 'candidates' },
 });
 
 const scopeNote = 'Only the plugin files that review_read lists exist. Do not request any other path.';
@@ -58,17 +63,20 @@ function findingInstructions(useSectionTitles) {
   ].join('\n');
 }
 
-function loadCase(id, invoke, root = evals) {
+function loadCase(id, invoke, root = evals, scope = scopeNote) {
   if (!Object.hasOwn(gateCases, id)) throw new Error(`Unknown gate case ${id}`);
-  const { skill, required, forbidden = {}, useSectionTitles } = gateCases[id];
+  const { skill, required = {}, forbidden = {}, useSectionTitles, contract } = gateCases[id];
   const fixture = fs.readFileSync(path.join(root, id, 'prompt.md'), 'utf8');
   const header = /^---\n[\s\S]*?\n---\n/.exec(fixture);
   if (!header) throw new Error(`${id} has no frontmatter`);
-  const body = fixture.slice(header[0].length).trim();
+  // Keep the task scope, but avoid requesting both a Markdown section and a JSON array.
+  const body = fixture.slice(header[0].length).trim().replace('Reply with only the `### Approach Decisions` subsection of the Plan.',
+    'Evaluate only the Approach Decisions subsection of the Plan.');
   const qualified = `aipilot:${skill}`;
+  const shared = [body, '', contract ? instructions(contract) : findingInstructions(useSectionTitles)].join('\n');
   return {
-    id, skill: qualified, tools: ['read'], answers: {}, files: {}, structured: true,
-    prompt: [invoke(qualified), scopeNote, body, '', findingInstructions(useSectionTitles)].join('\n'),
+    id, skill: qualified, tools: ['read'], answers: {}, files: {}, structured: true, contract,
+    prompt: [invoke(qualified), scope, shared].join('\n'), fixtureHash: digest(shared),
     graders: [
       ...Object.entries(required).map(([name, match]) => ({ name, match, count: 1 })),
       ...Object.entries(forbidden).map(([name, match]) => ({ name, match, count: 0 })),
@@ -77,8 +85,8 @@ function loadCase(id, invoke, root = evals) {
 }
 
 // The repository paths that a session of this skill can read, so a change to any of them can change its behavior.
-function readablePaths(skill) {
-  return scopeFor([], skill.replace(/^aipilot:/, '')).plugin.map(file => file.replace(/^\/plugin\//, ''));
+function readablePaths(skill, id) {
+  return scopeFor([], skill.replace(/^aipilot:/, ''), false, id).plugin.map(file => file.replace(/^\/plugin\//, ''));
 }
 
 function parseFindings(text) {
@@ -95,6 +103,7 @@ function parseFindings(text) {
 
 // Only booleans are kept. The reply itself is never stored.
 function gradeReply(task, reply, invokedSkill) {
+  if (task.contract) return gradeContract(task.contract, reply, invokedSkill === task.skill);
   const rows = parseFindings(reply);
   const checks = { 'skill-fired': invokedSkill === task.skill, 'findings-format': rows !== null };
   let allP3 = true;
@@ -108,6 +117,7 @@ function gradeReply(task, reply, invokedSkill) {
 }
 
 const structuredHash = digest(fs.readFileSync(__filename)) + parserHash;
-const graderHash = task => digest(structuredHash + JSON.stringify(task.graders));
+const contractHash = digest(fs.readFileSync(require.resolve('./eval-contracts')));
+const graderHash = task => digest(structuredHash + (task.contract ? contractHash + task.contract : '') + JSON.stringify(task.graders));
 
 module.exports = { gateCases, loadCase, readablePaths, gradeReply, graderHash, scopeNote };

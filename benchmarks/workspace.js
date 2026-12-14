@@ -43,7 +43,7 @@ function prepare(run, task, { project, home, source }) {
     // Pi loads the skill directly. The manifest supplies package version metadata only.
     // Only the explicitly invoked skill is loaded and readable, with the references it names.
     const name = (task.skill ?? 'aipilot:code-reviewer').replace(/^aipilot:/, '');
-    spec.scope = scopeFor(Object.keys(task.files), name, pinnedPlugin(spec.requested, 'candidate'));
+    spec.scope = scopeFor(Object.keys(task.files), name, pinnedPlugin(spec.requested, 'candidate'), task.id);
     [spec.skillPath] = spec.scope.plugin;
     const skill = fs.readFileSync(path.join(source, `skills/${name}/SKILL.md`), 'utf8');
     spec.skillBody = skill.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').trim();

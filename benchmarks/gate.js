@@ -21,6 +21,8 @@ const { gradeDelivery, deliveryHash } = require('./delivery');
 const { piInvoke, piGateArgs, piEnv, piBaselineTasks } = require('./pi-host');
 const { model, monitorPi } = require('./pi-monitor');
 const { probePi } = require('./pi-probe');
+const { model: claudeModel, env: claudeEnv, claudeArgs, claudeInvoke, claudeScope } = require('./claude-host');
+const { monitorClaude } = require('./claude-monitor');
 const { results, resultId } = require('./storage');
 
 // Gate results stay outside the folder that the single-use calibration ledger audits.
@@ -31,7 +33,7 @@ const arms = ['baseline', 'candidate'];
 // The four benchmark cases measure cost and turns. They are easy, so they run only when named with --case.
 const standardCases = Object.freeze(Object.fromEntries(piBaselineTasks.map(task => [task.id, task])));
 
-function loadTask(id) {
+function loadTask(id, host) {
   if (Object.hasOwn(standardCases, id)) {
     const task = standardCases[id];
     const grade = (project, reply, timing, invoked) => {
@@ -41,8 +43,13 @@ function loadTask(id) {
     };
     return { ...task, grade, graderHash: deliveryHash };
   }
-  const task = loadCase(id, piInvoke);
+  const task = host === 'claude' ? loadCase(id, claudeInvoke, undefined,
+    `${claudeScope} Available paths: ${claudePaths(id).join(', ')}.`) : loadCase(id, piInvoke);
   return { ...task, grade: (_, reply, __, invoked) => gradeReply(task, reply, invoked), graderHash: graderHash(task) };
+}
+
+function claudePaths(id) {
+  return readablePaths(gateCases[id].skill, id).map(file => `/plugin/${file}`);
 }
 
 function changedFiles(first, second) {
@@ -58,39 +65,57 @@ function selectCases(changed, requested) {
     if (unknown.length) throw new Error(`Unknown gate case: ${unknown.join(', ')}`);
     return [...new Set(requested)];
   }
-  return Object.keys(gateCases).filter(id => readablePaths(gateCases[id].skill).some(file => changed.includes(file)));
+  return Object.keys(gateCases).filter(id => readablePaths(gateCases[id].skill, id).some(file => changed.includes(file)));
 }
 
-function gatePlan({ baseline, candidate, cases, repetitions = 3, maxTokens = null, provider = 'codexJ', label = null }) {
-  if (!piProviders.includes(provider)) throw new Error('Unknown Pi provider');
+function gatePlan({ baseline, candidate, revision, host = 'pi', cases, repetitions = revision ? 1 : 3,
+  maxTokens = null, provider = host === 'pi' ? 'codexJ' : 'claude', label = null }) {
+  const single = Boolean(revision);
+  if (!['pi', 'claude'].includes(host) || (host === 'claude' && (!single || provider !== 'claude'))) {
+    throw new Error('Claude requires --revision and no Pi provider');
+  }
+  if (single && (baseline || candidate || repetitions !== 1)) throw new Error('Use --revision alone for one run per case');
+  if (host === 'pi' && !piProviders.includes(provider)) throw new Error('Unknown Pi provider');
   if (!Number.isSafeInteger(repetitions) || repetitions < 1 || repetitions > 10) throw new Error('Repetitions must be 1..10');
   if (maxTokens !== null && (!Number.isSafeInteger(maxTokens) || maxTokens < 1)) throw new Error('Invalid token cap');
-  const first = resolveCommit(baseline);
-  const second = resolveCommit(candidate);
+  const first = resolveCommit(revision ?? baseline);
   const plugins = { baseline: snapshot(first) };
-  plugins.candidate = first === second ? plugins.baseline : snapshot(second);
-  const changed = changedFiles(plugins.baseline, plugins.candidate);
-  const tasks = selectCases(changed, cases).map(loadTask);
-  const sessions = tasks.length * repetitions * arms.length;
+  if (!single) {
+    const second = resolveCommit(candidate);
+    plugins.candidate = first === second ? plugins.baseline : snapshot(second);
+  }
+  const changed = single ? [] : changedFiles(plugins.baseline, plugins.candidate);
+  const ids = single && !cases?.length ? Object.keys(gateCases) : selectCases(changed, cases);
+  if (single && ids.some(id => !Object.hasOwn(gateCases, id))) throw new Error('Only structured cases support --revision');
+  const tasks = ids.map(id => loadTask(id, host));
+  const sessions = tasks.length * repetitions * Object.keys(plugins).length;
   const plan = {
     schema: 1, dataset: 'preview', workflow: gateWorkflow, label, benchmark: runnerIdentity(),
-    refs: { baseline, candidate }, arms: { baseline: plugins.baseline.identity, candidate: plugins.candidate.identity },
-    comparison: plugins.baseline.identity.hash === plugins.candidate.identity.hash ? 'A/A' : 'A/B',
-    changed, hosts: ['pi'], provider, models: { pi: model }, effort: 'high',
+    refs: single ? { baseline: revision } : { baseline, candidate },
+    arms: Object.fromEntries(Object.entries(plugins).map(([arm, plugin]) => [arm, plugin.identity])),
+    comparison: single ? 'baseline' : plugins.baseline.identity.hash === plugins.candidate.identity.hash ? 'A/A' : 'A/B',
+    changed, hosts: [host], provider, models: { [host]: host === 'pi' ? model : claudeModel }, effort: 'high',
     cases: tasks.map(task => ({ id: task.id, skill: task.skill, tools: task.tools, promptHash: digest(task.prompt),
-      fixtureHash: digest(JSON.stringify(task.files)), graderHash: task.graderHash })),
+      fixtureHash: task.fixtureHash ?? digest(JSON.stringify(task.files)), graderHash: task.graderHash })),
     repetitions, sessions, priceTable: null,
-    budgets: { sessions, tokensPerHost: maxTokens, tokensPerAttempt: maxTokens && Math.min(sessionCap, maxTokens), timeoutMs },
+    budgets: { sessions, tokensPerHost: maxTokens, tokensPerAttempt: maxTokens && Math.min(sessionCap, maxTokens),
+      timeoutMs: host === 'claude' ? 180000 : timeoutMs },
   };
   return { plan, plugins, tasks };
 }
 
 async function attempt(run, task, plugin, createHost, signal, limitMs, onReply) {
   const setupStart = performance.now();
+  // Claude's built-in Read is not Pi's scoped review_read. Limit the mounted plugin itself.
+  if (run.host === 'claude') {
+    const allowed = new Set(['.claude-plugin/plugin.json', ...readablePaths(task.skill, task.id)]);
+    plugin = { ...plugin, files: plugin.files.filter(file => allowed.has(file.name)) };
+  }
   return withWorkspace(plugin, task, async dirs => {
     let spec;
     let host;
     try {
+      if (run.host === 'claude') fs.mkdirSync(path.join(dirs.source, 'commands'));
       spec = prepare(run, task, dirs);
       host = createHost(run, dirs, spec);
     } catch {
@@ -116,7 +141,7 @@ async function attempt(run, task, plugin, createHost, signal, limitMs, onReply) 
         metrics.issues.push('grader-error');
       }
     }
-    const status = !grade ? 'infrastructure' : grade.pass ? 'passed' : 'task-failed';
+    const status = !grade ? 'infrastructure' : grade.reviewRequired ? 'review-required' : grade.pass ? 'passed' : 'task-failed';
     return { ...run, ...metrics, timing, grade, status };
   });
 }
@@ -148,10 +173,10 @@ function summarize({ plan, attempts }) {
     const row = { id };
     for (const arm of arms) {
       const runs = attempts.filter(run => run.task === id && run.arm === arm);
-      const graded = runs.filter(run => run.grade);
+      const graded = runs.filter(run => run.grade && !run.grade.reviewRequired);
       const graders = {};
-      for (const run of graded) {
-        for (const [name, ok] of Object.entries(run.grade.checks)) graders[name] = (graders[name] ?? 0) + (ok === true ? 1 : 0);
+      for (const run of runs) {
+        for (const [name, ok] of Object.entries(run.grade?.checks ?? {})) graders[name] = (graders[name] ?? 0) + (ok === true ? 1 : 0);
       }
       const reads = {};
       for (const run of runs) {
@@ -173,8 +198,27 @@ function summarize({ plan, attempts }) {
   });
 }
 
+function renderSingle({ plan, attempts, stopReason }) {
+  const [host] = plan.hosts;
+  const lines = [`# Structured eval: ${plan.refs.baseline}`, '',
+    `${host} / ${plan.provider} / ${plan.models[host]} / ${plan.effort} requested. ` +
+      `Attempts: ${attempts.length} of ${plan.sessions}. Stop reason: ${stopReason ?? 'none'}.`, '',
+    '| Case | Status | Failed checks or issues | Tokens | Host s |', '|---|---|---|---:|---:|'];
+  for (const { id } of plan.cases) {
+    const run = attempts.find(entry => entry.task === id);
+    if (!run) { lines.push(`| ${id} | not-started | - | - | - |`); continue; }
+    const failed = Object.keys(run.grade?.checks ?? {}).filter(key => !run.grade.checks[key]);
+    const hint = run.calibration?.hostError?.category ?? run.calibration?.retry?.category ?? run.calibration?.apiError;
+    const issues = [...failed, ...run.issues, ...(hint ? [hint] : [])].join(', ') || '-';
+    const seconds = run.timing.hostMs === null ? '?' : (run.timing.hostMs / 1000).toFixed(1);
+    lines.push(`| ${id} | ${run.status} | ${issues} | ${measuredTotal(run) ?? '?'} | ${seconds} |`);
+  }
+  return lines.join('\n') + '\n';
+}
+
 function render(data) {
   const { plan, attempts, stopReason } = data;
+  if (plan.comparison === 'baseline') return renderSingle(data);
   const lines = [
     `# Rule gate: ${plan.refs.baseline} → ${plan.refs.candidate} (${plan.comparison})`, '',
     `Pi ${plan.provider} / ${plan.models.pi} / ${plan.effort}. ${plan.repetitions} repetitions per arm. ` +
@@ -251,7 +295,8 @@ function load(id, root = gates) {
 // The only networked process boundary of the gate.
 async function live(binary, options) {
   if (options.showReplies && !process.stderr.isTTY) throw new Error('--show-replies requires a terminal on stderr');
-  if (!path.isAbsolute(binary) || path.basename(binary) !== 'pi') throw new Error('Pass the absolute path of the pi binary');
+  const host = options.host ?? 'pi';
+  if (!path.isAbsolute(binary) || path.basename(binary) !== host) throw new Error('Pass the absolute path of the selected binary');
   if (options.maxTokens === null) throw new Error('A live gate needs --max-tokens');
   const prepared = gatePlan(options);
   if (!prepared.tasks.length) return 'No gate case reads the changed plugin files. Nothing to run.\n';
@@ -259,30 +304,40 @@ async function live(binary, options) {
   const { provider } = prepared.plan;
   const skills = [...new Set(prepared.tasks.map(task => task.skill.replace(/^aipilot:/, '')))];
   let hostVersion;
-  for (const plugin of new Set(Object.values(prepared.plugins))) {
-    const probe = await probePi(binary, plugin, undefined, { provider, skills });
-    if (probe.status !== 'selection-confirmed') throw new Error(`Pi preflight failed: ${probe.status}`);
-    hostVersion = probe.hostVersion;
+  if (host === 'pi') {
+    for (const plugin of new Set(Object.values(prepared.plugins))) {
+      const probe = await probePi(binary, plugin, undefined, { provider, skills });
+      if (probe.status !== 'selection-confirmed') throw new Error(`Pi preflight failed: ${probe.status}`);
+      hostVersion = probe.hostVersion;
+    }
   }
   const record = claim(prepared.plan);
   const controller = new AbortController();
   process.once('SIGINT', () => controller.abort());
   function createHost(run, dirs, spec) {
-    const args = piGateArgs(binary, dirs, spec, false, provider);
-    const monitor = monitorPi(run, spec.requested, run.budget.allowance, spec.skillBody,
-      { provider, skillPath: spec.skillPath, scope: spec.scope, recordReads: true });
-    monitor.evidence.hostVersion = hostVersion;
+    const pi = run.host === 'pi';
+    if (!pi && (spec.tools.join() !== 'read' || run.skill !== `aipilot:${gateCases[run.task].skill}`)) {
+      throw new Error('Invalid Claude gate scope');
+    }
+    const args = pi ? piGateArgs(binary, dirs, spec, false, provider) : claudeArgs(binary, dirs, run.skill, false, true);
+    const monitor = pi ? monitorPi(run, spec.requested, run.budget.allowance, spec.skillBody,
+      { provider, skillPath: spec.skillPath, scope: spec.scope, recordReads: true }) :
+      monitorClaude(run, spec.requested, run.budget.allowance, claudePaths(run.task));
+    if (pi) monitor.evidence.hostVersion = hostVersion;
     function start(_, io) {
       return new Promise((resolve, reject) => {
-        const child = spawn('/usr/bin/bwrap', args, { cwd: dirs.project, env: piEnv, stdio: ['ignore', 'pipe', 'ignore'] });
+        const child = spawn('/usr/bin/bwrap', args, { cwd: dirs.project, env: pi ? piEnv : claudeEnv,
+          stdio: [pi ? 'ignore' : 'pipe', 'pipe', 'ignore'] });
         const kill = () => child.kill('SIGKILL');
         io.signal.addEventListener('abort', kill, { once: true });
         child.stdout.on('data', io.write).on('error', kill);
+        child.stdin?.on('error', kill);
         child.on('error', reject);
         child.on('close', exitCode => {
           io.signal.removeEventListener('abort', kill);
           resolve({ exitCode });
         });
+        child.stdin?.end(spec.prompt);
       });
     }
     return { start, monitor };
@@ -295,7 +350,7 @@ async function live(binary, options) {
 }
 
 function parse(args) {
-  const options = { cases: [], repetitions: 3, maxTokens: null, provider: 'codexJ', label: null, showReplies: false };
+  const options = { cases: [], maxTokens: null, label: null, showReplies: false };
   const [command, ...rest] = args;
   for (let i = 0; i < rest.length; i++) {
     const [flag, value] = [rest[i], rest[i + 1]];
@@ -303,7 +358,10 @@ function parse(args) {
     if (flag === '--show-replies') { options.showReplies = true; continue; }
     if (value === undefined) throw new Error(`${flag} needs a value`);
     i++;
-    if (flag === '--baseline') options.baseline = value;
+    if (flag === '--revision') options.revision = value;
+    else if (flag === '--host') options.host = value;
+    else if (flag === '--claude') options.claude = value;
+    else if (flag === '--baseline') options.baseline = value;
     else if (flag === '--candidate') options.candidate = value;
     else if (flag === '--case') options.cases = value.split(',').filter(Boolean);
     else if (flag === '--repetitions') options.repetitions = Number(value);
@@ -317,6 +375,11 @@ function parse(args) {
 }
 
 function preview({ plan, tasks }) {
+  if (plan.comparison === 'baseline') {
+    const [host] = plan.hosts;
+    return `Revision: ${plan.refs.baseline} (${host} / ${plan.provider} / ${plan.models[host]} / high)\n` +
+      `Selected cases: ${tasks.map(task => task.id).join(', ')}\nSessions: ${plan.sessions}. No model was started.\n`;
+  }
   const lines = [
     `Comparison: ${plan.refs.baseline} → ${plan.refs.candidate} (${plan.comparison})`,
     `Changed plugin files: ${plan.changed.length ? plan.changed.join(', ') : 'none'}`,
@@ -331,10 +394,11 @@ function preview({ plan, tasks }) {
 async function main(args) {
   const { command, options } = parse(args);
   if (command === 'report' && options.positional) return render(load(options.positional));
-  if (!options.baseline || !options.candidate) throw new Error('Pass --baseline and --candidate');
+  if (!options.revision && (!options.baseline || !options.candidate)) throw new Error('Pass --revision or --baseline and --candidate');
+  if (options.host === 'claude' ? options.pi : options.claude) throw new Error('Binary does not match selected host');
   if (command === 'plan') return preview(gatePlan(options));
-  if (command === 'live') return live(options.pi ?? '', options);
-  throw new Error('Usage: gate.js plan|live --baseline REF --candidate REF [options] | gate.js report ID');
+  if (command === 'live') return live(options.claude ?? options.pi ?? '', options);
+  throw new Error('Usage: gate.js plan|live (--revision REF [--host pi|claude] | --baseline REF --candidate REF) [options] | gate.js report ID');
 }
 
 module.exports = { changedFiles, selectCases, gatePlan, runGate, summarize, render, claim, save, load, parse };

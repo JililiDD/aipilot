@@ -10,7 +10,15 @@ const references = Object.freeze({
   'workflow-orchestrator': [`${shared}/cold-start.md`, `${shared}/document-system-spec.md`],
 });
 
-function scopeFor(projectFiles, skill, m6 = false) {
+function scopeFor(projectFiles, skill, m6 = false, caseId) {
+  if (skill === 'dev-plan-builder' && !m6 && !projectFiles.length &&
+      ['precheck-finds-false-premise', 'plan-lists-real-candidates'].includes(caseId)) {
+    const files = [`${skill}/SKILL.md`, ...references['code-reviewer'], 'dev-builder/SKILL.md'];
+    if (caseId === 'plan-lists-real-candidates') {
+      for (const name of ['planning-rules', 'plan-section-template', 'goal-wrap']) files.push(`${skill}/references/${name}.md`);
+    }
+    return { project: [], plugin: files.map(file => `/plugin/skills/${file}`) };
+  }
   if (!Object.hasOwn(references, skill)) throw new Error('Unknown Pi skill');
   const files = [`${skill}/SKILL.md`, ...references[skill]];
   if (m6) {

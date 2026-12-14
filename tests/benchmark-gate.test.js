@@ -40,7 +40,7 @@ test('the rule gate loads only fixture bodies and never gives the model the expe
   const instructions = id => loadCase(id, piInvoke).prompt.split('For this test,').at(-1);
   assert.equal(instructions(layout), instructions(names), 'both cases expose the same labels, not the target rule');
   assert.match(instructions(layout), /Code layout/, 'even a revision without this heading can classify a finding');
-  assert.throws(() => loadCase('review-flags-string-compared-state', piInvoke), /Unknown gate case/);
+  assert.throws(() => loadCase('not-a-case', piInvoke), /Unknown gate case/);
 });
 
 test('layout needs the private method and its own P3, not a citation or another P3', () => {
@@ -122,7 +122,9 @@ test('only a change to a file that the case can read selects the case', () => {
   const rules = plugin({ 'skills/code-reviewer/SKILL.md': 'a', 'skills/dev-builder/SKILL.md': 'b' });
 
   assert.deepEqual(changedFiles(before, builderOnly), ['skills/dev-builder/SKILL.md']);
-  assert.deepEqual(selectCases(changedFiles(before, builderOnly)), []);
+  assert.deepEqual(selectCases(changedFiles(before, builderOnly)), ['precheck-finds-false-premise', 'plan-lists-real-candidates']);
+  assert.deepEqual(selectCases(['skills/dev-plan-builder/references/plan-section-template.md']), ['plan-lists-real-candidates']);
+  assert.deepEqual(selectCases(['skills/dev-plan-builder/references/architecture-template.md']), []);
   assert.deepEqual(changedFiles(before, rules), ['skills/workflow-orchestrator/references/engineering-rules.md']);
   assert.deepEqual(selectCases(changedFiles(before, rules)), Object.keys(gateCases));
   assert.deepEqual(selectCases([], [names]), [names], 'an explicit case runs without a matching change');

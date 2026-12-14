@@ -24,7 +24,8 @@ function counters(usage) {
 }
 
 // Trust host events, not model text. Only the pinned snapshot is mounted at /plugin.
-function monitorClaude(run, requested, cap) {
+function monitorClaude(run, requested, cap, scope) {
+  const tools = scope ? ['Read', 'Skill'] : allowed;
   const expectedSkill = run.skill ?? skill;
   const evidence = { resumed: false };
   const calls = new Map();
@@ -58,7 +59,7 @@ function monitorClaude(run, requested, cap) {
         evidence.loaded = requested;
       }
       if (Array.isArray(event.tools)) {
-        if (event.tools.some(name => !allowed.includes(name))) return 'unexpected-tool';
+        if (event.tools.some(name => !tools.includes(name))) return 'unexpected-tool';
         evidence.childUsage = 'none';
       }
     }
@@ -80,7 +81,7 @@ function monitorClaude(run, requested, cap) {
         if (part.delta?.stop_reason === 'tool_use') return budget.beforeTool();
       }
       if (part.type === 'content_block_start' && part.content_block?.type === 'tool_use') {
-        if (!allowed.includes(part.content_block.name)) return 'unexpected-tool';
+        if (!tools.includes(part.content_block.name)) return 'unexpected-tool';
         return budget.beforeTool();
       }
       if (part.type === 'message_stop') streamingId = null;
@@ -96,7 +97,8 @@ function monitorClaude(run, requested, cap) {
       if (limit) return limit;
       for (const block of message.content ?? []) {
         if (block.type !== 'tool_use') continue;
-        if (!allowed.includes(block.name) || (block.name === 'Skill' && block.input?.skill !== expectedSkill)) return 'unexpected-tool';
+        if (!tools.includes(block.name) || (block.name === 'Skill' && block.input?.skill !== expectedSkill)) return 'unexpected-tool';
+        if (scope && block.name === 'Read' && !scope.includes(block.input?.file_path)) return 'unexpected-tool';
         const reserve = budget.beforeTool();
         if (reserve) return reserve;
         if (!block.id || calls.has(block.id)) continue;
