@@ -166,37 +166,12 @@ Resume only unfinished steps, in order. Apply only missing deltas from the impac
   Depth scales with the complexity of the change. Do not repeat anything across sections. Omit untouched template sections. Code, commands, and quoted output are exempt from these rules. Comments and commit messages are not exempt. `engineering-rules.md` Code text covers them.
 
   After you write or change a project document, run `node <workflow-orchestrator>/scripts/check-writing.js <doc.md>`. `<workflow-orchestrator>` is the `workflow-orchestrator` skill directory. The check reports each sentence over its word limit, and each `AC-n` or `D-n` outside the EARS forms. Fix each reported line that you wrote or changed, and run the check again. If a reported line is quoted text, keep it and name it in the stage report.
-- **Diagrams (all project documents)**: draw every diagram as a Mermaid flowchart, never as ASCII art. In the Quick Overview, every code block is a Mermaid block. The review page draws Mermaid. Write only this safe subset, which parses everywhere and stays readable:
-  - every diagram starts with `flowchart TD`, so that long code names stack top-down;
-  - subgraphs, such as Before and After tracks, stack top-down too. Each `subgraph ID["title"]` has `direction TB` as its first line and closes with `end`. Subgraphs do not nest;
-  - one line after the last subgraph orders the subgraphs, for example `BEFORE ~~~ AFTER`. Without it, Mermaid may draw After first;
-  - each other line holds one statement. Nodes are `ID["label"]` or `ID{"label"}`, and links are `-->` or `-->|"label"|`. Links join nodes, never subgraphs;
-  - a node ID starts with a letter and holds only letters, digits, and `_`. It is never a Mermaid keyword, such as `end`;
-  - every label is in double quotes. It holds no `"`, `<`, `>`, `|`, or backtick. Write `List<T>` as `List of T`.
+- **Diagrams (all project documents)**: draw every diagram as a Mermaid flowchart, never as ASCII art. In the Quick Overview, every code block is a Mermaid block.
+
+  Before you draw, change or validate a diagram, read `diagram-rules.md` beside this file. This includes diagram work during merge-back and recovery (§6). Also consult it when a decision depends on the meaning of a diagram's node type, link or system boundary. Reading a document alone does not require this reference. If the rules are unavailable, follow §7 Reading is idempotent.
 
   After you write or change a diagram, run `node <workflow-orchestrator>/scripts/check-mermaid.js <doc.md>`. `<workflow-orchestrator>` is the `workflow-orchestrator` skill directory. Fix every reported line, and run the check again until it passes.
-- **Architecture views (all project documents)**: these rules cover the diagrams in `architecture.md` and in a Plan's Architecture subsection. They add to the Diagrams rules. They do not cover the Quick Overview.
-  1. Each diagram shows one view: Container or Component. The heading above it names the view, such as `Container View` or `Component View: order-api`. A split view adds its part to the heading, such as `Container View: billing`.
-  2. If a diagram is hard to read, split it into several diagrams. Split it by business area, bounded context, or use case. Show the inside of one element in a Component view. Keep each link label short, and move details into the text below the diagram.
-  3. Write each node label as `<Type>: <name> (<technology>)`. Omit the technology when it is not chosen yet.
-  4. Choose the type by the element's role, not by its vendor or its host. Use a core type when one fits. Never use a synonym of a core type, such as `Database` for `Data store`. The core types, with their groups in parentheses, are:
-     - `Person` (External): a human user or role.
-     - `Service` (Compute): code that the team builds and runs continuously, such as an API, a web app, or a worker.
-     - `Batch job` (Compute): code that the team builds, which starts, processes data, and ends.
-     - `Function` (Compute): a serverless function that the team builds.
-     - `Component` (Compute): a part of one element's code, such as a module or a layer. Only a Component view uses it.
-     - `Data store` (Storage): a database or a search index for structured records.
-     - `Object storage` (Storage): storage for files and blobs.
-     - `Cache` (Storage): an in-memory store for fast reads.
-     - `Queue` (Messaging): a message channel, such as a queue, a topic, or a stream.
-     - `External system` (External): a system that the team does not build or provision. A single store, queue, or cache that another team provisions takes its role type instead.
-  5. If no core type fits, declare a new type before you use it. Declare it in the Element Types table of the same document, or of `architecture.md`. The table has the columns `Type`, `Group`, and `Definition`. The group is a core group or a new group. A new group takes the next free color on the review page.
-  6. Name the provider in the technology, such as `AWS SQS`, `GCP Pub/Sub`, or `RabbitMQ`. Use the name that the code or the infrastructure code uses. Use the same name in every view and every document.
-  7. Draw one subgraph for each system that the team builds, titled `System: <name>`. It holds every element that the team builds or provisions for that system. `Person` and `External system` elements stay outside it. So does an element that another team provisions. In a Component view, the subgraph is the opened element, titled with that element's node label.
-  8. Each link reads as a sentence: `<source> <label> <target>`. The source is the element that performs the action. The label is a verb phrase, such as `saves fetched data`. A protocol may follow in parentheses, such as `(HTTPS)` or `(async)`.
-  9. A shared library that is not deployed alone is not an element of a Container view. It is part of each element that uses it. Show it only in a Component view, as a `Component`.
-
-  `check-mermaid.js` also checks the view headings, the node types, the subgraph titles, and the link labels of these diagrams.
+- **Architecture views (all project documents)**: apply both sections of `diagram-rules.md` to diagrams in `architecture.md` and a Plan's Architecture subsection. Only the flowchart rules apply to the Quick Overview.
 - **IDs**: numbered itemized lists use `- **<ID> (Concept Anchor):** ...` with sequential IDs. Scope lists and Plan Non-Goals use plain bullets without IDs. The ID prefixes are:
   - `AC-n`: requirement acceptance criteria. Older documents number them `R-n`, and those IDs stay valid. An older document keeps `R-n` for its new criteria too;
   - `D-n`: design acceptance criteria;
@@ -207,7 +182,9 @@ Resume only unfinished steps, in order. Apply only missing deltas from the impac
 
   Preserve existing IDs during revisions, and never renumber an item already referenced downstream. For a new item, assign the next unused number.
 - **File naming**: ecosystem files keep their conventional capitals (`CHANGELOG.md`, `BACKLOG.md`, `AGENTS.md`, `README.md`). All other names are lowercase kebab-case, including state documents, directories, and work-items.
-- **Reading is idempotent**: each skill's Required Reading lets the skill work without orchestrator priming (direct invocation, clean-context agents, goal runs). Required Reading is not a re-read command. If a file is already in context and unchanged, it counts as read.
+- **Reading is idempotent**: Required Reading applies even on direct calls, in clean contexts and under a Goal Wrap. Reuse a read only while the complete, current text required for this step remains in this agent's own context. A summary, path or prior read receipt does not count. After compaction or a change, reload missing or stale inputs from permitted sources before relying on them. Explicit path checks still apply.
+
+  If required plugin rules are unavailable, a judge reports the gap to the main agent without a verdict or ruling. Treat this as an unavailable clean-context result. The main agent can use the role's fallback only with the required rules. If it cannot load them, report the gap and stop before any dependent decision, write or verdict.
 - **Write authority (all skills)**: the request, role and host permissions must all allow each write. A status query is read-only. In read-only scope, inspect only permitted inputs and reply without side effects. Report missing state or pending repairs instead of initializing, repairing, recording memory or committing. This takes precedence over startup, recovery and automatic routing, including direct skill calls and Goal Wraps.
 - **Document root resolution**: every `docs/aipilot/` path in this specification and in all skills means the resolved documents root. Resolve the documents root in this order:
   1. a `Documents root:` line under an `## AIPilot` heading in the project-root `AGENTS.md`;

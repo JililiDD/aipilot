@@ -9,6 +9,8 @@ Move AIPilot work forward one stage at a time. Keep the document state intact an
 
 ## Start
 
+If the host's full, current copy of this skill is in context, do not reread this `SKILL.md`. Resolve plugin references from this skill's directory, never from the project. If the constitution is unavailable, report the gap and stop.
+
 Do these steps in every session:
 
 1. Read the constitution. Check write authority (§7). Resolve the documents root within the permitted scope and report it once.
@@ -56,6 +58,7 @@ One main agent runs every stage and writes all code. Sub-agents are clean-contex
 
    A Goal Wrap uses whole-work-item granularity, so it has no reporting stops. It runs until the work-item's merge-back. A Goal Wrap asks nothing after this intake. It stops only for these blockers:
    - a Plan Stop Condition;
+   - the main agent cannot load required plugin rules (§7 Reading is idempotent);
    - no viable approach within the allowed scope after routing to the responsible owner;
    - a code review that will not converge;
    - a defect that cannot be reproduced, or a Diagnosis dead end;

@@ -38,10 +38,16 @@ If any of the three items is missing, return the request to the builder. Never g
 
 ## Required Reading
 
-Project-document paths are relative to the resolved documents root. The constitution path is relative to the plugin. Read these documents and files:
+If the host's full, current copy of this skill is in context, do not reread this `SKILL.md`. Resolve plugin references from this skill's directory, never from the project.
 
-- `../workflow-orchestrator/references/document-system-spec.md`: the plugin-owned constitution. It is not a project document. Follow it without restating it. `memory/agent-guideline.md` holds project-specific overrides.
+Read both plugin files. If either required file is unavailable, report the gap to the builder without a verdict.
+
+- `../workflow-orchestrator/references/document-system-spec.md`: the plugin-owned constitution. It is not a project document. Follow it without restating it.
 - `../workflow-orchestrator/references/engineering-rules.md`: the constitution's rules for code. They are Code naming, Code text, Code layout, Code design, and Test design.
+
+Read these project inputs. Document paths use the resolved documents root:
+
+- `memory/agent-guideline.md`, which holds project-specific overrides.
 - The target work-item: read all of its sections. The master documents lag behind an active work-item by design (constitution §6). This lag is never a staleness finding.
 - `product-spec.md`, `design-spec.md`, and `architecture.md`, for the surrounding state.
 - `memory/decisions.md` and `memory/lessons.md` (constitution §2).
