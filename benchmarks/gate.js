@@ -179,7 +179,7 @@ function render(data) {
     `# Rule gate: ${plan.refs.baseline} → ${plan.refs.candidate} (${plan.comparison})`, '',
     `Pi ${plan.provider} / ${plan.models.pi} / ${plan.effort}. ${plan.repetitions} repetitions per arm. ` +
       `Attempts: ${attempts.length} of ${plan.sessions}. Stop reason: ${stopReason ?? 'none'}.`, '',
-    'A case passes when every deciding grader matches. Citation graders and probes are diagnostics only.', '',
+    'A case passes when every deciding grader matches. In older reports, citations and probes are diagnostics only.', '',
     '| Case | Baseline passes | Candidate passes | Delta | Verdict | Median tokens (B / C) | Median turns (B / C) | ' +
       'Median host s (B / C) |',
     '|---|---:|---:|---:|---|---|---|---|',

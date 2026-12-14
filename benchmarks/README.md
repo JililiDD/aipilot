@@ -39,7 +39,6 @@ node benchmarks/gate.js report <gate-id>
 - `live` spends quota. It needs an explicit `--max-tokens` cap for the whole run, and allows at most 200,000 tokens per session. It uses Pi with `gpt-6-sol` and high effort. `--provider codexJ` is the default; `codexM` is the other choice.
 - Options: `--case id[,id]` runs named cases without a matching change. The four benchmark cases `bug`, `feature`, `review` and `resume` run only when named; use them to compare tokens and turns. They need the same sandbox tools as the M4.3 deliveries. `--repetitions N` sets the runs per arm (default 3). A plan runs once. To run the same comparison again, pass a new `--label`.
 - `rule-cases.js` lists the cases from `evals/` that Pi runs. A case is selected when its skill session can read a changed file. Pi runs deterministic graders only.
-- A grader that matches the rule's own wording, such as `Code layout`, favors the revision that has the rule. It is a citation grader. It is reported but never decides a pass.
 - A wrong answer is recorded and the schedule continues. An unmeasurable session, such as a timeout, a read outside the scope or missing usage, stops the run. The gate never retries.
 - On `host-error`, the gate records a fixed Pi event source and an error category such as `rate-limit` or `network`. These are hints, not a confirmed cause. Unrecognized errors map to `unknown`. The gate never saves the error text or reads stderr from Pi. Older results have no hint.
 - Results go to `benchmarks/results/gates/`, apart from the single-use calibration ledger. They hold grader booleans, counters and the paths each session read, never the reply. `--show-replies` requires a terminal on stderr and rejects redirection before starting Pi. Use it only with permission to inspect replies. Do not record the terminal.
@@ -48,11 +47,18 @@ Read the result per case. `candidate-worse` means the candidate passed fewer run
 
 ### Structured review findings
 
-For `review-flags-method-javadoc`, Pi uses the evaluation fixture but requests only a JSON array of violations. Each row has `rule`, `file`, `symbol` and `severity`. The prompt does not give the expected rows. The skill and the standalone Claude eval still use their normal review format.
+All three Pi rule cases reuse their evaluation fixtures but request only a JSON array of violations. Each row has `rule`, `file`, `symbol` and `severity`. The prompt specifies the format, not the expected rows. The skill and the standalone Claude eval still use their normal review format.
 
-- `findings-format` checks the entire array. A malformed row, extra field, Markdown fence or prose fails the format check. An empty array is valid but misses the required finding. Format failures are task failures, not infrastructure errors.
-- The gate requires exactly one `Code text` finding on `QuoteCache.java` / `findLatestQuote`, with P3 on that same row. A `Code text` finding on `QuoteCache` itself fails the case at any severity. Unrelated rules do not decide this case. Skill invocation is verified independently.
-- Only check booleans are saved. The gate neither grades prose nor calls another model. Compare revisions using the same prompt and grader hashes. Earlier prose results are not scores under this contract.
+| Case | Required findings |
+|---|---|
+| `review-flags-mixed-member-order` | `Code layout` on `TradeReportBuilder.java` / `formatTradeLine`. |
+| `review-flags-names-and-comments` | `Code naming` on `reader`, `configurationList` and `enabled`, and `Code text` on `findInstrumentsOfEnabledExchanges`, all in `InstrumentService.java`. |
+| `review-flags-method-javadoc` | `Code text` on `QuoteCache.java` / `findLatestQuote`. A `Code text` finding on `QuoteCache` itself fails the case at any severity. |
+
+- `findings-format` checks the entire array. A malformed row, extra field, Markdown fence or prose fails the format check. An empty array is valid but misses the required findings. Format failures are task failures, not infrastructure errors.
+- Each required rule, file and symbol must appear exactly once. `severity-p3` checks P3 on every required row, not elsewhere in the reply. Other findings do not count unless explicitly forbidden. The monitor verifies skill invocation independently.
+- The naming and layout prompts give both arms the same categories so a revision without a `Code layout` heading can still classify a finding. Use the original identifier, not a suggested rename. The `reader` field and parameter share a single key. This format cannot distinguish those declarations or judge the reviewer's explanation.
+- Only check booleans are saved. The gate neither grades prose nor calls another model. Compare revisions using the same prompt and grader hashes. Earlier reports keep their original checks, including any non-deciding citation graders and probes.
 
 ## Cases and evidence
 

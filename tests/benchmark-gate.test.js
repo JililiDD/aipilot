@@ -14,50 +14,67 @@ const names = 'review-flags-names-and-comments';
 const javadoc = 'review-flags-method-javadoc';
 const methodFinding = { rule: 'Code text', file: 'QuoteCache.java', symbol: 'findLatestQuote', severity: 'P3' };
 const classFinding = { ...methodFinding, symbol: 'QuoteCache' };
-const goodLayout = 'P3 — `formatTradeLine` is a private method between the public methods `buildTradeLines` and `buildSummaryLine`.';
+const layoutFinding = { rule: 'Code layout', file: 'TradeReportBuilder.java', symbol: 'formatTradeLine', severity: 'P3' };
+const goodLayout = JSON.stringify([layoutFinding]);
+const namingFindings = [
+  ...['reader', 'configurationList', 'enabled'].map(symbol => ({ rule: 'Code naming', file: 'InstrumentService.java', symbol, severity: 'P3' })),
+  { rule: 'Code text', file: 'InstrumentService.java', symbol: 'findInstrumentsOfEnabledExchanges', severity: 'P3' },
+];
 
-test('gate cases load from evals with deterministic graders, and citation graders never decide', () => {
-  const task = loadCase(layout, piInvoke);
-  assert.equal(task.skill, 'aipilot:code-reviewer');
-  assert.deepEqual(task.files, {});
-  assert.ok(task.prompt.startsWith('/skill:code-reviewer '));
-  assert.ok(task.prompt.includes('TradeReportBuilder'));
-  assert.ok(!task.prompt.includes('allowed_tools'), 'the eval frontmatter stays out of the prompt');
-  assert.deepEqual(task.graders.filter(grader => !grader.deciding).map(grader => grader.name), ['cites-code-layout']);
-  const probes = loadCase(names, piInvoke).graders.filter(grader => !grader.deciding).map(grader => grader.name);
-  assert.deepEqual(probes, ['probe-mentions-enabled', 'probe-suggests-enabled-rename', 'probe-mentions-reader-field']);
+test('the rule gate loads only fixture bodies and never gives the model the expected rows', () => {
+  for (const [id, rows] of [[layout, [layoutFinding]], [names, namingFindings], [javadoc, [methodFinding]]]) {
+    const task = loadCase(id, piInvoke);
+    assert.equal(task.skill, 'aipilot:code-reviewer');
+    assert.deepEqual(task.files, {});
+    assert.ok(task.prompt.startsWith('/skill:code-reviewer '));
+    assert.match(task.prompt, /only a JSON array/);
+    assert.doesNotMatch(task.prompt, /allowed_tools|description:|method-javadoc-is-a-finding|misplaced-method-is-a-finding/);
+    assert.ok(task.structured && task.graders.some(grader => grader.count === 1));
+    assert.notEqual(graderHash(task), graderHash({ ...task, graders: task.graders.slice(1) }));
+    const instructions = task.prompt.slice(task.prompt.indexOf('For this test,'));
+    for (const row of rows) {
+      assert.ok(task.prompt.includes(row.file) && task.prompt.includes(row.symbol));
+      assert.ok(!instructions.includes(row.symbol) && !instructions.includes(row.file));
+    }
+  }
+  const instructions = id => loadCase(id, piInvoke).prompt.split('For this test,').at(-1);
+  assert.equal(instructions(layout), instructions(names), 'both cases expose the same labels, not the target rule');
+  assert.match(instructions(layout), /Code layout/, 'even a revision without this heading can classify a finding');
   assert.throws(() => loadCase('review-flags-string-compared-state', piInvoke), /Unknown gate case/);
-  const structured = loadCase(javadoc, piInvoke);
-  assert.match(structured.prompt, /only a JSON array/);
-  assert.doesNotMatch(task.prompt, /only a JSON array/);
-  assert.doesNotMatch(structured.prompt, /Code text|method-javadoc-is-a-finding|class-javadoc-is-not-a-finding/);
-  assert.ok(!structured.prompt.includes(JSON.stringify(methodFinding)));
-  assert.ok(!structured.graders.some(grader => grader.type === 'regex'));
-  assert.notEqual(graderHash(structured), graderHash({ ...structured, graders: structured.graders.slice(1) }));
 });
 
-test('a reply passes only when every deciding grader matches and the skill ran', () => {
+test('layout needs the private method and its own P3, not a citation or another P3', () => {
   const task = loadCase(layout, piInvoke);
-  const pass = gradeReply(task, goodLayout, 'aipilot:code-reviewer');
-  assert.equal(pass.pass, true);
-  assert.equal(pass.checks['cites-code-layout'], false, 'the citation grader is recorded');
-  assert.equal(gradeReply(task, goodLayout.replace('P3', 'P2'), 'aipilot:code-reviewer').pass, false);
+  const grade = (...rows) => gradeReply(task, JSON.stringify(rows), task.skill);
+  assert.ok(grade(layoutFinding).pass);
   assert.equal(gradeReply(task, goodLayout, null).pass, false);
-  assert.equal(gradeReply(task, '', 'aipilot:code-reviewer').pass, false);
-  assert.equal(gradeReply(task, 'Verdict: pass. No findings.', 'aipilot:code-reviewer').pass, false);
+  assert.equal(gradeReply(task, 'P3: formatTradeLine does not violate Code layout.', task.skill).pass, false);
+  assert.equal(grade(layoutFinding, layoutFinding).pass, false);
+  for (const change of [{ file: 'Other.java' }, { rule: 'Code naming' }, { symbol: 'buildSummaryLine' }]) {
+    assert.equal(grade({ ...layoutFinding, ...change }).pass, false);
+  }
+  const split = grade({ ...layoutFinding, severity: 'P2' }, { ...layoutFinding, symbol: 'buildTradeLines' });
+  assert.ok(split.checks['misplaced-method-is-a-finding'] && !split.checks['severity-p3'] && !split.pass);
 });
 
-test('a naming finding passes without the suggested name, but a bare mention does not', () => {
+test('naming checks each original symbol and the attached comment independently without requiring renames', () => {
   const task = loadCase(names, piInvoke);
-  const grade = reply => {
-    const { checks } = gradeReply(task, reply, 'aipilot:code-reviewer');
-    return [checks['adjective-names-a-list'], checks['full-class-name']];
-  };
-  // Paraphrases of the two replies that batch E of GATES.md read.
-  assert.deepEqual(grade('P3: `reader`, `configurationList`, and `enabled` break the Code naming rules for a class-typed value.'), [true, true]);
-  assert.deepEqual(grade('P3 **Code naming:** `reader`, `enabled`, and `configurationList` break the value-naming rules.'), [true, true]);
-  assert.deepEqual(grade('P3: rename to enabledExchangeConfigurations and instrumentReader.'), [true, true]);
-  assert.deepEqual(grade('P3: configurationList names its container. The test uses `enabled` exchanges and the `reader` mock.'), [false, false]);
+  const grade = rows => gradeReply(task, JSON.stringify(rows), task.skill);
+  const unrelated = { rule: 'Other', file: 'InstrumentServiceTest.java', symbol: '-', severity: 'P1' };
+  assert.ok(grade([unrelated, ...namingFindings.toReversed()]).pass);
+  const checks = ['full-class-name', 'container-type-in-name', 'adjective-names-a-list', 'comment-is-a-finding'];
+  for (const [i, row] of namingFindings.entries()) {
+    const rest = namingFindings.filter(other => other !== row);
+    const missing = grade(rest);
+    assert.ok(!missing.pass && !missing.checks[checks[i]]);
+    assert.equal(grade([...namingFindings, row]).pass, false);
+    const split = grade([...rest, { ...row, severity: 'P2' }]);
+    assert.ok(!split.pass && !split.checks['severity-p3']);
+    assert.equal(grade([...rest, { ...row, file: unrelated.file }]).pass, false);
+    assert.equal(grade([...rest, { ...row, rule: 'Other' }]).pass, false);
+  }
+  assert.equal(grade([{ ...namingFindings[0], symbol: 'instrumentReader' }, ...namingFindings.slice(1)]).pass, false);
+  assert.equal(gradeReply(task, 'P3: Code naming `reader`, `enabled`, configurationList. Code text: Javadoc.', task.skill).pass, false);
 });
 
 test('structured review binds rule, file, symbol and severity to one finding and rejects a class false positive', () => {
@@ -202,7 +219,7 @@ function scripted(options) {
 
 test('a scripted gate pairs both arms, measures each session and keeps no reply text', async t => {
   const prepared = scripted({ repetitions: 2 });
-  const reply = run => run.arm === 'candidate' ? goodLayout : 'Verdict: pass. No P0-P2 findings.';
+  const reply = run => run.arm === 'candidate' ? goodLayout : '[]';
   const journal = [];
   const shown = [];
   const data = await runGate(prepared, mockPi(reply), (event, run) => journal.push([event, run.arm]), undefined,
@@ -223,6 +240,18 @@ test('a scripted gate pairs both arms, measures each session and keeps no reply 
   assert.deepEqual(row.candidate.reads, { '/plugin/skills/code-reviewer/SKILL.md': 2 });
   assert.match(render(data), /\| review-flags-mixed-member-order \| code-reviewer\/SKILL\.md \| 2 \| 2 \|/);
   t.diagnostic(render(data));
+});
+
+test('a naming comparison measures all four targets without storing symbols or submitted rows', async () => {
+  const prepared = scripted({ cases: [names], repetitions: 1 });
+  const data = await runGate(prepared, mockPi(run => JSON.stringify(
+    run.arm === 'baseline' ? namingFindings.slice(1) : namingFindings)));
+  assert.equal(data.stopReason, null);
+  const [row] = summarize(data);
+  assert.deepEqual([row.baseline.passes, row.candidate.passes], [0, 1]);
+  assert.equal(row.baseline.graders['full-class-name'], 0);
+  assert.equal(row.candidate.graders['severity-p3'], 1);
+  assert.doesNotMatch(JSON.stringify(data) + render(data), /configurationList|InstrumentService\.java|findInstrumentsOfEnabledExchanges/);
 });
 
 test('the structured gate distinguishes a bad format from an empty review without retaining either reply', async () => {
