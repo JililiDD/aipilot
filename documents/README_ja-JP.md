@@ -166,7 +166,7 @@ docs/aipilot/
 │   └── agent-guideline.md
 ├── design-assets/
 └── work-items/
-    ├── active-change.md
+    ├── 2026-07-02-1432-cancel-running-jobs.md   # 進行中の作業項目ごとに 1 ファイル
     └── merged/
 ```
 
