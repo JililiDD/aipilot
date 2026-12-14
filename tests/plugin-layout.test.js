@@ -914,11 +914,10 @@ test('a lasting preference is captured from any stage, and note-keeper finds the
   assert.ok(noteKeeper.includes('`../workflow-orchestrator/references/document-system-spec.md` §7'));
 });
 
-test('startup, review, and overlay checks keep the rules the rewrite had dropped', () => {
+test('startup and review checks keep the rules the rewrite had dropped', () => {
   const orchestrator = read('skills/workflow-orchestrator/SKILL.md');
   const runtime = read('skills/workflow-orchestrator/references/review-runtime.md');
   const devBuilder = read('skills/dev-builder/SKILL.md');
-  const backendChecks = read('skills/java-backend-expert/references/backend-checks.md');
 
   // Deferred work, including bugs a Goal Wrap listed, must shape "what next?".
   assert.ok(orchestrator.includes('`BACKLOG.md` when deferred items may shape the next step'));
@@ -926,11 +925,16 @@ test('startup, review, and overlay checks keep the rules the rewrite had dropped
   assert.ok(runtime.includes('`<this-skill>` in every command below is the `workflow-orchestrator` skill directory'));
   // Trust and integration boundaries need the maintainability checks even when no domain logic changes.
   assert.ok(devBuilder.includes('an integration or trust boundary'));
-  // API changes such as POST → PUT or a reversed layer dependency need a checklist line to be caught.
-  assert.ok(backendChecks.includes('Name the route and HTTP method'));
-  assert.ok(backendChecks.includes('Dependencies point one way: controllers → services → repositories'));
-  assert.ok(backendChecks.includes('contract tests when an API contract changes'));
-  assert.ok(backendChecks.includes('unless required and the risk is accepted'));
+});
+
+test('the Java backend overlay is gone, and no skill still loads it', () => {
+  assert.ok(!fs.existsSync(path.join(root, 'skills/java-backend-expert')));
+  for (const name of fs.readdirSync(path.join(root, 'skills'))) {
+    assert.ok(!read(`skills/${name}/SKILL.md`).includes('java-backend-expert'), name);
+  }
+  for (const file of ['README.md', 'documents/README_zh-CN.md', 'documents/README_ja-JP.md', 'documents/README_es-ES.md']) {
+    assert.ok(!read(file).includes('java-backend-expert'), file);
+  }
 });
 
 test('interview reading is paid only by stages that interview', () => {
@@ -1300,7 +1304,6 @@ test('code names follow one shared naming rule, and only the project form comes 
   const constitution = read(CONSTITUTION);
   const devBuilder = read('skills/dev-builder/SKILL.md');
   const reviewer = read('skills/code-reviewer/SKILL.md');
-  const backendChecks = read('skills/java-backend-expert/references/backend-checks.md');
 
   const rules = read('skills/workflow-orchestrator/references/engineering-rules.md');
   // The code rule has one home; every stage that writes or reviews code reads that home.
@@ -1325,8 +1328,6 @@ test('code names follow one shared naming rule, and only the project form comes 
   assert.ok(decisions.includes("consistency with the surrounding code's structure and layering"));
   assert.ok(!(devBuilder + decisions).includes('structure, naming, and layering'));
   assert.ok(reviewer.includes('each name that the diff adds or renames follows `engineering-rules.md` Code naming'));
-  assert.ok(backendChecks.includes('Name values, methods, types, and tests by `engineering-rules.md` Code naming'));
-  assert.ok(!backendChecks.includes('naming conventions'));
 });
 
 // These are document-contract checks, not evidence that an agent follows the rules at runtime.
@@ -1507,7 +1508,6 @@ test('member layout is shared by the builder and reviewer without moving existin
   const layout = rules.split('## Code layout\n')[1]?.split('## Code design\n')[0];
   const builder = read('skills/dev-builder/SKILL.md');
   const reviewer = read('skills/code-reviewer/SKILL.md');
-  const backend = read('skills/java-backend-expert/references/backend-checks.md');
 
   assert.ok(layout?.includes('5. `public static` methods;'));
   assert.ok(layout.includes('10. `private` instance methods;'));
@@ -1515,7 +1515,6 @@ test('member layout is shared by the builder and reviewer without moving existin
   assert.ok(layout.includes('Do not move an existing member only to follow these rules.'));
   assert.ok(builder.includes('Check the place of each field, constructor, method, and nested type'));
   assert.ok(reviewer.includes('Do not report the place of an existing member.'));
-  assert.ok(backend.includes('Order the members of a class by `engineering-rules.md` Code layout.'));
   assert.ok(read('evals/README.md').includes('36 sessions: 6 cases'));
 });
 

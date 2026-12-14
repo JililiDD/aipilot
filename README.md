@@ -113,7 +113,6 @@ The workflow orchestrator automatically selects these skills based on project st
 | [`code-reviewer`](skills/code-reviewer/SKILL.md) | Conducts fresh-context code reviews against product specs, design guidelines, implementation plans, and tests |
 | [`release-builder`](skills/release-builder/SKILL.md) | Verifies packaging, permissions, privacy compliance, release notes, and deployment readiness |
 | [`note-keeper`](skills/note-keeper/SKILL.md) | Records architectural decisions, discovered pitfalls, and project guidelines into persistent memory |
-| [`java-backend-expert`](skills/java-backend-expert/SKILL.md) | Provides specialized Spring Boot, REST API, JPA/SQL, and JVM architecture judgment across all stages |
 
 ## Keep project memory between conversations
 

@@ -158,7 +158,6 @@ Both are normal outcomes, not failures.
 
   Run at most one pre-check per choice. If no inspectable clean-context result is available, skip the pre-check and record `Pre-check: clean-context result unavailable`.
 - When the Plan proposes a new name for a value, a method, or a type, choose it by `engineering-rules.md` Code naming. Such a name can appear in a task or in the Approach Decisions. `dev-builder` copies the names that the Plan gives.
-- When you plan Java backend work, load the `java-backend-expert` overlay for phase/task boundaries, API contracts, and transaction/persistence strategy.
 - Record per constitution §2:
   - a planning choice, as a dated entry in `memory/decisions.md`;
   - a constraint that you discover while planning, in `memory/lessons.md`.

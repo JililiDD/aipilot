@@ -118,7 +118,6 @@ AIPilot は [ezreview](https://github.com/JililiDD/ezreview) と連携し、プ�
 | [`code-reviewer`](../skills/code-reviewer/SKILL.md) | 要件仕様、設計ガイドライン、実装計画、およびテスト証拠に対してクリーンなコンテキストでコードレビューを実施 |
 | [`release-builder`](../skills/release-builder/SKILL.md) | パッケージング、権限、プライバシーコンプライアンス、リリースノート、およびデプロイ準備を検証 |
 | [`note-keeper`](../skills/note-keeper/SKILL.md) | アーキテクチャ上の決定、発見された落とし穴、およびプロジェクトガイドラインを永続メモリに記録 |
-| [`java-backend-expert`](../skills/java-backend-expert/SKILL.md) | すべてのステージにわたって Spring Boot、REST API、JPA/SQL、および JVM アーキテクチャの専門的判断を提供 |
 
 ## 会話間でのプロジェクトメモリの保持
 

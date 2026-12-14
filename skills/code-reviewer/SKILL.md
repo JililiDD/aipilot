@@ -139,8 +139,6 @@ Read these project inputs. Document paths use the resolved documents root:
 - resources are closed on every path.
 - concurrent access to shared state is safe.
 
-**Java diffs**: load the `java-backend-expert` overlay. Apply its checks (transactions, N+1, layering, concurrency).
-
 ## Circuit Breaker
 
 When the builder disputes a finding instead of fixing it, and the same disagreement survives **two** review rounds, stop the loop. State both positions, the finding and the builder's counter, as evidence for the user's decision. The builder's report delivers this evidence to the user. A finding that persists because fixes keep failing is not a disagreement. Instead, it is `dev-builder`'s Diagnosis Mode hard gate.

@@ -319,7 +319,6 @@ Whatever the stop marker is, respect the code marking. Later stories build on `b
 - **Record the moment it happens** (constitution §2):
   - Record an implementation choice that constrains future work-items as a dated entry in `memory/decisions.md`.
   - Record a discovered constraint (for example a flaky library, a rate limit, or a deadlock) in `memory/lessons.md`.
-- When the work touches Java backend, load the `java-backend-expert` overlay and apply its checks in both modes.
 - Never claim complete, fixed, or passing without fresh verification evidence from this run.
 
 ## Execution Record Format

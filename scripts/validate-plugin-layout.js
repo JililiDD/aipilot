@@ -74,7 +74,6 @@ function assertSkills() {
     'design-spec-builder',
     'dev-builder',
     'dev-plan-builder',
-    'java-backend-expert',
     'note-keeper',
     'product-spec-builder',
     'release-builder',
@@ -85,6 +84,7 @@ function assertSkills() {
     !skillDirs.includes('workflow-evolver'),
     'removed workflow evolver skill must not be packaged',
   );
+  assert.ok(!skillDirs.includes('java-backend-expert'), 'removed Java backend overlay must not be packaged');
 
   for (const skillName of skillDirs) {
     const skillPath = path.join(skillsRoot, skillName, 'SKILL.md');

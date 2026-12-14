@@ -118,7 +118,6 @@ El orquestador de flujo de trabajo selecciona automáticamente estas habilidades
 | [`code-reviewer`](../skills/code-reviewer/SKILL.md) | Realiza revisiones de código en un contexto limpio contrastando con especificaciones, guías de diseño, planes de implementación y pruebas |
 | [`release-builder`](../skills/release-builder/SKILL.md) | Verifica empaquetado, permisos, cumplimiento de privacidad, notas de lanzamiento y preparación para despliegue |
 | [`note-keeper`](../skills/note-keeper/SKILL.md) | Registra decisiones de arquitectura, trampas descubiertas y directrices del proyecto en la memoria permanente |
-| [`java-backend-expert`](../skills/java-backend-expert/SKILL.md) | Aporta criterio especializado en Spring Boot, API REST, JPA/SQL y arquitectura JVM en todas las fases |
 
 ## Conservación de la memoria del proyecto entre conversaciones
 
