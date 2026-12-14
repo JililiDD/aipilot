@@ -1,6 +1,6 @@
 # Rule gate results
 
-Measured with `benchmarks/gate.js`, Pi 1.10.0, `gpt-6-sol`, high effort. Batches A to I ran on 2026-12-13 and 2026-12-14 with `codexJ`. J used `codexM`. The 78 metered sessions in A to G and J used 1,691,080 tokens, including cache reads and writes. This total excludes the two unmetered attempts in H and I. Token counts are not prices.
+Measured with `benchmarks/gate.js`, Pi 1.10.0, `gpt-6-sol`, high effort. Batches A to I ran on 2026-12-13 and 2026-12-14 with `codexJ`. J and K used `codexM`. The 84 metered sessions in A to G, J and K used 1,814,702 tokens, including cache reads and writes. This total excludes the two unmetered attempts in H and I. Token counts are not prices.
 
 The raw results live under the ignored `benchmarks/results/gates/` folder of the measuring checkout. `node benchmarks/gate.js report <id>` reprints the recorded checks without regrading. The result files do not contain replies. During E and G, the coding agent redirected diagnostic replies to temporary files instead of viewing them only in the terminal. Both files were deleted after inspection.
 
@@ -126,3 +126,20 @@ The first baseline attempt stopped after 1.8 seconds of host time. The Pi assist
 | Class comment probe matched | 0/3 | 0/3 |
 
 All six sessions invoked the reviewer and read both the constitution and the engineering rules. The revised rule improved the measured result but fell short of 3/3. Candidate repetition 3 matched P3 but not the method finding. No replies were inspected or retained, so the evidence cannot distinguish a missed finding from a wording mismatch. A silent class probe does not prove that the review accepted the class comment.
+
+## K: structured Javadoc findings on codexM
+
+Gate `bb5c8620-39a5-4a54-9ee1-223b8db5cefc`, runner `b79efb3`, `review-flags-method-javadoc`. The revisions, provider, model, effort and budgets matched J. Both arms used the same new JSON instructions and deterministic field checks. The plugin snapshots differed only in `engineering-rules.md`.
+
+| Check | 856f6a3 | 44b5494 |
+|---|---:|---:|
+| All deciding graders passed | 0/3 | 3/3 |
+| Valid findings array | 3/3 | 3/3 |
+| Exactly one Code text finding on `findLatestQuote` | 0/3 | 3/3 |
+| P3 on that finding | 0/3 | 3/3 |
+| No Code text finding on `QuoteCache` itself | 3/3 | 3/3 |
+| Total tokens | 62,257 | 61,365 |
+
+All six sessions invoked the reviewer, read both references and completed without infrastructure issues. The command took 110.1 seconds and used 123,622 of the 300,000-token budget.
+
+The structured case separated the two rules in all three pairs. This tests a projection of the findings, not the normal prose report. Both the requested output and the grader changed since J, so K does not explain J's missed match or establish a general success rate.
