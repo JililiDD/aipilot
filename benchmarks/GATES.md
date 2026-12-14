@@ -1,6 +1,6 @@
 # Rule gate results
 
-Measured on 2026-12-13 and 2026-12-14 with `benchmarks/gate.js`. Pi 1.10.0, provider `codexJ`, `gpt-6-sol`, high effort. Batches A to G completed 72 metered sessions with no infrastructure issue or retry. They used 1,568,352 tokens in total, including cache reads and writes. This total excludes the two unmetered attempts in H and I. Token counts are not prices.
+Measured with `benchmarks/gate.js`, Pi 1.10.0, `gpt-6-sol`, high effort. Batches A to I ran on 2026-12-13 and 2026-12-14 with `codexJ`. J used `codexM`. The 78 metered sessions in A to G and J used 1,691,080 tokens, including cache reads and writes. This total excludes the two unmetered attempts in H and I. Token counts are not prices.
 
 The raw results live under the ignored `benchmarks/results/gates/` folder of the measuring checkout. `node benchmarks/gate.js report <id>` reprints the recorded checks without regrading. The result files do not contain replies. During E and G, the coding agent redirected diagnostic replies to temporary files instead of viewing them only in the terminal. Both files were deleted after inspection.
 
@@ -113,3 +113,16 @@ The first baseline attempt stopped with `host-error` after 2.1 seconds of host t
 Gate `75b95e82-4480-4f1a-ac26-482fa53c8f5c` repeated H with the diagnostic runner at `978ffe1`. The plugin snapshots, prompt and grader hashes, model settings and 300,000-token cap matched H.
 
 The first baseline attempt stopped after 1.8 seconds of host time. The Pi assistant error matched the `quota` category. This points to a provider usage limit, not the gate's local token cap. It does not identify a reset time or establish the cause of H. No completed assistant message, grade or reliable token total was available. The remaining five sessions did not start. No automatic retry ran.
+
+## J: isolated comment rule comparison on codexM
+
+`856f6a3` → `44b5494`, `review-flags-method-javadoc`. Gate `e330146c-2759-4393-9f18-04805fd07f83`. Both arms used `codexM`. The plugin snapshots, prompt and grader hashes, model, effort and budgets matched I. Only `engineering-rules.md` differed between the arms. All six sessions completed without infrastructure issues and used 122,728 of the 300,000-token budget. The command took 130.9 seconds.
+
+| Check | Baseline | Candidate |
+|---|---:|---:|
+| All deciding graders passed | 0/3 | 2/3 |
+| Method Javadoc finding matched | 0/3 | 2/3 |
+| P3 appeared | 0/3 | 3/3 |
+| Class comment probe matched | 0/3 | 0/3 |
+
+All six sessions invoked the reviewer and read both the constitution and the engineering rules. The revised rule improved the measured result but fell short of 3/3. Candidate repetition 3 matched P3 but not the method finding. No replies were inspected or retained, so the evidence cannot distinguish a missed finding from a wording mismatch. A silent class probe does not prove that the review accepted the class comment.
