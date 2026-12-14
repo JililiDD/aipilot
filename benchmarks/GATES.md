@@ -1,6 +1,6 @@
 # Rule gate results
 
-Measured on 2026-12-13 with `benchmarks/gate.js`. Pi 1.10.0, provider `codexJ`, `gpt-6-sol`, high effort. Each batch ran under a separately authorized cap of 1,000,000 tokens. All 48 sessions were cleanly metered, with no infrastructure issue and no retry. Batches A to C used 942,549 tokens. Batch D used 125,526. Token totals include cache reads and writes. They are not prices.
+Measured on 2026-12-13 with `benchmarks/gate.js`. Pi 1.10.0, provider `codexJ`, `gpt-6-sol`, high effort. Each batch ran under a separately authorized cap of 1,000,000 tokens. All 50 sessions were cleanly metered, with no infrastructure issue and no retry. Batches A to C used 942,549 tokens. Batch D used 125,526, and batch E 41,864. Token totals include cache reads and writes. They are not prices.
 
 The raw results live under the ignored `benchmarks/results/gates/` folder of the measuring checkout. `node benchmarks/gate.js report <id>` reprints each one.
 
@@ -63,3 +63,13 @@ A/A on `dda706b`, case `review-flags-names-and-comments`, three runs per arm. Ga
 | The review writes `instrumentReader` (`full-class-name`) | 0/6 |
 
 The sessions read the naming rules, so a missing read does not cause the gap. Each review names both identifiers but never proposes the fix that the rule states. The probes cannot tell whether the review reports these names as findings without a fix, or names them in another context. Only the reply text can settle that, and the gate does not keep it.
+
+## E: the two replies
+
+A/A on `23feb46`, case `review-flags-names-and-comments`, one run per arm, with `--show-replies`. Gate `21e16232-450e-4425-aa94-96364a4f0f1a`, 41,864 tokens. The replies were read once in the terminal and not saved.
+
+Both reviews report `reader`, `enabled` and `configurationList` together as one P3 Code naming finding. Each review names the broken rule: a class-typed value, a non-boolean adjective, and a container type. Neither review proposes replacement names. The two graders require the exact names `enabledExchangeConfigurations` and `instrumentReader`, so they fail.
+
+- The naming rule works on this model. `code-reviewer` does not ask a finding to propose a fix, so the graders demand more than the skill requires.
+- Both reviews said that the Java overlay was unavailable. The gate scope of `code-reviewer` holds only its skill, the constitution and `engineering-rules.md`. Java cases therefore run without `java-backend-expert`.
+- Both reviews also reported P1 findings that the case does not grade: the tests cannot demonstrate AC-1 and AC-2.
