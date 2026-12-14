@@ -47,6 +47,8 @@ Read the result per case. `candidate-worse` means the candidate passed fewer run
 
 ### Structured review findings
 
+[The shared scoring design](STRUCTURED-EVALS.md) maps all seven fixtures to observable checks and lists the work needed for cross-host coverage. The current gate covers the three cases below.
+
 All three Pi rule cases reuse their evaluation fixtures but request only a JSON array of violations. Each row has `rule`, `file`, `symbol` and `severity`. The prompt specifies the format, not the expected rows. The skill and the standalone Claude eval still use their normal review format.
 
 | Case | Required findings |
