@@ -1,6 +1,6 @@
 # Rule gate results
 
-Measured on 2026-12-13 with `benchmarks/gate.js`. Pi 1.10.0, provider `codexJ`, `gpt-6-sol`, high effort. Each batch ran under a separately authorized cap of 1,000,000 tokens. All 50 sessions were cleanly metered, with no infrastructure issue and no retry. Batches A to C used 942,549 tokens. Batch D used 125,526, and batch E 41,864. Token totals include cache reads and writes. They are not prices.
+Measured on 2026-12-13 with `benchmarks/gate.js`. Pi 1.10.0, provider `codexJ`, `gpt-6-sol`, high effort. Each batch ran under a separately authorized cap of 1,000,000 tokens. All 68 sessions were cleanly metered, with no infrastructure issue and no retry. Batches A to C used 942,549 tokens. Batch D used 125,526, batch E 41,864 and batch F 375,534. Token totals include cache reads and writes. They are not prices.
 
 The raw results live under the ignored `benchmarks/results/gates/` folder of the measuring checkout. `node benchmarks/gate.js report <id>` reprints each one.
 
@@ -73,3 +73,18 @@ Both reviews report `reader`, `enabled` and `configurationList` together as one 
 - The naming rule works on this model. `code-reviewer` does not ask a finding to propose a fix, so the graders demand more than the skill requires.
 - Both reviews said that the Java overlay was unavailable. The gate scope of `code-reviewer` holds only its skill, the constitution and `engineering-rules.md`. Java cases therefore run without `java-backend-expert`.
 - Both reviews also reported P1 findings that the case does not grade: the tests cannot demonstrate AC-1 and AC-2.
+
+## F: comment rule and removed Java overlay
+
+`f75d55c` → `2838a05`, the three behavior cases, three runs per arm. Gate `dc49db47-055c-4a35-b161-287190db88fa`, 375,534 tokens. The candidate allows documentation comments only on types and removes the Java overlay. Both arms used the revised naming graders, which accept a naming finding without a suggested name.
+
+| Case | f75d55c | 2838a05 |
+|---|---:|---:|
+| review-flags-mixed-member-order | 3/3 | 3/3 |
+| review-flags-method-javadoc | 0/3 | 2/3 |
+| review-flags-names-and-comments | 3/3 | 3/3 |
+
+- The new rule changes the review. No review of the old revision reported the method Javadoc. Two of three reviews of the new revision did.
+- No review reported the optional documentation comment on the class.
+- The revised naming graders pass every run. The reviews still propose no replacement names.
+- Every review in both arms reported at least one P3, so `severity-p3` does not separate the arms in `review-flags-method-javadoc`. The fixture holds another finding that the gate cannot identify without the reply. The failed candidate run may also have named the Javadoc in words that the regex does not match.
