@@ -211,6 +211,8 @@ function render(data) {
   }
   const issues = [...new Set(attempts.flatMap(run => run.issues))];
   if (issues.length) lines.push('', `Issues: ${issues.join(', ')}.`);
+  const failure = attempts.at(-1)?.calibration?.hostError;
+  if (failure) lines.push('', `Pi error: ${failure.source} / ${failure.category} (diagnostic hint only).`);
   lines.push('', `${plan.repetitions} repetitions per arm show a rough signal, not a proven effect. ` +
     'Read any candidate-worse case before release.', '');
   return lines.join('\n');

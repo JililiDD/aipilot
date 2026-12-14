@@ -1,6 +1,6 @@
 const { isDeepStrictEqual } = require('node:util');
 const { messageBudget } = require('./budget');
-const { normalizeUsage, piKeys, piTotals } = require('./usage');
+const { normalizeUsage, piKeys, piTotals, gateWorkflow } = require('./usage');
 const { permitted, legacy } = require('./pi-read');
 const { piProviders } = require('./contract');
 
@@ -73,6 +73,25 @@ function reviewTools(skillBody, onSkill, skillFile, scope) {
   return { expect, accept, pending, reads };
 }
 
+// Classify only explicit error fields. Never return host text, codes, URLs, reply content or tool output.
+function errorCategory(error) {
+  const text = [error, error?.code, error?.errorMessage, error?.message]
+    .filter(value => typeof value === 'string').map(value => value.slice(0, 2048)).join(' ');
+  const status = error?.status ?? error?.statusCode ?? /(?:^|\bHTTP(?: error)? |\bstatus[: ]+)([45]\d\d)\b/i.exec(text)?.[1];
+  const http = typeof status === 'number' || typeof status === 'string' ? Number(status) : null;
+  if (/insufficient_quota|usage[ _]limit|quota[ _]exceeded|billing limit/i.test(text)) return 'quota';
+  if (http === 401 || /unauthorized|authentication failed|invalid_api_key|token[ _](?:has )?expired|refresh token/i.test(text)) {
+    return 'authentication';
+  }
+  if (http === 403 || /forbidden|access denied/i.test(text)) return 'access-denied';
+  if (http === 429 || /rate[ _-]?limit|too many requests/i.test(text)) return 'rate-limit';
+  if (http === 408 || http === 504 || /timed? ?out|ETIMEDOUT/i.test(text)) return 'timeout';
+  if ((http >= 500 && http < 600) || /server_error|overloaded/i.test(text)) return 'server';
+  if (/fetch failed|network error|ECONN(?:RESET|REFUSED)|ENOTFOUND|EAI_AGAIN|socket hang up/i.test(text)) return 'network';
+  if ((http >= 400 && http < 500) || /invalid_request/i.test(text)) return 'request';
+  return 'unknown';
+}
+
 // Pi's message_end and agent_end are two views of one stream, not two billing sources.
 function monitorPi(run, requested, cap, skillBody, options = {}) {
   const { provider: selected = provider, skillPath: skillFile = skillPath, scope = legacy, recordReads = false } = options;
@@ -93,6 +112,12 @@ function monitorPi(run, requested, cap, skillBody, options = {}) {
   let agentEndTokens = null;
   let settled = false;
   let last;
+  let hostError;
+
+  function failHost(source, error) {
+    if (run.workflow === gateWorkflow) hostError = { source, category: errorCategory(error) };
+    return 'host-error';
+  }
 
   function proveSkill() {
     evidence.loaded = requested;
@@ -113,7 +138,7 @@ function monitorPi(run, requested, cap, skillBody, options = {}) {
     if (!active || (active.responseId && active.responseId !== message.responseId)) return 'conflicting-result';
     const mismatch = checkModel(message, true, selected);
     if (mismatch) return mismatch;
-    if (!['stop', 'toolUse'].includes(message.stopReason) || message.errorMessage) return 'host-error';
+    if (!['stop', 'toolUse'].includes(message.stopReason) || message.errorMessage) return failHost('assistant', message.errorMessage);
     const invalid = tools.expect(message);
     if (invalid) return invalid;
     if (!piTotals([message])) return 'usage-crosscheck-failed';
@@ -140,7 +165,8 @@ function monitorPi(run, requested, cap, skillBody, options = {}) {
     }
     if (type.startsWith('compaction_') || type.startsWith('summarization_retry')) return 'compaction';
     if (type === 'thinking_level_changed' && event.level !== 'high') return 'unexpected-effort';
-    if (type === 'extension_error' || type === 'error') return 'host-error';
+    if (type === 'extension_error') return failHost('extension', event.error);
+    if (type === 'error') return failHost('host', event.error ?? event);
     if (type === 'bash_execution_update' || message?.role === 'bashExecution') return 'unexpected-tool';
     if (settled || (agentEndTokens !== null && type !== 'agent_settled')) return 'multiple-turns';
     if (type === 'agent_start') {
@@ -160,7 +186,7 @@ function monitorPi(run, requested, cap, skillBody, options = {}) {
     if (type === 'message_update') {
       if (!active) return 'missing-message-id';
       const part = event.assistantMessageEvent;
-      if (part?.type === 'error') return 'host-error';
+      if (part?.type === 'error') return failHost('stream', part.error ?? part);
       if (part?.type === 'toolcall_start' && part.toolName !== 'review_read') return 'unexpected-tool';
       observe('response');
       return snapshot(event.usage);
@@ -168,7 +194,7 @@ function monitorPi(run, requested, cap, skillBody, options = {}) {
     if (type === 'message_end') {
       if (message.role === 'assistant') return complete(message, observe);
       messages.push(message);
-      if (message.role === 'toolResult') return tools.accept(message, observe);
+      if (message.role === 'toolResult') return acceptTool(message, observe);
       if (!started || active || completed.size || userSeen) return 'multiple-turns';
       if (message.role === 'system') {
         if (toolsConfirmed || message.toolsAdded?.length !== 1 || message.toolsAdded[0].name !== 'review_read') return 'unexpected-tool';
@@ -183,7 +209,7 @@ function monitorPi(run, requested, cap, skillBody, options = {}) {
         }
       } else return 'unexpected-child';
     }
-    if (type.startsWith('tool_execution_')) return tools.accept(event, observe);
+    if (type.startsWith('tool_execution_')) return acceptTool(event, observe);
     if (type === 'turn_end') {
       if (event.toolResults.some(nested)) return 'unexpected-child';
       if (tools.pending.size || active || !last) return 'missing-result';
@@ -201,12 +227,17 @@ function monitorPi(run, requested, cap, skillBody, options = {}) {
       agentEndTokens = totals.totalTokens;
     }
     if (type === 'agent_settled') {
-      if (event.aborted !== false) return 'host-error';
+      if (event.aborted !== false) return failHost('settlement');
       if (agentEndTokens === null) return 'missing-result';
       pi.terminal = { usage: piTotals([...completed.values()]) };
       pi.reply = textOf(last) || null;
       settled = true;
     }
+  }
+
+  function acceptTool(event, observe) {
+    const issue = tools.accept(event, observe);
+    return issue === 'host-error' ? failHost('tool') : issue;
   }
 
   function finish(metrics) {
@@ -218,6 +249,7 @@ function monitorPi(run, requested, cap, skillBody, options = {}) {
       observedMessageTokens: budget.observed(), nextTurnReserve: budget.reserve(),
       // Paths only, in request order. Calibration records keep their original shape.
       ...(recordReads ? { reads: tools.reads() } : {}),
+      ...(hostError ? { hostError } : {}),
     };
   }
   return { evidence, accept, finish };

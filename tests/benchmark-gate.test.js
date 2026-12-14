@@ -203,6 +203,41 @@ test('a scripted gate pairs both arms, measures each session and keeps no reply 
   t.diagnostic(render(data));
 });
 
+test('Pi failures stop the gate and expose only a fixed source and category', async () => {
+  const prepared = scripted({ repetitions: 2 });
+  const marker = 'PRIVATE-ERROR-MARKER';
+  const update = error => ({ type: 'message_update', assistantMessageEvent: { type: 'error', error } });
+  for (const [event, source, category] of [
+    [update({ errorMessage: `HTTP 401: ${marker}` }), 'stream', 'authentication'],
+    [update({ errorMessage: `429 You have hit your usage limit: ${marker}` }), 'stream', 'quota'],
+    [update({ errorMessage: `fetch failed ${marker}` }), 'stream', 'network'],
+    [update({ errorMessage: `403: ${marker}` }), 'stream', 'access-denied'],
+    [update({ errorMessage: `invalid_request ${marker}` }), 'stream', 'request'],
+    [{ type: 'error', error: { status: 429, message: marker } }, 'host', 'rate-limit'],
+    [{ type: 'error', error: { statusCode: 503, code: marker } }, 'host', 'server'],
+    [{ type: 'extension_error', error: marker }, 'extension', 'unknown'],
+    [{ type: 'error', message: `ETIMEDOUT ${marker}` }, 'host', 'timeout'],
+    [{ type: 'message_end', message: { stopReason: 'error', errorMessage: marker } }, 'assistant', 'unknown'],
+    [{ type: 'tool_execution_end', toolCallId: 'r', toolName: 'review_read', isError: true,
+      result: { content: [{ type: 'text', text: `HTTP 401 ${marker}` }] } }, 'tool', 'unknown'],
+  ]) {
+    const data = await runGate(prepared, mockPi(() => marker, (events, first) => {
+      if (event.type === 'message_end') event.message = { ...first, ...event.message, content: [{ type: 'text', text: 'HTTP 401' }] };
+      events[source === 'tool' ? 6 : 4] = event;
+    }));
+    assert.equal(data.attempts.length, 1);
+    assert.equal(data.stopReason, 'infrastructure');
+    const [run] = data.attempts;
+    assert.ok(run.issues.includes('host-error'));
+    assert.equal(run.grade, null);
+    assert.equal(run.usage.total, null);
+    assert.deepEqual(run.calibration.hostError, { source, category });
+    const report = render(data);
+    assert.ok(report.includes(`Pi error: ${source} / ${category}`));
+    assert.ok(!JSON.stringify(data).includes(marker) && !report.includes(marker));
+  }
+});
+
 test('an out-of-scope read stops the schedule as infrastructure, not as a wrong answer', async () => {
   const prepared = scripted({ repetitions: 2 });
   const outside = (events, first) => {
