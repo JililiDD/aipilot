@@ -1,6 +1,6 @@
 # AIPilot Benchmark
 
-Measure resources per successful delivery **within one host**, alongside quality and permission compliance. This is developer tooling, not plugin telemetry. The default CLI never starts an agent. The separate M4 and M7 live commands require explicit authorization for each batch. The six specialist `evals/` remain separate. [BASELINE.md](BASELINE.md) records the v2.8.0 live baselines. [GATES.md](GATES.md) records the rule gate runs.
+Measure resources per successful delivery **within one host**, alongside quality and permission compliance. This is developer tooling, not plugin telemetry. The default CLI never starts an agent. The separate M4 and M7 live commands require explicit authorization for each batch. The full specialist suite runs separately under `evals/`. [BASELINE.md](BASELINE.md) records the v2.8.0 live baselines. [GATES.md](GATES.md) records the rule gate runs.
 
 ## Run from the repository root
 
@@ -38,10 +38,10 @@ node benchmarks/gate.js report <gate-id>
 - `plan` lists the changed plugin files, the selected cases and the session count. It never starts a model.
 - `live` spends quota. It needs an explicit `--max-tokens` cap for the whole run, and allows at most 200,000 tokens per session. It uses Pi with `gpt-6-sol` and high effort. `--provider codexJ` is the default; `codexM` is the other choice.
 - Options: `--case id[,id]` runs named cases without a matching change. The four benchmark cases `bug`, `feature`, `review` and `resume` run only when named; use them to compare tokens and turns. They need the same sandbox tools as the M4.3 deliveries. `--repetitions N` sets the runs per arm (default 3). A plan runs once. To run the same comparison again, pass a new `--label`.
-- Cases come from `evals/`. The gate runs only cases whose graders are all deterministic. They are listed in `rule-cases.js`. A case is selected when a changed file is one that its skill session can read.
+- `rule-cases.js` lists the cases from `evals/` that Pi runs. A case is selected when its skill session can read a changed file. Pi runs deterministic graders only. For `review-flags-method-javadoc`, only the Claude eval judges whether the reviewer wrongly rejected the class comment. The Pi probe counts mentions, including approval, and never decides a pass.
 - A grader that matches the rule's own wording, such as `Code layout`, favors the revision that has the rule. It is a citation grader. It is reported but never decides a pass.
 - A wrong answer is recorded and the schedule continues. An unmeasurable session, such as a timeout, a read outside the scope or missing usage, stops the run. The gate never retries.
-- Results go to `benchmarks/results/gates/`, apart from the single-use calibration ledger. They hold grader booleans, counters and the paths each session read, never the reply. `--show-replies` prints each reply to the terminal for a diagnosis. It still saves none.
+- Results go to `benchmarks/results/gates/`, apart from the single-use calibration ledger. They hold grader booleans, counters and the paths each session read, never the reply. `--show-replies` requires a terminal on stderr and rejects redirection before starting Pi. Use it only with permission to inspect replies. Do not record the terminal.
 
 Read the result per case. `candidate-worse` means the candidate passed fewer runs than the baseline. Treat it as a reason to read the rule change, not as proof. Three runs per arm show a rough signal only. The full four-case benchmark stays the tool for cost and time claims.
 

@@ -1,8 +1,8 @@
 # Rule gate results
 
-Measured on 2026-12-13 with `benchmarks/gate.js`. Pi 1.10.0, provider `codexJ`, `gpt-6-sol`, high effort. Each batch ran under a separately authorized cap of 1,000,000 tokens. All 68 sessions were cleanly metered, with no infrastructure issue and no retry. Batches A to C used 942,549 tokens. Batch D used 125,526, batch E 41,864 and batch F 375,534. Token totals include cache reads and writes. They are not prices.
+Measured on 2026-12-13 and 2026-12-14 with `benchmarks/gate.js`. Pi 1.10.0, provider `codexJ`, `gpt-6-sol`, high effort. All 72 sessions were metered, with no infrastructure issue and no retry. Batches A to G used 1,568,352 tokens in total, including cache reads and writes. Token counts are not prices.
 
-The raw results live under the ignored `benchmarks/results/gates/` folder of the measuring checkout. `node benchmarks/gate.js report <id>` reprints each one.
+The raw results live under the ignored `benchmarks/results/gates/` folder of the measuring checkout. `node benchmarks/gate.js report <id>` reprints the recorded checks without regrading. The result files do not contain replies. During E and G, the coding agent redirected diagnostic replies to temporary files instead of viewing them only in the terminal. Both files were deleted after inspection.
 
 ## A: known-answer check of the gate
 
@@ -47,7 +47,7 @@ No case got worse. Each grader matched the same number of runs on both arms.
 - `adjective-names-a-list`: the review never wrote `enabledExchangeConfigurations` for the list named `enabled`.
 - `full-class-name`: the review never wrote `instrumentReader` for the field named `reader`.
 
-`engineering-rules.md` Code naming states both cases as examples, with these exact names. The other naming and comment graders matched in every run. The gate does not record which files a session read or the reply, so the cause is open. It is a gap in the rule's effect on this model, not a regression of this change.
+`engineering-rules.md` Code naming gives both exact names as examples. The other naming and comment graders matched in every run. This batch recorded neither reads nor replies. A missing suggested name does not establish a missed finding. See E for the diagnosis.
 
 ## D: diagnosis of the naming gap
 
@@ -66,7 +66,7 @@ The sessions read the naming rules, so a missing read does not cause the gap. Ea
 
 ## E: the two replies
 
-A/A on `23feb46`, case `review-flags-names-and-comments`, one run per arm, with `--show-replies`. Gate `21e16232-450e-4425-aa94-96364a4f0f1a`, 41,864 tokens. The replies were read once in the terminal and not saved.
+A/A on `23feb46`, case `review-flags-names-and-comments`, one run per arm, with `--show-replies`. Gate `21e16232-450e-4425-aa94-96364a4f0f1a`, 41,864 tokens. The two replies were inspected for naming findings.
 
 Both reviews report `reader`, `enabled` and `configurationList` together as one P3 Code naming finding. Each review names the broken rule: a class-typed value, a non-boolean adjective, and a container type. Neither review proposes replacement names. The two graders require the exact names `enabledExchangeConfigurations` and `instrumentReader`, so they fail.
 
@@ -84,7 +84,20 @@ Both reviews report `reader`, `enabled` and `configurationList` together as one 
 | review-flags-method-javadoc | 0/3 | 2/3 |
 | review-flags-names-and-comments | 3/3 | 3/3 |
 
-- The new rule changes the review. No review of the old revision reported the method Javadoc. Two of three reviews of the new revision did.
-- No review reported the optional documentation comment on the class.
-- The revised naming graders pass every run. The reviews still propose no replacement names.
-- Every review in both arms reported at least one P3, so `severity-p3` does not separate the arms in `review-flags-method-javadoc`. The fixture holds another finding that the gate cannot identify without the reply. The failed candidate run may also have named the Javadoc in words that the regex does not match.
+- The method grader matched 0/3 baseline and 2/3 candidate replies. All six matched `severity-p3`. No reply matched the class-comment probe. Neither check proves what the review said about a particular comment. F did not retain replies, so the candidate miss remains unexplained.
+- Both arms passed the revised naming graders. No suggested name matched the `enabled…` probe. The unchanged scores cover only these cases. Neither arm could read the Java overlay.
+
+## G: inspect the method Javadoc miss
+
+A/A on `2838a05`, `review-flags-method-javadoc`, two runs per arm with `--show-replies`. Gate `64de020a-1b39-4d35-a79f-1f59546495a2`, 82,879 tokens. Both arms used the same plugin, prompt and graders.
+
+| Check | Recorded matches | Findings in the four replies |
+|---|---:|---:|
+| Method Javadoc | 3/4 | 4/4 P3 |
+| Class comment probe | 0/4 | 1/4 P3 |
+
+The missed reply called out the method Javadoc without naming `findLatestQuote`. The grader required the identifier. The same reply criticized the class comment for repeating the code, a separate Code text rule. The probe missed the phrase “class comment”. A class may have a comment, but that does not excuse repetition.
+
+All four reviews found that a cache with one global quote could pass the test without satisfying AC-1. Two questioned the premature Completion entry. One read pricing-job integration as in scope. The revised fixture checks two instruments, states the integration boundary, records fresh verification before Completion and uses the class comment to explain thread ownership.
+
+The revised grader checks for a P3 method documentation finding with or without the identifier. The class probe tracks mentions, not whether the review objected. Only the Claude eval grades that distinction. Offline tests use paraphrases and negative controls. No live run has measured the revised fixture or graders.

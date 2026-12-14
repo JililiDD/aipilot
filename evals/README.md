@@ -32,7 +32,7 @@ All cases use only read-only tools. Each prompt holds its own fixture, so no sca
 
 ## Pi rule gate
 
-`node benchmarks/gate.js` runs the cases with only deterministic graders on Pi, for two revisions. It selects the cases that a rule change can affect. See [the benchmark README](../benchmarks/README.md#rule-gate-behavior-check-for-a-rule-change). The cases with LLM graders run only here.
+`node benchmarks/gate.js` compares two revisions on Pi with selected deterministic graders. Only the full Claude eval runs LLM graders, including the check that the reviewer accepts the class comment in `review-flags-method-javadoc`. See [the benchmark README](../benchmarks/README.md#rule-gate-behavior-check-for-a-rule-change).
 
 ## Not covered yet
 

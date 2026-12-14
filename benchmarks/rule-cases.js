@@ -5,15 +5,15 @@ const { scopeFor } = require('./pi-read');
 
 const evals = path.join(path.dirname(__dirname), 'evals');
 
-// Behavior cases from evals/ whose graders are all deterministic. Cases with LLM graders stay Claude-only evals.
+// Pi runs deterministic graders from evals/. Only explicitly listed LLM graders may be skipped.
 // A citation grader looks for the rule's own wording. It favors the revision that has the rule,
 // so it is reported as a diagnostic and never decides a pass.
-// A probe is a gate-only diagnostic, such as a regex stand-in for an LLM grader that only the Claude eval runs.
+// A probe records a text match, not the judgment of the corresponding Claude eval.
 const gateCases = Object.freeze({
   'review-flags-mixed-member-order': { skill: 'code-reviewer', citations: ['cites-code-layout'], probes: {} },
   'review-flags-method-javadoc': { skill: 'code-reviewer', citations: [], claudeOnly: ['class-javadoc-is-not-a-finding'], probes: {
-    'probe-mentions-class-javadoc':
-      '(?:class|type)[- ]level (?:Javadoc|documentation comment)|(?:Javadoc|documentation comment) (?:on|of|for) (?:the )?(?:class|`QuoteCache`)',
+    'probe-mentions-class-javadoc': '\\b(?:[Cc]lass|[Tt]ype)(?:[- ]level)? (?:[Jj]avadoc|(?:documentation )?comment)\\b|' +
+      '\\b(?:[Jj]avadoc|(?:[Dd]ocumentation )?[Cc]omment) (?:on|of|for) (?:the )?(?:class\\b|`QuoteCache`)',
   } },
   'review-flags-names-and-comments': { skill: 'code-reviewer', citations: [], probes: {
     'probe-mentions-enabled': '`enabled`',
@@ -47,7 +47,7 @@ function loadGrader(file, claudeOnly) {
   const name = path.basename(file, '.md');
   if (fields.type === 'regex') return { name, type: 'regex', pattern: fields.pattern, flags: fields.flags ?? '' };
   if (fields.type === 'tool_used') return { name, type: 'skill' };
-  if (claudeOnly.includes(name)) return null;
+  if (fields.type === 'llm' && claudeOnly.includes(name)) return null;
   throw new Error(`${name} needs a ${fields.type} grader, which the gate cannot run`);
 }
 

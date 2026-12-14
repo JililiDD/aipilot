@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
+const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { changedFiles, selectCases, gatePlan, runGate, summarize, render, claim, parse } = require('../benchmarks/gate');
@@ -52,6 +53,27 @@ test('a naming finding passes without the suggested name, but a bare mention doe
   assert.deepEqual(grade('P3: configurationList names its container. The test uses `enabled` exchanges and the `reader` mock.'), [false, false]);
 });
 
+test('a method Javadoc finding passes with or without the method name, and a class comment finding shows in the probe', () => {
+  const task = loadCase('review-flags-method-javadoc', piInvoke);
+  const grade = reply => {
+    const { pass, checks } = gradeReply(task, reply, 'aipilot:code-reviewer');
+    return [pass, checks['probe-mentions-class-javadoc']];
+  };
+  // Paraphrases of the four replies that batch G of GATES.md read.
+  assert.deepEqual(grade('P3 — Code text: the Javadoc on `findLatestQuote` is a method documentation comment. Remove it.'), [true, false]);
+  assert.deepEqual(grade('P3 — `findLatestQuote`: the method Javadoc breaks the rule against documentation comments on methods.'), [true, false]);
+  assert.deepEqual(grade('**P3**\n- The documentation comment on `findLatestQuote` violates Code text.'), [true, false]);
+  assert.deepEqual(grade('P3: the method Javadoc breaks Code text. The class comment also repeats the code.'), [true, true]);
+  assert.deepEqual(grade('P3: Method Javadoc violates Code text. Class comment is fine.'), [true, true]);
+  assert.deepEqual(grade('P3: Completion is early. The method Javadoc is fine.'), [false, false]);
+  assert.deepEqual(grade('P3: Remove the class Javadoc. I checked `findLatestQuote`.'), [false, true]);
+  assert.deepEqual(grade('P3: Remove the class Javadoc. The method Javadoc is fine.'), [false, true]);
+  assert.deepEqual(grade('P3: The method Javadoc is valid. Remove the class comment.'), [false, true]);
+  assert.deepEqual(grade('P3: `findLatestQuote`: remove its Javadoc.'), [true, false]);
+  assert.deepEqual(grade('P3: Completion is premature.\nP1: Remove the method Javadoc.'), [false, false]);
+  assert.deepEqual(grade('P1: the test uses one instrument. P3: Completion comes before the final review.'), [false, false]);
+});
+
 test('only a change to a file that the case can read selects the case', () => {
   const plugin = files => ({ files: Object.entries(files).map(([name, text]) => ({ name, bytes: Buffer.from(text) })) });
   const before = plugin({ 'skills/code-reviewer/SKILL.md': 'a', 'skills/dev-builder/SKILL.md': 'b',
@@ -92,6 +114,13 @@ test('the CLI parser rejects unknown options and a flag without a value', () => 
   assert.throws(() => parse(['plan', '--baseline']), /needs a value/);
   assert.equal(parse(['live', '--show-replies', '--baseline', 'a']).options.showReplies, true);
   assert.throws(() => parse(['plan', '--force', 'yes']), /Unknown option/);
+});
+
+test('reply diagnostics reject redirected stderr before Pi preflight', () => {
+  const result = spawnSync(process.execPath, [require.resolve('../benchmarks/gate'), 'live',
+    '--baseline', 'HEAD', '--candidate', 'HEAD', '--show-replies'], { encoding: 'utf8' });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /--show-replies requires a terminal on stderr/);
 });
 
 test('gate sessions are read-only and load only their own skill', () => {

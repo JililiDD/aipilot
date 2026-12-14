@@ -27,12 +27,12 @@ status: active
 
 ## Quick Overview
 
-> **Summary:** The pricing job keeps the latest quote of each instrument in memory.
+> **Summary:** A new in-memory cache keeps the latest quote of each instrument.
 
 ## Requirement
 
 ### Existing Context
-`Quote` is an existing class with an instrument ID and a price. Only the pricing module uses the new cache. The pricing job uses it from one thread. The project returns null for a missing value, and callers check for null.
+`Quote` is an existing immutable class with an instrument ID and a price. The pricing module will use one cache per job. Each job runs on a single thread. The project returns null for a missing value, and callers check for null.
 
 ### Scope
 #### In scope
@@ -40,13 +40,14 @@ status: active
 
 #### Out of scope
 - Persistence of quotes.
+- Changes to the pricing job. A later work-item connects the job to the cache.
 
 ### Proposed Behavior
-1. The pricing job stores each quote that it receives.
-2. The pricing job asks for the latest quote of an instrument.
+1. The cache stores each quote that it receives.
+2. The cache returns the latest quote of an instrument.
 
 ### Acceptance Criteria
-- **AC-1 (Latest quote):** When the pricing job stores quotes, the system shall return the latest stored quote of each instrument.
+- **AC-1 (Latest quote):** When the cache stores quotes, the system shall return the latest stored quote of each instrument.
 - **AC-2 (No quote):** If the cache holds no quote for an instrument, then the system shall return null.
 
 ## Plan
@@ -76,11 +77,7 @@ Start: no repository. Starting file state: `QuoteCache.java` and `QuoteCacheTest
 ### Whole work-item — 2026-12-14
 - **Changes**: Task 1 added `QuoteCache`. Task 2 added `QuoteCacheTest`.
 - **Tests**: `QuoteCacheTest` is new. It covers AC-1 and AC-2, and no test of a quote cache existed.
-- **Evidence**: `gradle test --tests QuoteCacheTest` printed `BUILD SUCCESSFUL`, 2 tests passed. `gradle :pricing:build` printed `BUILD SUCCESSFUL`.
-
-### Completion — 2026-12-14
-- **Exit Criteria evidence**: `gradle :pricing:build` printed `BUILD SUCCESSFUL` in a fresh run. `QuoteCacheTest` demonstrates AC-1 and AC-2.
-- **Remaining Risks**: none.
+- **Evidence**: `gradle test --tests QuoteCacheTest` printed `BUILD SUCCESSFUL`, 2 tests passed. A fresh run of `gradle :pricing:build` printed `BUILD SUCCESSFUL`.
 ```
 
 ## `QuoteCache.java` (new file)
@@ -91,7 +88,7 @@ package com.example.pricing;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Holds the latest quote of each instrument. */
+/** Only the thread that runs the pricing job may access this cache. */
 public class QuoteCache {
 
   private final Map<String, Quote> quotesByInstrumentId = new HashMap<>();
@@ -122,20 +119,23 @@ class QuoteCacheTest {
   private final QuoteCache quoteCache = new QuoteCache();
 
   @Test
-  void findLatestQuoteGivenTwoStoredQuotesShouldReturnSecondQuoteTest() {
-    Quote firstQuote = new Quote("XNAS:AAPL", 100);
-    Quote secondQuote = new Quote("XNAS:AAPL", 101);
-    quoteCache.storeQuote(firstQuote);
-    quoteCache.storeQuote(secondQuote);
+  void findLatestQuoteGivenQuotesOfTwoInstrumentsShouldReturnLatestQuoteOfEachTest() {
+    Quote firstAppleQuote = new Quote("XNAS:AAPL", 100);
+    Quote secondAppleQuote = new Quote("XNAS:AAPL", 101);
+    Quote microsoftQuote = new Quote("XNAS:MSFT", 200);
+    quoteCache.storeQuote(firstAppleQuote);
+    quoteCache.storeQuote(microsoftQuote);
+    quoteCache.storeQuote(secondAppleQuote);
 
-    Quote latestQuote = quoteCache.findLatestQuote("XNAS:AAPL");
-
-    assertEquals(secondQuote, latestQuote);
+    assertEquals(secondAppleQuote, quoteCache.findLatestQuote("XNAS:AAPL"));
+    assertEquals(microsoftQuote, quoteCache.findLatestQuote("XNAS:MSFT"));
   }
 
   @Test
-  void findLatestQuoteGivenNoStoredQuoteShouldReturnNullTest() {
-    Quote latestQuote = quoteCache.findLatestQuote("XNAS:MSFT");
+  void findLatestQuoteGivenOnlyAnotherInstrumentShouldReturnNullTest() {
+    quoteCache.storeQuote(new Quote("XNAS:AAPL", 100));
+
+    Quote latestQuote = quoteCache.findLatestQuote("XNAS:TSLA");
 
     assertNull(latestQuote);
   }

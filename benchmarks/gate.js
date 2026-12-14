@@ -179,7 +179,7 @@ function render(data) {
     `# Rule gate: ${plan.refs.baseline} → ${plan.refs.candidate} (${plan.comparison})`, '',
     `Pi ${plan.provider} / ${plan.models.pi} / ${plan.effort}. ${plan.repetitions} repetitions per arm. ` +
       `Attempts: ${attempts.length} of ${plan.sessions}. Stop reason: ${stopReason ?? 'none'}.`, '',
-    'A case passes when every deciding grader matches. Citation graders are diagnostics only.', '',
+    'A case passes when every deciding grader matches. Citation graders and probes are diagnostics only.', '',
     '| Case | Baseline passes | Candidate passes | Delta | Verdict | Median tokens (B / C) | Median turns (B / C) | ' +
       'Median host s (B / C) |',
     '|---|---:|---:|---:|---|---|---|---|',
@@ -248,6 +248,7 @@ function load(id, root = gates) {
 
 // The only networked process boundary of the gate.
 async function live(binary, options) {
+  if (options.showReplies && !process.stderr.isTTY) throw new Error('--show-replies requires a terminal on stderr');
   if (!path.isAbsolute(binary) || path.basename(binary) !== 'pi') throw new Error('Pass the absolute path of the pi binary');
   if (options.maxTokens === null) throw new Error('A live gate needs --max-tokens');
   const prepared = gatePlan(options);
