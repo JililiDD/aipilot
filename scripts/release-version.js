@@ -12,9 +12,8 @@ const VERSION = /^\d+\.\d+\.\d+$/;
 const REPOSITORY = 'https://github.com/JililiDD/aipilot';
 const MANIFESTS = ['.claude-plugin/plugin.json', '.claude-plugin/marketplace.json', '.codex-plugin/plugin.json'];
 const READMES = ['README.md', 'documents/README_zh-CN.md', 'documents/README_ja-JP.md', 'documents/README_es-ES.md'];
-// Markers start at 2.0.0. The 2.5.0 release shipped without one; backfilling it is the maintainer's decision.
+// RELEASE markers start at 2.0.0.
 const FIRST_MARKED_RELEASE = '2.0.0';
-const UNMARKED_RELEASES = ['2.5.0'];
 
 const readmePatterns = version => [`Release ${version}`, `release-${version}-`, `@v${version}`];
 
@@ -122,7 +121,7 @@ function assertReleaseConsistency(root, version, tags = releaseTags(root)) {
   assert.ok(changelog.includes(`\n[${version}]: ${REPOSITORY}/`), `CHANGELOG.md must link ${version}`);
 
   const missing = tags
-    .filter(tag => tag !== version && !UNMARKED_RELEASES.includes(tag))
+    .filter(tag => tag !== version)
     .filter(tag => compareVersions(tag, FIRST_MARKED_RELEASE) >= 0)
     .filter(tag => !changelog.includes(`\nRELEASE ${tag} — `));
   assert.deepEqual(missing, [], `CHANGELOG.md lacks RELEASE markers for tagged versions: ${missing.join(', ')}`);

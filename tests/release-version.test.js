@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -95,10 +96,12 @@ test('release consistency rejects a stale translated badge', () => {
   });
 });
 
-test('every earlier tag from 2.0.0 needs a RELEASE marker, except the recorded exemption and the current version', () => {
+test('every earlier tag from 2.0.0 needs a RELEASE marker, except the current version', () => {
   withCopy(directory => {
     const { version } = JSON.parse(read(directory, '.claude-plugin/plugin.json'));
     assertReleaseConsistency(directory, version, ['1.2.0', '2.4.0', '2.5.0', version]);
+    const tags = execFileSync('git', ['tag', '--list', 'v*'], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean);
+    assertReleaseConsistency(directory, version, tags.map(tag => tag.slice(1)));
     assert.throws(
       () => assertReleaseConsistency(directory, version, ['2.4.0', '2.4.9']),
       /lacks RELEASE markers for tagged versions: 2\.4\.9/,
