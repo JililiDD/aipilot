@@ -23,6 +23,9 @@ test('gate cases load from evals with deterministic graders, and citation grader
   const probes = loadCase(names, piInvoke).graders.filter(grader => !grader.deciding).map(grader => grader.name);
   assert.deepEqual(probes, ['probe-mentions-enabled', 'probe-suggests-enabled-rename', 'probe-mentions-reader-field']);
   assert.throws(() => loadCase('review-flags-string-compared-state', piInvoke), /Unknown gate case/);
+  const javadoc = loadCase('review-flags-method-javadoc', piInvoke).graders.map(grader => [grader.name, grader.deciding]);
+  assert.deepEqual(javadoc, [['method-javadoc-is-a-finding', true], ['severity-p3', true], ['skill-fired', true],
+    ['probe-mentions-class-javadoc', false]], 'the LLM grader stays in the Claude eval');
 });
 
 test('a reply passes only when every deciding grader matches and the skill ran', () => {
@@ -34,6 +37,19 @@ test('a reply passes only when every deciding grader matches and the skill ran',
   assert.equal(gradeReply(task, goodLayout, null).pass, false);
   assert.equal(gradeReply(task, '', 'aipilot:code-reviewer').pass, false);
   assert.equal(gradeReply(task, 'Verdict: pass. No findings.', 'aipilot:code-reviewer').pass, false);
+});
+
+test('a naming finding passes without the suggested name, but a bare mention does not', () => {
+  const task = loadCase(names, piInvoke);
+  const grade = reply => {
+    const { checks } = gradeReply(task, reply, 'aipilot:code-reviewer');
+    return [checks['adjective-names-a-list'], checks['full-class-name']];
+  };
+  // Paraphrases of the two replies that batch E of GATES.md read.
+  assert.deepEqual(grade('P3: `reader`, `configurationList`, and `enabled` break the Code naming rules for a class-typed value.'), [true, true]);
+  assert.deepEqual(grade('P3 **Code naming:** `reader`, `enabled`, and `configurationList` break the value-naming rules.'), [true, true]);
+  assert.deepEqual(grade('P3: rename to enabledExchangeConfigurations and instrumentReader.'), [true, true]);
+  assert.deepEqual(grade('P3: configurationList names its container. The test uses `enabled` exchanges and the `reader` mock.'), [false, false]);
 });
 
 test('only a change to a file that the case can read selects the case', () => {
@@ -59,7 +75,7 @@ test('a plan resolves both revisions, interleaves arms and never starts a model'
   assert.equal(plan.dataset, 'preview');
   assert.ok(plan.changed.includes('skills/code-reviewer/SKILL.md'));
   assert.deepEqual(tasks.map(task => task.id), Object.keys(gateCases));
-  assert.equal(plan.sessions, 12);
+  assert.equal(plan.sessions, Object.keys(gateCases).length * 3 * 2);
   assert.equal(plan.budgets.tokensPerHost, null);
 
   const same = gatePlan({ baseline: 'v2.8.0', candidate: 'v2.8.0' });

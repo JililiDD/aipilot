@@ -1489,9 +1489,9 @@ test('engineering rules cover names, text, and closed values without duplicating
     '**Existing comments**',
     'a comment states a reason, a constraint, or a contract',
     'Do not write a comment that repeats what the code does.',
-    'write a documentation comment for each type and method that another module or another team calls',
-    'For other code, write one only when the name and the signature cannot state the contract.',
-    'If the project consistently requires a documentation comment in a place, write it there.',
+    'do not write a documentation comment, such as Javadoc, on a method, a constructor, or a field',
+    'A class, an interface, or an enum may have one short documentation comment. It is optional.',
+    'If the build or a linter of the project requires a documentation comment, write the shortest one that passes.',
     'if your change makes an existing comment wrong, correct or delete that comment in the same change',
     'do not delete an existing comment only to follow these rules',
   ]) {
@@ -1515,7 +1515,7 @@ test('member layout is shared by the builder and reviewer without moving existin
   assert.ok(layout.includes('Do not move an existing member only to follow these rules.'));
   assert.ok(builder.includes('Check the place of each field, constructor, method, and nested type'));
   assert.ok(reviewer.includes('Do not report the place of an existing member.'));
-  assert.ok(read('evals/README.md').includes('36 sessions: 6 cases'));
+  assert.ok(read('evals/README.md').includes('42 sessions: 7 cases'));
 });
 
 test('eval fixtures are development-only while the writing checker remains in the plugin', () => {

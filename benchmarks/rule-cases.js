@@ -8,9 +8,13 @@ const evals = path.join(path.dirname(__dirname), 'evals');
 // Behavior cases from evals/ whose graders are all deterministic. Cases with LLM graders stay Claude-only evals.
 // A citation grader looks for the rule's own wording. It favors the revision that has the rule,
 // so it is reported as a diagnostic and never decides a pass.
-// A probe is a gate-only diagnostic. It tells a missed finding from a finding with another suggested name.
+// A probe is a gate-only diagnostic, such as a regex stand-in for an LLM grader that only the Claude eval runs.
 const gateCases = Object.freeze({
   'review-flags-mixed-member-order': { skill: 'code-reviewer', citations: ['cites-code-layout'], probes: {} },
+  'review-flags-method-javadoc': { skill: 'code-reviewer', citations: [], claudeOnly: ['class-javadoc-is-not-a-finding'], probes: {
+    'probe-mentions-class-javadoc':
+      '(?:class|type)[- ]level (?:Javadoc|documentation comment)|(?:Javadoc|documentation comment) (?:on|of|for) (?:the )?(?:class|`QuoteCache`)',
+  } },
   'review-flags-names-and-comments': { skill: 'code-reviewer', citations: [], probes: {
     'probe-mentions-enabled': '`enabled`',
     'probe-suggests-enabled-rename': '\\benabled[A-Z]\\w*',
@@ -38,21 +42,22 @@ function frontmatter(text, file) {
   return { fields, body: text.slice(match[0].length).trim() };
 }
 
-function loadGrader(file) {
+function loadGrader(file, claudeOnly) {
   const { fields } = frontmatter(fs.readFileSync(file, 'utf8'), file);
   const name = path.basename(file, '.md');
   if (fields.type === 'regex') return { name, type: 'regex', pattern: fields.pattern, flags: fields.flags ?? '' };
   if (fields.type === 'tool_used') return { name, type: 'skill' };
+  if (claudeOnly.includes(name)) return null;
   throw new Error(`${name} needs a ${fields.type} grader, which the gate cannot run`);
 }
 
 function loadCase(id, invoke, root = evals) {
   if (!Object.hasOwn(gateCases, id)) throw new Error(`Unknown gate case ${id}`);
-  const { skill, citations, probes } = gateCases[id];
+  const { skill, citations, probes, claudeOnly = [] } = gateCases[id];
   const dir = path.join(root, id);
   const { body } = frontmatter(fs.readFileSync(path.join(dir, 'prompt.md'), 'utf8'), id);
   const graders = fs.readdirSync(path.join(dir, 'graders')).filter(name => name.endsWith('.md')).sort()
-    .map(name => loadGrader(path.join(dir, 'graders', name)));
+    .map(name => loadGrader(path.join(dir, 'graders', name), claudeOnly)).filter(Boolean);
   for (const name of citations) {
     if (!graders.some(grader => grader.name === name)) throw new Error(`${id} lacks citation grader ${name}`);
   }

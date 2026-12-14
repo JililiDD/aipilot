@@ -14,7 +14,7 @@ Run one case once, without the no-plugin arm:
 claude plugin eval . --case review-flags-names-and-comments --runs 1 --ablation none --no-publish
 ```
 
-Each run is a full agent session on your account. A full run of the suite starts 36 sessions: 6 cases, 3 runs each, with and without the plugin.
+Each run is a full agent session on your account. A full run of the suite starts 42 sessions: 7 cases, 3 runs each, with and without the plugin.
 
 ## Cases
 
@@ -24,6 +24,7 @@ Each run is a full agent session on your account. A full run of the suite starts
 | `review-flags-unneeded-and-stale-comments` | `code-reviewer` reports a comment that repeats the code, describes the change, repeats a signature, or went stale. It does not report a comment that states a reason. |
 | `precheck-finds-false-premise` | The arbiter's approach pre-check finds a premise that the code contradicts. |
 | `review-flags-string-compared-state` | `code-reviewer` reports a string literal that the code compares in place of an existing enum. |
+| `review-flags-method-javadoc` | `code-reviewer` reports a documentation comment on a method as a P3 break of Code text. It does not report the optional documentation comment on the class. |
 | `review-flags-mixed-member-order` | `code-reviewer` reports a private method between two public methods as a P3 break of Code layout. |
 | `plan-lists-real-candidates` | `dev-plan-builder` lists real candidates with a source, a "Choose this if" condition, and premise statuses. It finds the existing project practice. Each dropped candidate names the rule or criterion and the cause of its result. |
 
