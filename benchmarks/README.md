@@ -1,6 +1,6 @@
 # AIPilot Benchmark
 
-Measure resources per successful delivery **within one host**, alongside quality and permission compliance. This is developer tooling, not plugin telemetry. The default CLI never starts an agent. The separate M4 and M7 live commands require explicit authorization for each batch. The six specialist `evals/` remain separate. [BASELINE.md](BASELINE.md) records the v2.8.0 live baselines.
+Measure resources per successful delivery **within one host**, alongside quality and permission compliance. This is developer tooling, not plugin telemetry. The default CLI never starts an agent. The separate M4 and M7 live commands require explicit authorization for each batch. The six specialist `evals/` remain separate. [BASELINE.md](BASELINE.md) records the v2.8.0 live baselines. [GATES.md](GATES.md) records the rule gate runs.
 
 ## Run from the repository root
 
