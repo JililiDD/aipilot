@@ -1,6 +1,6 @@
 # Rule gate results
 
-Measured on 2026-12-13 with `benchmarks/gate.js`. Pi 1.10.0, provider `codexJ`, `gpt-6-sol`, high effort. Each batch ran under a separately authorized cap of 1,000,000 tokens. All 42 sessions were cleanly metered, with no infrastructure issue and no retry. They used 942,549 tokens in total. Token totals include cache reads and writes. They are not prices.
+Measured on 2026-12-13 with `benchmarks/gate.js`. Pi 1.10.0, provider `codexJ`, `gpt-6-sol`, high effort. Each batch ran under a separately authorized cap of 1,000,000 tokens. All 48 sessions were cleanly metered, with no infrastructure issue and no retry. Batches A to C used 942,549 tokens. Batch D used 125,526. Token totals include cache reads and writes. They are not prices.
 
 The raw results live under the ignored `benchmarks/results/gates/` folder of the measuring checkout. `node benchmarks/gate.js report <id>` reprints each one.
 
@@ -48,3 +48,18 @@ No case got worse. Each grader matched the same number of runs on both arms.
 - `full-class-name`: the review never wrote `instrumentReader` for the field named `reader`.
 
 `engineering-rules.md` Code naming states both cases as examples, with these exact names. The other naming and comment graders matched in every run. The gate does not record which files a session read or the reply, so the cause is open. It is a gap in the rule's effect on this model, not a regression of this change.
+
+## D: diagnosis of the naming gap
+
+A/A on `dda706b`, case `review-flags-names-and-comments`, three runs per arm. Gate `61e49c02-dc40-43ea-868c-ed2bc202d681`, 125,526 tokens. This gate recorded the files that each session read. It also ran three probes that never decide a pass.
+
+| Check | Runs that matched |
+|---|---:|
+| Pi expanded the `code-reviewer` skill into the prompt | 6/6 |
+| The session read `engineering-rules.md` | 6/6 |
+| The review mentions `` `enabled` `` | 6/6 |
+| The review mentions `` `reader` `` | 6/6 |
+| The review suggests any `enabled…` name, such as `enabledConfigurations` | 0/6 |
+| The review writes `instrumentReader` (`full-class-name`) | 0/6 |
+
+The sessions read the naming rules, so a missing read does not cause the gap. Each review names both identifiers but never proposes the fix that the rule states. The probes cannot tell whether the review reports these names as findings without a fix, or names them in another context. Only the reply text can settle that, and the gate does not keep it.
