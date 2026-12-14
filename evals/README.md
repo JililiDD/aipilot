@@ -29,6 +29,10 @@ Each run is a full agent session on your account. A full run of the suite starts
 
 All cases use only read-only tools. Each prompt holds its own fixture, so no scaffold script and no extra tool grant is needed.
 
+## Pi rule gate
+
+`node benchmarks/gate.js` runs the cases with only deterministic graders on Pi, for two revisions. It selects the cases that a rule change can affect. See [the benchmark README](../benchmarks/README.md#rule-gate-behavior-check-for-a-rule-change). The cases with LLM graders run only here.
+
 ## Not covered yet
 
 No case covers `dev-builder` writing code. Such a case needs `--allow-tools Write Edit Bash`, a scaffold script, and a build tool in the run environment.

@@ -1,0 +1,296 @@
+#!/usr/bin/env node
+
+// Rule gate: run the behavior cases that a rule change can affect, on two local revisions, interleaved.
+// `plan` never starts a model. `live` spends quota and needs an explicit token cap.
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
+const { setImmediate } = require('node:timers/promises');
+const { resolveCommit, snapshot, digest, runnerIdentity } = require('./revisions');
+const { schedule, piProviders } = require('./contract');
+const { withWorkspace, prepare } = require('./workspace');
+const { execute } = require('./adapter');
+const { elapsed, observeHost } = require('./timing');
+const { tokenBudget } = require('./budget');
+const { normalizeUsage, measuredTotal, gateWorkflow } = require('./usage');
+const { median } = require('./accounting');
+const { gateCases, loadCase, readablePaths, gradeReply, graderHash } = require('./rule-cases');
+const { piInvoke, piGateArgs, piEnv } = require('./pi-host');
+const { model, monitorPi } = require('./pi-monitor');
+const { probePi } = require('./pi-probe');
+const { results, resultId } = require('./storage');
+
+// Gate results stay outside the folder that the single-use calibration ledger audits.
+const gates = path.join(results, 'gates');
+const sessionCap = 200000;
+const timeoutMs = 300000;
+const arms = ['baseline', 'candidate'];
+
+function changedFiles(first, second) {
+  const index = plugin => new Map(plugin.files.map(file => [file.name, digest(file.bytes)]));
+  const before = index(first);
+  const after = index(second);
+  return [...new Set([...before.keys(), ...after.keys()])].filter(name => before.get(name) !== after.get(name)).sort();
+}
+
+function selectCases(changed, requested) {
+  if (requested?.length) {
+    const unknown = requested.filter(id => !Object.hasOwn(gateCases, id));
+    if (unknown.length) throw new Error(`Unknown gate case: ${unknown.join(', ')}`);
+    return [...new Set(requested)];
+  }
+  return Object.keys(gateCases).filter(id => readablePaths(gateCases[id].skill).some(file => changed.includes(file)));
+}
+
+function gatePlan({ baseline, candidate, cases, repetitions = 3, maxTokens = null, provider = 'codexJ', label = null }) {
+  if (!piProviders.includes(provider)) throw new Error('Unknown Pi provider');
+  if (!Number.isSafeInteger(repetitions) || repetitions < 1 || repetitions > 10) throw new Error('Repetitions must be 1..10');
+  if (maxTokens !== null && (!Number.isSafeInteger(maxTokens) || maxTokens < 1)) throw new Error('Invalid token cap');
+  const first = resolveCommit(baseline);
+  const second = resolveCommit(candidate);
+  const plugins = { baseline: snapshot(first) };
+  plugins.candidate = first === second ? plugins.baseline : snapshot(second);
+  const changed = changedFiles(plugins.baseline, plugins.candidate);
+  const tasks = selectCases(changed, cases).map(id => loadCase(id, piInvoke));
+  const sessions = tasks.length * repetitions * arms.length;
+  const plan = {
+    schema: 1, dataset: 'preview', workflow: gateWorkflow, label, benchmark: runnerIdentity(),
+    refs: { baseline, candidate }, arms: { baseline: plugins.baseline.identity, candidate: plugins.candidate.identity },
+    comparison: plugins.baseline.identity.hash === plugins.candidate.identity.hash ? 'A/A' : 'A/B',
+    changed, hosts: ['pi'], provider, models: { pi: model }, effort: 'high',
+    cases: tasks.map(task => ({ id: task.id, skill: task.skill, tools: task.tools, promptHash: digest(task.prompt),
+      graderHash: graderHash(task) })),
+    repetitions, sessions, priceTable: null,
+    budgets: { sessions, tokensPerHost: maxTokens, tokensPerAttempt: maxTokens && Math.min(sessionCap, maxTokens), timeoutMs },
+  };
+  return { plan, plugins, tasks };
+}
+
+async function attempt(run, task, plugin, createHost, signal, limitMs) {
+  const setupStart = performance.now();
+  return withWorkspace(plugin, task, async dirs => {
+    let spec;
+    let host;
+    try {
+      spec = prepare(run, task, dirs);
+      host = createHost(run, dirs, spec);
+    } catch {
+      return {
+        ...run, hostVersion: null, observedModel: null, loaded: null, invoked: null, childUsage: null, messages: null,
+        usage: normalizeUsage(run.host, null, run.requestedModel, {}), issues: ['setup-error'], grade: null,
+        timing: { setupMs: elapsed(setupStart, performance.now()), hostMs: null }, status: 'infrastructure',
+      };
+    }
+    const { start, now = () => performance.now() } = host;
+    const setupMs = elapsed(setupStart, performance.now());
+    const observer = observeHost(now);
+    const { metrics, reply } = await execute(run, spec, {
+      start, now, monitor: host.monitor, observe: observer.observe, answers: {}, timeoutMs: limitMs, signal,
+    });
+    const timing = { ...observer.finish(), setupMs };
+    const grade = metrics.issues.length ? null : gradeReply(task, reply, metrics.calibration?.invokedSkill);
+    const status = !grade ? 'infrastructure' : grade.pass ? 'passed' : 'task-failed';
+    return { ...run, ...metrics, timing, grade, status };
+  });
+}
+
+// A wrong answer is what the gate measures, so the schedule continues. An unmeasurable session stops it.
+async function runGate({ plan, plugins, tasks }, createHost, record, signal) {
+  const attempts = [];
+  const budget = tokenBudget(plan);
+  let stopReason = null;
+  for (const run of schedule(plan)) {
+    await setImmediate();
+    if (signal?.aborted) { stopReason = 'cancelled'; break; }
+    run.budget = budget.allocate(run.host);
+    record?.('started', run);
+    const task = tasks.find(entry => entry.id === run.task);
+    const result = await attempt(run, task, plugins[run.arm], createHost, signal, plan.budgets.timeoutMs);
+    attempts.push(result);
+    const budgetStop = budget.settle(result, attempts.length < plan.sessions);
+    record?.('finished', result);
+    stopReason = result.issues.length ? 'infrastructure' : budgetStop;
+    if (stopReason) break;
+  }
+  return { plan, attempts, stopReason };
+}
+
+function summarize({ plan, attempts }) {
+  return plan.cases.map(({ id }) => {
+    const row = { id };
+    for (const arm of arms) {
+      const runs = attempts.filter(run => run.task === id && run.arm === arm);
+      const graded = runs.filter(run => run.grade);
+      const graders = {};
+      for (const run of graded) {
+        for (const [name, ok] of Object.entries(run.grade.checks)) graders[name] = (graders[name] ?? 0) + (ok ? 1 : 0);
+      }
+      const tokens = runs.map(measuredTotal);
+      row[arm] = {
+        attempts: runs.length, graded: graded.length, passes: graded.filter(run => run.grade.pass).length, graders,
+        medianTokens: tokens.includes(null) ? null : median(tokens),
+        medianMs: median(runs.map(run => run.timing.hostMs).filter(Number.isFinite)),
+      };
+    }
+    const complete = arms.every(arm => row[arm].graded === plan.repetitions);
+    row.delta = complete ? row.candidate.passes - row.baseline.passes : null;
+    row.verdict = !complete ? 'incomplete' : row.delta < 0 ? 'candidate-worse' : row.delta > 0 ? 'candidate-better' : 'same';
+    return row;
+  });
+}
+
+function render(data) {
+  const { plan, attempts, stopReason } = data;
+  const lines = [
+    `# Rule gate: ${plan.refs.baseline} → ${plan.refs.candidate} (${plan.comparison})`, '',
+    `Pi ${plan.provider} / ${plan.models.pi} / ${plan.effort}. ${plan.repetitions} repetitions per arm. ` +
+      `Attempts: ${attempts.length} of ${plan.sessions}. Stop reason: ${stopReason ?? 'none'}.`, '',
+    'A case passes when every deciding grader matches. Citation graders are diagnostics only.', '',
+    '| Case | Baseline passes | Candidate passes | Delta | Verdict | Median tokens (B / C) | Median host s (B / C) |',
+    '|---|---:|---:|---:|---|---|---|',
+  ];
+  const seconds = ms => ms === null ? '?' : (ms / 1000).toFixed(1);
+  const rows = summarize(data);
+  for (const row of rows) {
+    const { baseline: b, candidate: c } = row;
+    lines.push(`| ${row.id} | ${b.passes}/${b.graded} | ${c.passes}/${c.graded} | ${row.delta ?? '?'} | ${row.verdict} | ` +
+      `${b.medianTokens ?? '?'} / ${c.medianTokens ?? '?'} | ${seconds(b.medianMs)} / ${seconds(c.medianMs)} |`);
+  }
+  lines.push('', '## Graders (matches per arm)', '', '| Case | Grader | Baseline | Candidate |', '|---|---|---:|---:|');
+  for (const row of rows) {
+    for (const name of new Set([...Object.keys(row.baseline.graders), ...Object.keys(row.candidate.graders)])) {
+      lines.push(`| ${row.id} | ${name} | ${row.baseline.graders[name] ?? 0} | ${row.candidate.graders[name] ?? 0} |`);
+    }
+  }
+  const issues = [...new Set(attempts.flatMap(run => run.issues))];
+  if (issues.length) lines.push('', `Issues: ${issues.join(', ')}.`);
+  lines.push('', `${plan.repetitions} repetitions per arm show a rough signal, not a proven effect. ` +
+    'Read any candidate-worse case before release.', '');
+  return lines.join('\n');
+}
+
+// One plan runs once. Running the same comparison again needs a new label, so a retry is always a decision.
+function claim(plan, root = gates) {
+  fs.mkdirSync(root, { recursive: true });
+  const key = digest(JSON.stringify([plan.arms, plan.cases, plan.repetitions, plan.budgets, plan.provider, plan.label])).slice(0, 16);
+  const file = path.join(root, `.gate-${key}.claim`);
+  try {
+    fs.writeFileSync(file, JSON.stringify({ refs: plan.refs, label: plan.label, budgets: plan.budgets }) + '\n', { flag: 'wx', mode: 0o600 });
+  } catch (error) {
+    if (error.code === 'EEXIST') throw new Error('This gate already ran. Pass a new --label to run it again.');
+    throw error;
+  }
+  return (event, run) => fs.appendFileSync(file,
+    JSON.stringify({ event, id: run.id, total: event === 'finished' ? measuredTotal(run) : null }) + '\n');
+}
+
+function save(data, root = gates) {
+  fs.mkdirSync(root, { recursive: true });
+  const id = randomUUID();
+  const dir = path.join(root, id);
+  fs.mkdirSync(dir, { mode: 0o700 });
+  fs.writeFileSync(path.join(dir, 'results.json'), JSON.stringify(data, null, 2) + '\n', { flag: 'wx' });
+  fs.writeFileSync(path.join(dir, 'summary.md'), render(data), { flag: 'wx' });
+  return id;
+}
+
+function load(id, root = gates) {
+  if (!resultId.test(id)) throw new Error('Expected a gate ID');
+  return JSON.parse(fs.readFileSync(path.join(root, id, 'results.json'), 'utf8'));
+}
+
+// The only networked process boundary of the gate.
+async function live(binary, options) {
+  if (!path.isAbsolute(binary) || path.basename(binary) !== 'pi') throw new Error('Pass the absolute path of the pi binary');
+  if (options.maxTokens === null) throw new Error('A live gate needs --max-tokens');
+  const prepared = gatePlan(options);
+  if (!prepared.tasks.length) return 'No gate case reads the changed plugin files. Nothing to run.\n';
+  prepared.plan.dataset = 'live';
+  const { provider } = prepared.plan;
+  const skills = [...new Set(prepared.tasks.map(task => task.skill.replace(/^aipilot:/, '')))];
+  let hostVersion;
+  for (const plugin of new Set(Object.values(prepared.plugins))) {
+    const probe = await probePi(binary, plugin, undefined, { provider, skills });
+    if (probe.status !== 'selection-confirmed') throw new Error(`Pi preflight failed: ${probe.status}`);
+    hostVersion = probe.hostVersion;
+  }
+  const record = claim(prepared.plan);
+  const controller = new AbortController();
+  process.once('SIGINT', () => controller.abort());
+  function createHost(run, dirs, spec) {
+    const args = piGateArgs(binary, dirs, spec, false, provider);
+    const monitor = monitorPi(run, spec.requested, run.budget.allowance, spec.skillBody,
+      { provider, skillPath: spec.skillPath, scope: spec.scope });
+    monitor.evidence.hostVersion = hostVersion;
+    function start(_, io) {
+      return new Promise((resolve, reject) => {
+        const child = spawn('/usr/bin/bwrap', args, { cwd: dirs.project, env: piEnv, stdio: ['ignore', 'pipe', 'ignore'] });
+        const kill = () => child.kill('SIGKILL');
+        io.signal.addEventListener('abort', kill, { once: true });
+        child.stdout.on('data', io.write).on('error', kill);
+        child.on('error', reject);
+        child.on('close', exitCode => {
+          io.signal.removeEventListener('abort', kill);
+          resolve({ exitCode });
+        });
+      });
+    }
+    return { start, monitor };
+  }
+  const data = await runGate(prepared, createHost, record, controller.signal);
+  const id = save(data);
+  return `${render(data)}\nSaved as gate ${id}. Reprint it with: node benchmarks/gate.js report ${id}\n`;
+}
+
+function parse(args) {
+  const options = { cases: [], repetitions: 3, maxTokens: null, provider: 'codexJ', label: null };
+  const [command, ...rest] = args;
+  for (let i = 0; i < rest.length; i++) {
+    const [flag, value] = [rest[i], rest[i + 1]];
+    if (!flag.startsWith('--')) { options.positional = flag; continue; }
+    if (value === undefined) throw new Error(`${flag} needs a value`);
+    i++;
+    if (flag === '--baseline') options.baseline = value;
+    else if (flag === '--candidate') options.candidate = value;
+    else if (flag === '--case') options.cases = value.split(',').filter(Boolean);
+    else if (flag === '--repetitions') options.repetitions = Number(value);
+    else if (flag === '--max-tokens') options.maxTokens = Number(value);
+    else if (flag === '--provider') options.provider = value;
+    else if (flag === '--label') options.label = value;
+    else if (flag === '--pi') options.pi = value;
+    else throw new Error(`Unknown option ${flag}`);
+  }
+  return { command, options };
+}
+
+function preview({ plan, tasks }) {
+  const lines = [
+    `Comparison: ${plan.refs.baseline} → ${plan.refs.candidate} (${plan.comparison})`,
+    `Changed plugin files: ${plan.changed.length ? plan.changed.join(', ') : 'none'}`,
+    `Selected cases: ${tasks.length ? tasks.map(task => task.id).join(', ') : 'none'}`,
+    `Sessions: ${plan.sessions} (Pi ${plan.provider} / ${plan.models.pi} / high, ${plan.repetitions} per arm)`,
+    'No model was started. A live run needs: node benchmarks/gate.js live --pi /absolute/path/to/pi ' +
+      `--baseline ${plan.refs.baseline} --candidate ${plan.refs.candidate} --max-tokens N`,
+  ];
+  return lines.join('\n') + '\n';
+}
+
+async function main(args) {
+  const { command, options } = parse(args);
+  if (command === 'report' && options.positional) return render(load(options.positional));
+  if (!options.baseline || !options.candidate) throw new Error('Pass --baseline and --candidate');
+  if (command === 'plan') return preview(gatePlan(options));
+  if (command === 'live') return live(options.pi ?? '', options);
+  throw new Error('Usage: gate.js plan|live --baseline REF --candidate REF [options] | gate.js report ID');
+}
+
+module.exports = { changedFiles, selectCases, gatePlan, runGate, summarize, render, claim, save, load, parse };
+
+if (require.main === module) {
+  main(process.argv.slice(2)).then(output => process.stdout.write(output)).catch(error => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}

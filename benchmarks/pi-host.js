@@ -41,6 +41,25 @@ function login() {
   ];
 }
 
+function providerMounts(offline, dirs) {
+  return offline ? ['--ro-bind', path.join(dirs.home, 'fixture.js'), '/opt/ext/index.ts'] : [
+    '--share-net', ...login(),
+    '--ro-bind', '/etc/resolv.conf', '/etc/resolv.conf', '--ro-bind', '/etc/hosts', '/etc/hosts',
+    '--ro-bind', '/etc/ssl/certs/ca-certificates.crt', '/etc/ssl/certs/ca-certificates.crt',
+  ];
+}
+
+function session(binary, dirs, skill, offline, provider, prompt) {
+  return [
+    ...base(binary, dirs), ...providerMounts(offline, dirs),
+    '--ro-bind', path.join(__dirname, 'pi-read.js'), '/opt/pi-read.js',
+    '--ro-bind', path.join(dirs.home, 'pi-scope.json'), '/opt/pi-scope.json',
+    '--ro-bind', path.join(dirs.home, 'settings.json'), `${agent}/settings.json`,
+    '--', '/usr/bin/stdbuf', '-oL', '-eL', '/cli/pi', ...flags([skillFile(skill)]), '--extension', '/opt/pi-read.js',
+    '--mode', 'json', '--print', '--no-builtin-tools', '--tools', 'review_read', ...selection(provider), '--', prompt,
+  ];
+}
+
 function piProbeArgs(binary, dirs, mode, provider = defaultProvider, skills = [skillPath]) {
   const args = base(binary, dirs);
   if (mode === 'version') return [...args, '--', '/cli/pi', '--version'];
@@ -56,19 +75,16 @@ function piSandboxArgs(binary, dirs, spec, offline = false, provider = defaultPr
       (spec.skillPath ?? skillPath) !== skillFile(skill)) {
     throw new Error('Invalid Pi calibration scope');
   }
-  const providerMounts = offline ? ['--ro-bind', path.join(dirs.home, 'fixture.js'), '/opt/ext/index.ts'] : [
-    '--share-net', ...login(),
-    '--ro-bind', '/etc/resolv.conf', '/etc/resolv.conf', '--ro-bind', '/etc/hosts', '/etc/hosts',
-    '--ro-bind', '/etc/ssl/certs/ca-certificates.crt', '/etc/ssl/certs/ca-certificates.crt',
-  ];
-  return [
-    ...base(binary, dirs), ...providerMounts,
-    '--ro-bind', path.join(__dirname, 'pi-read.js'), '/opt/pi-read.js',
-    '--ro-bind', path.join(dirs.home, 'pi-scope.json'), '/opt/pi-scope.json',
-    '--ro-bind', path.join(dirs.home, 'settings.json'), `${agent}/settings.json`,
-    '--', '/usr/bin/stdbuf', '-oL', '-eL', '/cli/pi', ...flags([skillFile(skill)]), '--extension', '/opt/pi-read.js',
-    '--mode', 'json', '--print', '--no-builtin-tools', '--tools', 'review_read', ...selection(provider), '--', spec.prompt,
-  ];
+  return session(binary, dirs, skill, offline, provider, spec.prompt);
 }
 
-module.exports = { piEnv, piProbeArgs, piSandboxArgs, piTask, piBaselineTasks, piInvoke, prompt, skillFile };
+// A rule gate compares any two local revisions, so it checks the session's shape instead of pinned commits.
+function piGateArgs(binary, dirs, spec, offline = false, provider = 'codexJ') {
+  const skill = /^\/plugin\/skills\/([a-z-]+)\/SKILL\.md$/.exec(spec.skillPath ?? '')?.[1];
+  if (spec.tools.join() !== 'read' || !skill || spec.scope?.project?.length !== 0 || spec.scope.plugin[0] !== spec.skillPath) {
+    throw new Error('Invalid Pi gate scope');
+  }
+  return session(binary, dirs, skill, offline, provider, spec.prompt);
+}
+
+module.exports = { piEnv, piProbeArgs, piSandboxArgs, piGateArgs, piTask, piBaselineTasks, piInvoke, prompt, skillFile };

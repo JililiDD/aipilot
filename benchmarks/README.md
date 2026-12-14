@@ -25,6 +25,26 @@ Both `compare` and `replay` accept:
 - `--max-sessions N` for the experiment and `--max-tokens N` per host. Both are uncapped by default. Scheduling stops after a limit or uncertain metering under a token cap. The last attempt can exceed the cap.
 - `--timeout-ms N` for one host attempt (default 30000). All limits are positive integers. Unknown questions stop scheduling. Ctrl-C requests cancellation.
 
+## Rule gate: behavior check for a rule change
+
+The gate answers one question before a release: does the changed rule text still change what the agent does? It runs only the behavior cases that can read a changed plugin file. It runs them on two local revisions with interleaved arms.
+
+```sh
+node benchmarks/gate.js plan --baseline v2.8.0 --candidate HEAD
+node benchmarks/gate.js live --pi /absolute/path/to/pi --baseline v2.8.0 --candidate HEAD --max-tokens 400000
+node benchmarks/gate.js report <gate-id>
+```
+
+- `plan` lists the changed plugin files, the selected cases and the session count. It never starts a model.
+- `live` spends quota. It needs an explicit `--max-tokens` cap for the whole run, and allows at most 200,000 tokens per session. It uses Pi with `gpt-6-sol` and high effort. `--provider codexJ` is the default; `codexM` is the other choice.
+- Options: `--case id[,id]` runs named cases without a matching change. `--repetitions N` sets the runs per arm (default 3). A plan runs once. To run the same comparison again, pass a new `--label`.
+- Cases come from `evals/`. The gate runs only cases whose graders are all deterministic. They are listed in `rule-cases.js`. A case is selected when a changed file is one that its skill session can read.
+- A grader that matches the rule's own wording, such as `Code layout`, favors the revision that has the rule. It is a citation grader. It is reported but never decides a pass.
+- A wrong answer is recorded and the schedule continues. An unmeasurable session, such as a timeout, a read outside the scope or missing usage, stops the run. The gate never retries.
+- Results go to `benchmarks/results/gates/`, apart from the single-use calibration ledger. They hold grader booleans and counters, never the reply.
+
+Read the result per case. `candidate-worse` means the candidate passed fewer runs than the baseline. Treat it as a reason to read the rule change, not as proof. Three runs per arm show a rough signal only. The full four-case benchmark stays the tool for cost and time claims.
+
 ## Cases and evidence
 
 - `bug`: cart quantities, legacy totals, zero, missing quantities, input preservation and edit scope.

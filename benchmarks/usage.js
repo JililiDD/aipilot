@@ -1,6 +1,7 @@
 const { isDeepStrictEqual } = require('node:util');
 const { baselineWorkflow } = require('./contract');
 
+const gateWorkflow = 'rule-gate';
 const count = n => Number.isSafeInteger(n) && n >= 0 ? n : null;
 const claudeKeys = ['inputTokens', 'cacheCreationInputTokens', 'cacheReadInputTokens', 'outputTokens'];
 const codexKeys = ['input_tokens', 'cached_input_tokens', 'output_tokens', 'reasoning_output_tokens'];
@@ -70,7 +71,9 @@ function measuredTotal(run) {
   if (count(usage?.total) === null || run.issues.some(issue => unreliable.has(issue)) ||
       !isDeepStrictEqual(usage, fromCounters(host, usage.raw, usage.prior))) return null;
   if (run.workflow === 'scripted-manual' && ['claude', 'codex'].includes(host)) return usage.total;
-  const baseline = ['claude', 'pi'].includes(host) && run.workflow === baselineWorkflow;
+  // A rule gate runs the same explicit-skill protocol on Pi, so its receipts settle the same way.
+  const baseline = ['claude', 'pi'].includes(host) && run.workflow === baselineWorkflow ||
+    host === 'pi' && run.workflow === gateWorkflow;
   if ((!baseline && run.workflow !== 'explicit-skill-calibration') || run.childUsage !== 'none' || !c || !usage.total) return null;
   if (host === 'pi') {
     if (c.observedMessageTokens !== usage.total || !(run.messages > 0)) return null;
@@ -81,4 +84,4 @@ function measuredTotal(run) {
     !(c.observedMessageTokens > usage.total) ? usage.total : null;
 }
 
-module.exports = { claudeKeys, piKeys, normalizeUsage, fromCounters, piTotals, measuredTotal, legacyPi };
+module.exports = { claudeKeys, piKeys, normalizeUsage, fromCounters, piTotals, measuredTotal, legacyPi, gateWorkflow };
