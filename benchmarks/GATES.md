@@ -1,6 +1,6 @@
 # Rule gate results
 
-Measured with `benchmarks/gate.js`, Pi 1.10.0, `gpt-6-sol`, high effort. Batches A to I ran on 2026-12-13 and 2026-12-14 with `codexJ`. J and K used `codexM`. The 84 metered sessions in A to G, J and K used 1,814,702 tokens, including cache reads and writes. This total excludes the two unmetered attempts in H and I. Token counts are not prices.
+Batches A to K used `benchmarks/gate.js`, Pi 1.10.0, `gpt-6-sol`, high effort. Batches A to I ran on 2026-12-13 and 2026-12-14 with `codexJ`. J and K used `codexM`. The 84 metered sessions in A to G, J and K used 1,814,702 tokens, including cache reads and writes. This total excludes the two unmetered attempts in H and I. Token counts are not prices.
 
 The raw results live under the ignored `benchmarks/results/gates/` folder of the measuring checkout. `node benchmarks/gate.js report <id>` reprints the recorded checks without regrading. The result files do not contain replies. During E and G, the coding agent redirected diagnostic replies to temporary files instead of viewing them only in the terminal. Both files were deleted after inspection.
 
@@ -143,3 +143,22 @@ Gate `bb5c8620-39a5-4a54-9ee1-223b8db5cefc`, runner `b79efb3`, `review-flags-met
 All six sessions invoked the reviewer, read both references and completed without infrastructure issues. The command took 110.1 seconds and used 123,622 of the 300,000-token budget.
 
 The structured case separated the two rules in all three pairs. This tests a projection of the findings, not the normal prose report. Both the requested output and the grader changed since J, so K does not explain J's missed match or establish a general success rate.
+
+## L: seven structured cases on one revision
+
+Both plans used `3c51513` for the plugin and runner. Each selected the same seven case IDs, fixture hashes, grader hashes and read-only tools, once each. The commands ran concurrently. The budgets were 500,000 tokens for Pi and 1,000,000 for Claude, with a 200,000-token soft cap per session.
+
+| Case | Pi status | Pi tokens | Claude status |
+|---|---|---:|---|
+| `review-flags-mixed-member-order` | passed | 20,972 | authentication failure |
+| `review-flags-method-javadoc` | passed | 20,477 | not started |
+| `review-flags-names-and-comments` | passed | 21,221 | not started |
+| `review-flags-unneeded-and-stale-comments` | passed | 21,667 | not started |
+| `review-flags-string-compared-state` | passed | 20,254 | not started |
+| `precheck-finds-false-premise` | passed | 34,050 | not started |
+| `plan-lists-real-candidates` | review required | 40,286 | not started |
+
+- Pi gate `04981dd1-cb36-4368-b11d-462c6cf93848`: Pi 1.10.0, `codexM`, `gpt-6-sol`, high confirmed in all seven sessions. The command took 144.1 seconds and used 178,927 tokens. All six automatic cases passed. The candidate list passed structural checks, but the ranking and causal explanations were not inspected. The gate did not retain them.
+- Claude gate `840e863b-bf3a-472e-bdd6-5eb1637d126f`: Claude Code 2.1.346, `claude-opus-5-5`, high requested. The CLI listed the plugin and skill but signaled `authentication_failed` (HTTP 401) before a successful skill invocation. The monitor stopped on the retry signal. No grade or reliable token count exists. No new attempt was launched.
+
+This is a single Pi observation per case, not a cross-model comparison. Run only the Claude plan again after sign-in and fresh authorization.

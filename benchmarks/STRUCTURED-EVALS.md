@@ -4,7 +4,7 @@ Design decision for the benchmark, not a change to user-facing skill output. Pre
 
 ## Current coverage
 
-At `1ffcb4a`, the Pi gate grades three review fixtures as JSON. The standalone Claude suite has seven fixtures and 37 graders: 21 regex checks, nine LLM judgments and seven skill checks. The following design is the migration target, not a claim of seven working cross-host cases. The benchmark never needs a second model to grade a structured result.
+`3c51513` added a single-revision gate for both hosts and all seven cases. Six cases have an automatic verdict. The candidate case checks structure but cannot prove the ranking. [Batch L](GATES.md#l-seven-structured-cases-on-one-revision) verified Pi in live sessions. Claude passed synthetic integration tests but its first live attempt stopped before grading. Keep the standalone suite's 37 graders (21 regex, nine LLM and seven skill checks) outside the shared gate until replacement coverage is verified. The gate never calls a model to grade a result.
 
 ## One path to a score
 
@@ -27,10 +27,10 @@ At `1ffcb4a`, the Pi gate grades three review fixtures as JSON. The standalone C
 
 The planning fixture currently rewards choosing `ExpiringKeyCache`. It gives no upper bound on distinct IDs per hour or guarantee about eviction at capacity. It also does not settle what happens if updating a price fails after reserving the key. Do not make that choice mandatory without sufficient premises. Separate recognition of existing practice from proof of correctness. Keep an unresolved decision visible instead of rewarding a confident guess.
 
-## Migration and verification
+## Implementation and verification
 
-1. Extract the common case contract from `rule-cases.js`. Add the two remaining reviewer fixtures. Reuse the four-field response where it is sufficient. Add site, reason or verdict fields only where they distinguish two outcomes.
-2. Add the pre-check and the verifiable parts of candidate selection. The Pi gate does not yet grant `dev-plan-builder` a read scope. Define and test its minimum read-only scope separately. Do not extend review or historical calibration grants.
-3. Connect Claude to the same scorer through a separately isolated adapter. Replay equivalent synthetic Pi and Claude events offline. The same findings must produce identical checks, and missing skill proof must block a pass on either host. Keep results separate by host and contract hash.
+1. `rule-cases.js` loads fixtures and the shared four-field review contract. `eval-contracts.js` handles the other four cases. No host-specific scoring branch exists.
+2. Only the two planning cases get `dev-plan-builder`, the two shared references and the builder's decision discipline. The candidate case also gets planning rules, the plan template and Goal Wrap. Review and calibration grants do not change.
+3. Claude uses its own event monitor and a restricted mount. The same findings must produce identical checks, and missing skill proof must block a pass on either host. Keep results separate by host and contract hash.
 4. For each case, test reordered records, reordered fields, valid alternatives, missing rows, duplicates, unrelated severity, contradictory evidence, clean controls and malformed output. Verify that no reply content reaches reports. Compare only runs with matching contracts. Require separate approval for live runs.
 5. Retire a legacy grader only after its behavior is covered, including negative controls, and the replacement host path is verified. Keep a coverage gap explicit rather than silently dropping a criterion. Do not maintain two permanent release scores or use an LLM as an automatic fallback.

@@ -27,29 +27,30 @@ Both `compare` and `replay` accept:
 
 ## Rule gate: behavior check for a rule change
 
-The gate answers one question before a release: does the changed rule text still change what the agent does? It runs only the behavior cases that can read a changed plugin file. It runs them on two local revisions with interleaved arms.
+The gate runs one immutable revision on Pi or Claude Code, or compares two local revisions with interleaved Pi sessions. A single-revision run selects all seven structured cases by default, once each. A comparison selects cases that can read a changed plugin file.
 
 ```sh
+node benchmarks/gate.js plan --revision HEAD --host pi --provider codexM
+node benchmarks/gate.js plan --revision HEAD --host claude
 node benchmarks/gate.js plan --baseline v2.8.0 --candidate HEAD
 node benchmarks/gate.js live --pi /absolute/path/to/pi --baseline v2.8.0 --candidate HEAD --max-tokens 400000
 node benchmarks/gate.js report <gate-id>
 ```
 
-- `plan` lists the changed plugin files, the selected cases and the session count. It never starts a model.
-- `live` spends quota. It needs an explicit `--max-tokens` cap for the whole run, and allows at most 200,000 tokens per session. It uses Pi with `gpt-6-sol` and high effort. `--provider codexJ` is the default; `codexM` is the other choice.
-- Options: `--case id[,id]` runs named cases without a matching change. The four benchmark cases `bug`, `feature`, `review` and `resume` run only when named; use them to compare tokens and turns. They need the same sandbox tools as the M4.3 deliveries. `--repetitions N` sets the runs per arm (default 3). A plan runs once. To run the same comparison again, pass a new `--label`.
-- `rule-cases.js` lists the cases from `evals/` that Pi runs. A case is selected when its skill session can read a changed file. Pi runs deterministic graders only.
+- `plan` previews the cases and session count without starting a model. After explicit authorization for one host, replace `plan` with `live` and add `--max-tokens N` plus `--pi /absolute/path/to/pi` or `--claude /absolute/path/to/claude`. Use the native executable, not a shell wrapper. Each session has a soft limit of 200,000 tokens or the remaining budget, whichever is smaller.
+- Pi requests `gpt-6-sol` with high effort. `--provider codexJ` is the default; `codexM` is the other choice. Claude requests `claude-opus-5-5` with high effort. Requested effort is not proof of observed effort. Both hosts use isolated, read-only inputs. Claude gets only `Read` and `Skill`, the manifest and the case-specific subset of the plugin. Its login is mounted read-only. Stop on a login failure. Never copy credentials into a workspace.
+- `--case id[,id]` selects a subset. Only Pi comparisons also accept the four delivery cases `bug`, `feature`, `review` and `resume`, and `--repetitions N` (default 3 per arm). A plan runs once. Repeating a plan requires a new authorization and `--label`.
 - A wrong answer is recorded and the schedule continues. An unmeasurable session, such as a timeout, a read outside the scope or missing usage, stops the run. The gate never retries.
 - On `host-error`, the gate records a fixed Pi event source and an error category such as `rate-limit` or `network`. These are hints, not a confirmed cause. Unrecognized errors map to `unknown`. The gate never saves the error text or reads stderr from Pi. Older results have no hint.
-- Results go to `benchmarks/results/gates/`, apart from the single-use calibration ledger. They hold grader booleans, counters and the paths each session read, never the reply. `--show-replies` requires a terminal on stderr and rejects redirection before starting Pi. Use it only with permission to inspect replies. Do not record the terminal.
+- Results go to `benchmarks/results/gates/`, apart from the single-use calibration ledger. They hold grader booleans, counters and Pi read paths, never the reply. `--show-replies` requires a terminal on stderr and rejects redirection before starting Pi. Use it only with permission to inspect replies. Do not record the terminal.
 
 Read the result per case. `candidate-worse` means the candidate passed fewer runs than the baseline. Treat it as a reason to read the rule change, not as proof. Three runs per arm show a rough signal only. The full four-case benchmark stays the tool for cost and time claims.
 
 ### Structured review findings
 
-[The shared scoring design](STRUCTURED-EVALS.md) maps all seven fixtures to observable checks and lists the work needed for cross-host coverage. The current gate covers the three cases below.
+[The shared scoring contract](STRUCTURED-EVALS.md) maps all seven fixtures to checks. Pi and Claude use the same fixture body, output instructions and scorer. Their invocation lines and tool instructions differ. Match the plugin, `fixtureHash` and `graderHash` for each case before comparing coverage. Keep timing and token measurements separate by host.
 
-All three Pi rule cases reuse their evaluation fixtures but request only a JSON array of violations. Each row has `rule`, `file`, `symbol` and `severity`. The prompt specifies the format, not the expected rows. The skill and the standalone Claude eval still use their normal review format.
+The first three cases request an array of violations with `rule`, `file`, `symbol` and `severity`. The prompt specifies the format, not the expected rows. This does not change the skill's normal response.
 
 | Case | Required findings |
 |---|---|
@@ -60,7 +61,7 @@ All three Pi rule cases reuse their evaluation fixtures but request only a JSON 
 - `findings-format` checks the entire array. A malformed row, extra field, Markdown fence or prose fails the format check. An empty array is valid but misses the required findings. Format failures are task failures, not infrastructure errors.
 - Each required rule, file and symbol must appear exactly once. `severity-p3` checks P3 on every required row, not elsewhere in the reply. Other findings do not count unless explicitly forbidden. The monitor verifies skill invocation independently.
 - The naming and layout prompts give both arms the same categories so a revision without a `Code layout` heading can still classify a finding. Use the original identifier, not a suggested rename. The `reader` field and parameter share a single key. This format cannot distinguish those declarations or judge the reviewer's explanation.
-- Only check booleans are saved. The gate neither grades prose nor calls another model. Compare revisions using the same prompt and grader hashes. Earlier reports keep their original checks, including any non-deciding citation graders and probes.
+The other four contracts in `eval-contracts.js` check comment sites and reasons, an enum comparison and verdict, a control-flow counterexample, and a candidate table. `review-required` means the candidate table passed structural checks but the reasoning still needs a person. Do not count it as a pass or a failure. No submitted rationale is saved, so a semantic review requires separately authorized observation during the run. The scorer never calls another model. Earlier reports keep their original checks, including any non-deciding citations and probes.
 
 ## Cases and evidence
 

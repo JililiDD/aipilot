@@ -1,8 +1,10 @@
 # AIPilot evals
 
-These cases check that the rules change what the agent does. The document tests check only the rule text.
+These cases check that the rules change what the agent does. For shared scoring on Pi and Claude Code, use the [structured rule gate](../benchmarks/README.md#rule-gate-behavior-check-for-a-rule-change). The document tests check only the rule text.
 
-Run all cases from the plugin root:
+## Legacy Claude plugin evaluation
+
+The native commands below run the original graders, not the structured gate. Do not run both suites by default. Run all legacy cases from the plugin root:
 
 ```
 claude plugin eval . --no-publish
@@ -30,9 +32,9 @@ Each run is a full agent session on your account. A full run of the suite starts
 
 All cases use only read-only tools. Each prompt holds its own fixture, so no scaffold script and no extra tool grant is needed.
 
-## Pi rule gate
+## Shared rule gate
 
-`node benchmarks/gate.js` compares two revisions on Pi with deterministic graders. It reuses the naming, member order and method Javadoc fixtures but requests [structured findings](../benchmarks/README.md#structured-review-findings) instead of grading prose. The standalone Claude eval still checks normal reviews with the graders in each case directory.
+Preview all seven cases once with `node benchmarks/gate.js plan --revision HEAD --host pi` or `--host claude`. A preview runs no model. Both hosts reuse these fixtures and request [structured output](../benchmarks/README.md#structured-review-findings) instead of grading prose. A structurally valid candidate list still requires human review. The native graders remain available until replacement coverage is verified.
 
 ## Not covered yet
 
