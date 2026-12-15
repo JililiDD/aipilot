@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Release 2.9.0" src="https://img.shields.io/badge/release-2.9.0-12B5EA">
+  <img alt="Release 2.9.1" src="https://img.shields.io/badge/release-2.9.1-12B5EA">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-0B1537">
   <img alt="Claude Code, Codex, and Grok Build" src="https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex%20%7C%20Grok-F7B32B">
 </p>
@@ -41,7 +41,7 @@ codex plugin add aipilot@aipilot
 ### Grok Build
 
 ```bash
-grok plugin install JililiDD/aipilot@v2.9.0 --trust
+grok plugin install JililiDD/aipilot@v2.9.1 --trust
 ```
 
 ### Pi（可选，1.10 及以上）
@@ -65,7 +65,7 @@ pi install git:github.com/JililiDD/aipilot
 
 **不用 Pi 时**，按宿主显示的插件命令名称调用。若宿主只支持 Skill，可直接对工作流编排器说「AIPilot config advanced」。宿主通过选项或对话完成配置。随包提供的路由脚本需要 Node 22.18+ 和你选用的 CLI，不会下载 Pi。
 
-模型来自本机 Claude Code、Codex、Grok、Antigravity（`agy`）等 CLI 的登录状态和模型目录，不使用写死的模型清单。普通 Gemini CLI 需要能确认登录状态。目录可能过期，不代表实时额度。跨 CLI 时只交接当前任务所需的说明和文档，不复制整个会话。所选 CLI 按自身权限访问项目。项目设置优先于全局设置，两者都保存在仓库外的 `~/.aipilot/` 下。详见[配置与交接](../skills/workflow-orchestrator/references/agent-routing.md)。
+模型来自本机 Claude Code、Codex、Grok、Antigravity（`agy`）等 CLI 的登录状态和模型目录，不使用写死的模型清单。普通 Gemini CLI 需要能确认登录状态。目录可能过期，不代表实时额度。上下文跟着服务商走：同一服务商内切换模型（如 Claude Code 中 Opus 切到 Sonnet，或 Codex 的不同模型之间），路由脚本会分叉当前会话，新模型继承完整对话；切换到其他服务商（如 Claude Code 切到 Codex）时，只交接当前任务所需的说明和文档。评审和仲裁始终使用独立上下文。所选 CLI 按自身权限访问项目。项目设置优先于全局设置，两者都保存在仓库外的 `~/.aipilot/` 下。详见[配置与交接](../skills/workflow-orchestrator/references/agent-routing.md)。
 
 **使用 Pi 时**，原生菜单列出 Pi 本地可用的模型，常用模型排在前面。选择 `Save and use` 立即生效。高级模式通过 `aipilot/auto` 在同一会话内切换模型。安装 `pi-subagents` 后，带 AIPilot 标记的评审和仲裁使用独立上下文。切换服务商时，新服务商可能收到历史对话、代码和工具输出。
 

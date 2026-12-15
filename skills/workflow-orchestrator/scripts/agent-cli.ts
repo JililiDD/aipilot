@@ -9,6 +9,16 @@ const agents = ['claude', 'codex', 'grok', 'agy', 'gemini'] as const;
 type Agent = typeof agents[number];
 type Entry = { model: string; thinking: string[] };
 const modelId = /^[a-zA-Z0-9][a-zA-Z0-9._:+/-]{0,199}$/;
+const sessionId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export type HostSession = { agent: Agent; id: string };
+
+// Claude Code passes its session ID explicitly. Codex exposes its thread ID to tools.
+// Do not trust CODEX_THREAD_ID inside Claude Code, where it may leak from a parent shell.
+export function hostSession(claudeSession?: string): HostSession | undefined {
+  if (claudeSession && sessionId.test(claudeSession)) return { agent: 'claude', id: claudeSession };
+  const thread = process.env.CODEX_THREAD_ID;
+  return process.env.CLAUDECODE !== '1' && thread && sessionId.test(thread) ? { agent: 'codex', id: thread } : undefined;
+}
 
 // Never relay authentication diagnostics, environment variables or raw initialization messages to the host.
 function invoke(agent: Agent, args: string[], input = '', execution = false): Promise<string> {
@@ -90,16 +100,20 @@ export async function validate(assignment: Assignment) {
   return { agent, id: assignment.model.slice(agent.length + 1) };
 }
 
-export async function runStage(role: Role, assignment: Assignment, task: string, write: boolean) {
+export async function runStage(role: Role, assignment: Assignment, task: string, write: boolean, host?: HostSession) {
   if (process.env.AIPILOT_ROUTED_STAGE) throw new Error('Nested stage routing is disabled.');
   if (!task.trim() || task.length > 64_000) throw new Error('Supply a bounded handoff on stdin (1–64000 characters).');
   if (write && (judges.some(name => name === role) || role === 'release-builder')) {
     throw new Error(`${role} must be read-only.`);
   }
   const { agent, id } = await validate(assignment);
+  // Main stages from the same provider continue a fork of the host session. Judges always start fresh.
+  const fork = host?.agent === agent && !judges.some(name => name === role) ? host.id : undefined;
+  const context = fork ? 'forked host session' : 'document handoff';
   const skill = role === 'arbiter' ? 'dev-plan-builder' : role;
   const skillPath = fileURLToPath(new URL(`../../${skill}/SKILL.md`, import.meta.url));
   const prompt = [
+    ...(fork ? ['You are a fork of the parent AIPilot conversation, now running on another model. Use that context, but act only on this handoff.'] : []),
     `AIPilot single-stage handoff: ${role}${role === 'arbiter' ? ' (Arbitration Mode)' : ''}.`,
     `Read and follow ${skillPath}. Do not route again, delegate, change configuration, or enter another stage.`,
     write ? 'Write only within the authorized scope below.' : 'Read only. Return findings or proposed changes. Do not write files.',
@@ -108,13 +122,17 @@ export async function runStage(role: Role, assignment: Assignment, task: string,
   const args = ['--model', id];
   const effort = assignment.thinking;
   if (agent === 'codex') {
-    args.unshift('exec', '--ephemeral', '--sandbox', write ? 'workspace-write' : 'read-only');
+    const sandbox = write ? 'workspace-write' : 'read-only';
+    args.unshift(...(fork ? ['exec', '--sandbox', sandbox, 'fork', fork] : ['exec', '--ephemeral', '--sandbox', sandbox]));
     if (effort) args.push('-c', `model_reasoning_effort="${effort}"`);
     args.push('-');
   } else if (agent === 'claude') {
-    args.push('-p', '--no-session-persistence', '--strict-mcp-config');
+    args.push('-p', ...(fork ? ['--resume', fork, '--fork-session'] : ['--no-session-persistence']), '--strict-mcp-config');
     if (effort) args.push('--effort', effort);
-    if (!write) args.push('--permission-mode', 'plan', '--tools', 'Read,Grep,Glob');
+    // Print mode cannot ask for approval. Allow reads of the plugin's skills, and project edits only for writers.
+    args.push('--allowedTools', `Read(/${fileURLToPath(new URL('../../', import.meta.url))}**)`);
+    if (write) args.push('--permission-mode', 'acceptEdits', '--tools', 'Read,Write,Edit,Glob,Grep');
+    else args.push('--permission-mode', 'plan', '--tools', 'Read,Grep,Glob');
   } else if (agent === 'grok') {
     if (!write) args.push('--permission-mode', 'plan', '--tools', 'Read,Grep,Glob');
     args.push('-p');
@@ -129,7 +147,7 @@ export async function runStage(role: Role, assignment: Assignment, task: string,
       if (event.event !== 'result') continue;
       const result = event.result;
       if (result?.status === 'SUCCESS' && typeof result.response === 'string' && result.response.trim()) {
-        return result.response;
+        return `[AIPilot context: ${context}]\n${result.response}`;
       }
       break;
     }
@@ -140,5 +158,5 @@ export async function runStage(role: Role, assignment: Assignment, task: string,
   }
   const report = await invoke(agent, args, prompt + '\n', true);
   if (!report) throw new Error(`${agent} returned no report. Check the workspace before retrying.`);
-  return report;
+  return `[AIPilot context: ${context}]\n${report}`;
 }

@@ -3,6 +3,36 @@
 All notable changes to AIPilot are documented here. Releases follow Semantic
 Versioning.
 
+## [2.9.1] - 2026-12-15
+
+### Added
+
+- `tests/routing-live-smoke.js` checks routing context with real subscriptions on request. It covers Claude Code, Codex, both cross-provider directions and in-session switching. It is not part of CI.
+
+### Changed
+
+- When the CLI router runs a main stage on another model from the host's provider, it forks the host session. Claude Code to Claude and Codex to Codex keep the full conversation. Other providers still receive a document handoff, and judges still start fresh. Each report names the context it used.
+
+### Fixed
+
+- Claude Code stages routed by the CLI router can now read the plugin's skills. Writers accept edits within the project only. Bash stays unavailable, so the host runs verification.
+
+### Known limitations
+
+- A switch to another provider still passes a scoped handoff, not the full conversation.
+- A forked stage returns its report and file changes. The host does not receive the fork's intermediate steps.
+- In the live run, read-only stages declined writes on their own, so that check did not exercise the permission layer.
+
+### Verification performed
+
+- Plugin layout validation, 269 Node tests and release preflight passed.
+- `tests/routing-live-smoke.js` passed 24 Claude Code and Codex checks and 3 in-session switching checks. A forked stage recalled a random code word from the parent conversation and wrote only inside the project. Document handoffs did not see the code word, and the parent session stayed unchanged.
+
+### Upgrade notes
+
+- No configuration or project document migration is required.
+- To roll back, reinstall `v2.9.0`.
+
 ## [2.9.0] - 2026-12-15
 
 ### Added
@@ -364,6 +394,7 @@ Versioning.
 - Claude Code, Codex, and Grok Build installation support.
 - Deterministic browser-review rendering with vendored offline dependencies.
 
+[2.9.1]: https://github.com/JililiDD/aipilot/compare/v2.9.0...v2.9.1
 [2.9.0]: https://github.com/JililiDD/aipilot/compare/v2.8.0...v2.9.0
 [2.8.0]: https://github.com/JililiDD/aipilot/compare/v2.7.0...v2.8.0
 [2.7.0]: https://github.com/JililiDD/aipilot/compare/v2.6.0...v2.7.0
@@ -396,3 +427,4 @@ RELEASE 2.6.0 — 2026-11-12T14:17:47
 RELEASE 2.7.0 — 2026-11-12T16:55:50
 RELEASE 2.8.0 — 2026-11-16T22:13:20
 RELEASE 2.9.0 — 2026-12-15T11:05:25
+RELEASE 2.9.1 — 2026-12-15T12:09:38

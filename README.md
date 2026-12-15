@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Release 2.9.0" src="https://img.shields.io/badge/release-2.9.0-12B5EA">
+  <img alt="Release 2.9.1" src="https://img.shields.io/badge/release-2.9.1-12B5EA">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-0B1537">
   <img alt="Claude Code, Codex, and Grok Build" src="https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex%20%7C%20Grok-F7B32B">
 </p>
@@ -41,7 +41,7 @@ codex plugin add aipilot@aipilot
 ### Grok Build
 
 ```bash
-grok plugin install JililiDD/aipilot@v2.9.0 --trust
+grok plugin install JililiDD/aipilot@v2.9.1 --trust
 ```
 
 ### Pi (optional, 1.10+)
@@ -65,7 +65,7 @@ To try a local checkout without installing it, run `pi -e /absolute/path/to/aipi
 
 **Outside Pi:** use the host's plugin command name. If the host only exposes skills, ask the workflow orchestrator to run “AIPilot config advanced”, for example. The host presents the choices. The bundled helper needs Node 22.18+ and only the selected CLIs. It does not install Pi. It consults local CLI login and catalog interfaces, not a hardcoded model list. Claude Code, Codex, Grok and Antigravity (`agy`) use their own credentials. Gemini CLI needs a verifiable login status. Catalogs can be stale and do not guarantee quota.
 
-The host passes each CLI a scoped handoff, not the parent transcript. The CLI may access project files under its own permissions. Project settings override global settings and stay under `~/.aipilot/`, outside the checkout. See [configuration and handoffs](skills/workflow-orchestrator/references/agent-routing.md).
+Context follows the provider. When a main stage switches models within the host's provider, such as Opus to Sonnet in Claude Code or between Codex models, the router forks the host session. The stage model inherits the full conversation. A switch to another provider, such as Claude Code to Codex, passes a scoped handoff instead. Reviews and arbitration always start fresh. The CLI may access project files under its own permissions. Project settings override global settings and stay under `~/.aipilot/`, outside the checkout. See [configuration and handoffs](skills/workflow-orchestrator/references/agent-routing.md).
 
 **In Pi:** the native picker uses Pi's available models, with scoped models first. Choose **Save and use** to activate the selection. Advanced mode selects `aipilot/auto` and switches models after each `aipilot_stage` call in one session. With `pi-subagents`, tagged judge calls use fresh context. Each provider may receive session history, code and tool results. Review project overrides first.
 

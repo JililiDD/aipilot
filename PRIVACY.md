@@ -27,7 +27,10 @@ The picker asks Pi for available models. It does not run live model probes.
 
 Outside Pi, the optional router queries installed CLIs for account status
 and model listings. Those CLIs may contact their services. The router sends
-the stage handoff to the selected CLI, not the full parent transcript.
+the stage handoff to the selected CLI. When the CLI belongs to the host's
+provider, it also forks the host session, so that CLI receives and stores the
+parent conversation in its own session history. Other providers receive only the
+handoff.
 Each CLI can read project files and process or retain data under its own
 permissions, settings and provider terms. A planning mode is not a sandbox.
 
