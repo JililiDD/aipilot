@@ -401,7 +401,7 @@ async function main(args) {
   throw new Error('Usage: gate.js plan|live (--revision REF [--host pi|claude] | --baseline REF --candidate REF) [options] | gate.js report ID');
 }
 
-module.exports = { changedFiles, selectCases, gatePlan, runGate, summarize, render, claim, save, load, parse };
+module.exports = { changedFiles, selectCases, gatePlan, attempt, runGate, summarize, render, claim, save, load, parse };
 
 if (require.main === module) {
   main(process.argv.slice(2)).then(output => process.stdout.write(output)).catch(error => {

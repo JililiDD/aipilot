@@ -25,6 +25,12 @@ Both `compare` and `replay` accept:
 - `--max-sessions N` for the experiment and `--max-tokens N` per host. Both are uncapped by default. Scheduling stops after a limit or uncertain metering under a token cap. The last attempt can exceed the cap.
 - `--timeout-ms N` for one host attempt (default 30000). All limits are positive integers. Unknown questions stop scheduling. Ctrl-C requests cancellation.
 
+## Offline delivery loop
+
+[Workflow profiler](WORKFLOW.md) exercises Build → visible tests → independent review → bounded repairs → hidden acceptance on three synthetic JavaScript projects. `node benchmarks/workflow.js plan` previews the cases. `node benchmarks/workflow.js replay` runs the isolated checks on Linux with Bubblewrap and `prlimit`. No agent runs. Scripted token counts and role times test the accounting only; do not compare them with live baselines.
+
+For separately authorized Pi runs, see the [live delivery protocol](WORKFLOW.md#separate-live-experiment-m15). It uses fresh host sessions, a separate execution sandbox and distinct single-use budget journals. `plan` and `report` are offline. Archived negative results from the M2 context-preload experiment are also recorded in [WORKFLOW.md](WORKFLOW.md#m2-archived-context-preloading-experiments) (its one-off experiment scripts were removed after the hypothesis was rejected).
+
 ## Rule gate: behavior check for a rule change
 
 The gate runs one immutable revision on Pi or Claude Code, or compares two local revisions with interleaved Pi sessions. A single-revision run selects all seven structured cases by default, once each. A comparison selects cases that can read a changed plugin file.
