@@ -2,7 +2,7 @@
 
 Effective date: October 17, 2026
 
-AIPilot is a local, skills-only plugin. The plugin does not operate a hosted
+AIPilot is a local plugin with an optional Pi extension. The plugin does not operate a hosted
 service, create user accounts, use analytics, include advertising, or transmit
 data to the publisher.
 
@@ -21,6 +21,16 @@ The selected host application may process prompts, files, tool output, and
 telemetry under its own terms and privacy policy. AIPilot does not control the
 host application's data handling.
 
+When you select `aipilot/auto` in Pi, each configured provider may receive
+session history, code, and tool results. Check project overrides before use.
+The picker asks Pi for available models. It does not run live model probes.
+
+Outside Pi, the optional router queries installed CLIs for account status
+and model listings. Those CLIs may contact their services. The router sends
+the stage handoff to the selected CLI, not the full parent transcript.
+Each CLI can read project files and process or retain data under its own
+permissions, settings and provider terms. A planning mode is not a sandbox.
+
 ## Network access and third parties
 
 The plugin does not define an MCP server, connector, account integration, or
@@ -35,6 +45,12 @@ Project documents created by AIPilot remain in locations selected or approved
 by the user. Users can delete those files at any time. Uninstalling the plugin
 removes the plugin package according to the host application's normal plugin
 management behavior, but does not automatically delete project documents.
+
+Routing settings contain the routing mode, model IDs and optional thinking
+levels, not credentials. Outside Pi, remove `~/.aipilot/agents.json` for global
+settings or the corresponding file in `~/.aipilot/projects/` for a project.
+Project filenames use a hash of the absolute project path. In Pi, remove
+`aipilot.json` from the agent directory or the project's `.pi` directory.
 
 ## Changes
 

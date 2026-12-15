@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Release 2.8.0" src="https://img.shields.io/badge/release-2.8.0-12B5EA">
+  <img alt="Release 2.9.0" src="https://img.shields.io/badge/release-2.9.0-12B5EA">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-0B1537">
   <img alt="Claude Code, Codex, and Grok Build" src="https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex%20%7C%20Grok-F7B32B">
 </p>
@@ -41,8 +41,35 @@ codex plugin add aipilot@aipilot
 ### Grok Build
 
 ```bash
-grok plugin install JililiDD/aipilot@v2.8.0 --trust
+grok plugin install JililiDD/aipilot@v2.9.0 --trust
 ```
+
+### Pi（可选，1.10 及以上）
+
+```bash
+pi install git:github.com/JililiDD/aipilot
+```
+
+安装后重启 Pi 或执行 `/reload`。也可以在目标项目中运行 `pi -e /本地路径/aipilot`，临时加载本地版本。
+
+## 选择 Agent 和模型（可选）
+
+**不需要安装 Pi。** 默认使用简单模式，沿用当前宿主和模型。高级模式可以单独指定每个阶段。例如把主模型设为 Opus，只把 `dev-builder` 改为 Neon，需求和设计就会沿用 Opus。两种模式都保留独立评审和原有确认步骤。
+
+| 命令 | 用途 |
+|---|---|
+| `/aipilot-config` | 选择当前项目或全局配置，设置主 Agent、各阶段模型和可用的思考级别。 |
+| `/aipilot-config simple` | 只使用一个主 Agent，不删除高级配置。 |
+| `/aipilot-config advanced` | 恢复各阶段的配置，包括评审和仲裁。 |
+| `/aipilot-config status` | 查看生效的配置，不修改设置。 |
+
+**不用 Pi 时**，按宿主显示的插件命令名称调用。若宿主只支持 Skill，可直接对工作流编排器说「AIPilot config advanced」。宿主通过选项或对话完成配置。随包提供的路由脚本需要 Node 22.18+ 和你选用的 CLI，不会下载 Pi。
+
+模型来自本机 Claude Code、Codex、Grok、Antigravity（`agy`）等 CLI 的登录状态和模型目录，不使用写死的模型清单。普通 Gemini CLI 需要能确认登录状态。目录可能过期，不代表实时额度。跨 CLI 时只交接当前任务所需的说明和文档，不复制整个会话。所选 CLI 按自身权限访问项目。项目设置优先于全局设置，两者都保存在仓库外的 `~/.aipilot/` 下。详见[配置与交接](../skills/workflow-orchestrator/references/agent-routing.md)。
+
+**使用 Pi 时**，原生菜单列出 Pi 本地可用的模型，常用模型排在前面。选择 `Save and use` 立即生效。高级模式通过 `aipilot/auto` 在同一会话内切换模型。安装 `pi-subagents` 后，带 AIPilot 标记的评审和仲裁使用独立上下文。切换服务商时，新服务商可能收到历史对话、代码和工具输出。
+
+Pi 使用单独的 `~/.pi/agent/aipilot.json` 和受信任项目的 `.pi/aipilot.json`。手动改文件后执行 `/reload`。快捷切换默认作用于项目，在 Pi 中可追加 `--global` 切换全局模式。
 
 ## 单一入口启动
 

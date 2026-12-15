@@ -3,6 +3,42 @@
 All notable changes to AIPilot are documented here. Releases follow Semantic
 Versioning.
 
+## [2.9.0] - 2026-12-15
+
+### Added
+
+- `/aipilot-config` switches between a single main agent and per-stage agent and model assignments. Project settings override global settings. Switching modes preserves the overrides.
+- The optional CLI router discovers local models and reuses existing CLI sign-ins. It sends scoped handoffs and does not require Pi.
+- The optional Pi extension switches models within a session. It supports separate models for review and arbitration through `pi-subagents`.
+- Development-only benchmarks cover isolated Pi and Claude sessions, structured evals, and the delivery loop.
+
+### Changed
+
+- The workflow batches required reads and reuses only complete, current rules that remain in context.
+- Engineering guidance limits documentation comments to types, with exceptions for project requirements. The Java backend overlay is no longer bundled.
+
+### Fixed
+
+- Merge-back recovery checks the final review, completion, and prior bookkeeping before it writes or commits.
+- Read-only requests no longer authorize initialization or repair. Partial releases preserve pending work-item references.
+
+### Known limitations
+
+- CLI catalogs can be stale. The router lists models only when it can verify the CLI's login. Gemini CLI support depends on that check.
+- Cross-CLI handoffs do not preserve a full conversation. Each CLI uses its own permissions, and planning mode is not a sandbox.
+- Configured providers may receive task data or session context. Read the privacy notice before enabling routing.
+- Offline routing tests use synthetic providers and CLI fixtures. No live subscription handoff was run for this release.
+
+### Verification performed
+
+- Plugin layout validation, 266 Node tests, release preflight, and Pi 1.10 offline routing smoke passed.
+
+### Upgrade notes
+
+- No project document migration is required. Simple mode follows the current host until configured.
+- Optional CLI routing needs Node.js 22.18 or later and the selected CLI. Pi is not required.
+- To roll back, reinstall `v2.8.0`. Use `/aipilot-config simple` to turn off per-stage overrides without deleting them.
+
 ## [2.8.0] - 2026-11-16
 
 ### Added
@@ -328,6 +364,7 @@ Versioning.
 - Claude Code, Codex, and Grok Build installation support.
 - Deterministic browser-review rendering with vendored offline dependencies.
 
+[2.9.0]: https://github.com/JililiDD/aipilot/compare/v2.8.0...v2.9.0
 [2.8.0]: https://github.com/JililiDD/aipilot/compare/v2.7.0...v2.8.0
 [2.7.0]: https://github.com/JililiDD/aipilot/compare/v2.6.0...v2.7.0
 [2.6.0]: https://github.com/JililiDD/aipilot/compare/v2.5.0...v2.6.0
@@ -358,3 +395,4 @@ RELEASE 2.5.0 — 2026-10-27T17:45:12
 RELEASE 2.6.0 — 2026-11-12T14:17:47
 RELEASE 2.7.0 — 2026-11-12T16:55:50
 RELEASE 2.8.0 — 2026-11-16T22:13:20
+RELEASE 2.9.0 — 2026-12-15T11:05:25

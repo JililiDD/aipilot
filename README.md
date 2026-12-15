@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Release 2.8.0" src="https://img.shields.io/badge/release-2.8.0-12B5EA">
+  <img alt="Release 2.9.0" src="https://img.shields.io/badge/release-2.9.0-12B5EA">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-0B1537">
   <img alt="Claude Code, Codex, and Grok Build" src="https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex%20%7C%20Grok-F7B32B">
 </p>
@@ -41,8 +41,35 @@ codex plugin add aipilot@aipilot
 ### Grok Build
 
 ```bash
-grok plugin install JililiDD/aipilot@v2.8.0 --trust
+grok plugin install JililiDD/aipilot@v2.9.0 --trust
 ```
+
+### Pi (optional, 1.10+)
+
+```bash
+pi install git:github.com/JililiDD/aipilot
+```
+
+To try a local checkout without installing it, run `pi -e /absolute/path/to/aipilot` in your project. Restart Pi or run `/reload` after installation.
+
+## Choose agents and models (optional)
+
+**Pi is not required.** Simple mode follows the current host until you choose a main agent. Advanced mode overrides individual steps. For example, choose Opus as the main model and Neon only for `dev-builder`. Other stages inherit Opus. Both modes keep independent reviews and the same approval gates.
+
+| Command | Effect |
+|---|---|
+| `/aipilot-config` | Choose Project or Global, the main agent, models and available thinking levels. |
+| `/aipilot-config simple` | Use one main agent without deleting any overrides. |
+| `/aipilot-config advanced` | Restore per-stage choices, including reviewer and arbiter. |
+| `/aipilot-config status` | Show effective settings without changing them. |
+
+**Outside Pi:** use the host's plugin command name. If the host only exposes skills, ask the workflow orchestrator to run “AIPilot config advanced”, for example. The host presents the choices. The bundled helper needs Node 22.18+ and only the selected CLIs. It does not install Pi. It consults local CLI login and catalog interfaces, not a hardcoded model list. Claude Code, Codex, Grok and Antigravity (`agy`) use their own credentials. Gemini CLI needs a verifiable login status. Catalogs can be stale and do not guarantee quota.
+
+The host passes each CLI a scoped handoff, not the parent transcript. The CLI may access project files under its own permissions. Project settings override global settings and stay under `~/.aipilot/`, outside the checkout. See [configuration and handoffs](skills/workflow-orchestrator/references/agent-routing.md).
+
+**In Pi:** the native picker uses Pi's available models, with scoped models first. Choose **Save and use** to activate the selection. Advanced mode selects `aipilot/auto` and switches models after each `aipilot_stage` call in one session. With `pi-subagents`, tagged judge calls use fresh context. Each provider may receive session history, code and tool results. Review project overrides first.
+
+Pi keeps its own settings in `~/.pi/agent/aipilot.json` and trusted projects' `.pi/aipilot.json`. Run `/reload` after manual edits. Shortcuts target the project by default. In Pi, append `--global` to switch the global mode.
 
 ## Use one entry point
 

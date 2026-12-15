@@ -1,6 +1,6 @@
 ---
 name: workflow-orchestrator
-description: Use when starting, continuing, resuming, or chaining the document-driven product workflow across product spec, design spec, development planning, goal creation, implementation, review, or release stages.
+description: Use for AIPilot agent configuration (aipilot-config), or when starting, continuing, resuming, or chaining the document-driven product workflow across product spec, design spec, development planning, goal creation, implementation, review, or release stages.
 ---
 
 # Workflow Orchestrator
@@ -8,6 +8,8 @@ description: Use when starting, continuing, resuming, or chaining the document-d
 Move AIPilot work forward one stage at a time. Keep the document state intact and every gate in place. This way, the user never has to remember which skill comes next. The constitution (`references/document-system-spec.md`) defines the documents, merge-back, and the stage-boundary gate. Follow the constitution without restating it.
 
 ## Start
+
+For an AIPilot configuration request, follow only Configuration in `references/agent-routing.md` and return. Never run cold start for configuration.
 
 If the host's full, current copy of this skill is in context, do not reread this `SKILL.md`. Resolve plugin references from this skill's directory, never from the project. If the constitution is unavailable, report the gap and stop. Batch the reads. At each step, request every file that you can already name in one turn, as parallel reads.
 
@@ -34,7 +36,11 @@ Route to the stage whose skill fits the gap. The workflow follows this order:
 
 Run `design-spec-builder` only for a change with a UI surface. When you skip it, say so. `release-builder` runs only on request. Name the target work-item in every handoff to a stage that operates on one.
 
-One main agent runs every stage and writes all code. Sub-agents are clean-context judges only. Each one returns its result to the main agent. The main agent decides what to do with it. There are two:
+Outside Pi, if `~/.aipilot/` exists, follow Stage handoff in `references/agent-routing.md` before each stage and judge. A routed CLI must return control to its host instead of routing again.
+
+If the host offers `aipilot_stage`, call it alone before starting each authorized main stage. Pass the skill name as `stage` and the target filename as `workItem` when known. Return to `workflow-orchestrator` for merge-back. Never use this tool for judges. With this tool and Pi's `subagent`, use direct `reviewer` calls with fresh context. Start each judge task with `[aipilot:code-reviewer]` or `[aipilot:arbiter]`. Include the absolute path to its skill and the required evidence.
+
+One main agent at a time runs the current stage and writes all code. A configured CLI takes this role only for its authorized stage. Sub-agents are clean-context judges only. Each one returns its result to the main agent. The main agent decides what to do with it. There are two:
 - `code-reviewer`, run by `dev-builder` per its Review Cadence;
 - the arbiter, in `dev-plan-builder` Arbitration Mode. `dev-builder` runs it for an Approach Challenge. `dev-plan-builder` runs it for an approach pre-check.
 
