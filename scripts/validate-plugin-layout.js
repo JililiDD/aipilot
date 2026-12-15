@@ -56,6 +56,15 @@ function assertManifestsInSync() {
 
   assert.strictEqual(claudeManifest.displayName, 'AIPilot', 'Claude displayName');
   assert.strictEqual(claudeManifest.commands, './commands/', 'Claude commands');
+  // The settings form server: Claude expands its plugin root, Codex resolves `./` paths from the plugin root.
+  const server = 'skills/workflow-orchestrator/scripts/config-server.ts';
+  assert.ok(fs.existsSync(path.join(root, server)), 'settings form server must exist');
+  assert.deepStrictEqual(claudeManifest.mcpServers, {
+    aipilot: { command: 'node', args: [`\${CLAUDE_PLUGIN_ROOT}/${server}`] },
+  }, 'Claude settings form server');
+  assert.strictEqual(codexManifest.mcpServers, './.codex-plugin/mcp.json', 'Codex MCP config path');
+  const codexServer = readJson('.codex-plugin/mcp.json').mcpServers.aipilot;
+  assert.deepStrictEqual([codexServer.command, codexServer.args, codexServer.cwd], ['node', [`./${server}`], './'], 'Codex settings form server');
   assert.ok(!Object.prototype.hasOwnProperty.call(claudeManifest, 'interface'), 'Claude manifest must not use Codex interface metadata');
   assert.ok(!Object.prototype.hasOwnProperty.call(claudeManifest, 'hooks'), 'Claude manifest must not declare absent hooks');
   assert.strictEqual(codexManifest.interface.displayName, 'AIPilot', 'Codex displayName');
@@ -70,6 +79,7 @@ function assertSkills() {
 
   assert.ok(skillDirs.length > 0, 'skills directory must contain at least one skill');
   assert.deepStrictEqual(skillDirs, [
+    'aipilot-config',
     'code-reviewer',
     'design-spec-builder',
     'dev-builder',
@@ -79,7 +89,8 @@ function assertSkills() {
     'release-builder',
     'workflow-orchestrator',
   ]);
-  assert.ok(skillDirs.every(name => !name.startsWith('aipilot-')), 'skill dirs must not use plugin prefixes');
+  // The settings entry keeps the command name that users type in every host.
+  assert.ok(skillDirs.every(name => name === 'aipilot-config' || !name.startsWith('aipilot-')), 'skill dirs must not use plugin prefixes');
   assert.ok(
     !skillDirs.includes('workflow-evolver'),
     'removed workflow evolver skill must not be packaged',

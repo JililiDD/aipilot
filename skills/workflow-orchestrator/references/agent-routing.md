@@ -6,6 +6,8 @@ Use the installed `workflow-orchestrator` directory, never a project copy. Here,
 
 Configuration does not start a workflow or change its approvals. In Pi, use the native `/aipilot-config` command instead.
 
+The user chooses settings. If the `configure` tool of the `aipilot` MCP server is available, follow `../../aipilot-config/SKILL.md` and stop. Otherwise use the steps below.
+
 For an exact `simple`, `advanced` or `status` shortcut, run `router simple`, `router advanced` or `router status` and show the result. Do not run discovery. A switch changes only the routing mode. Prefix a switch with `--global` only for an explicit global request.
 
 With no shortcut, use the host's picker or numbered choices in chat. Do not pass user prose to the shell.

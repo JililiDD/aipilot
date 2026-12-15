@@ -63,7 +63,7 @@ pi install git:github.com/JililiDD/aipilot
 | `/aipilot-config advanced` | 恢复各阶段的配置，包括评审和仲裁。 |
 | `/aipilot-config status` | 查看生效的配置，不修改设置。 |
 
-**不用 Pi 时**，按宿主显示的插件命令名称调用。若宿主只支持 Skill，可直接对工作流编排器说「AIPilot config advanced」。宿主通过选项或对话完成配置。随包提供的路由脚本需要 Node 22.18+ 和你选用的 CLI，不会下载 Pi。
+**不用 Pi 时**，输入 `/aipilot-config`（Codex 中输入 `$aipilot-config`）。模型只负责打开 AIPilot 的配置表单并传入当前目录，所有选项都由你在表单中选择，最后一步确认后才保存。无法显示表单的宿主（如 Antigravity）会退回由工作流编排器列出选项。表单的本地服务和路由脚本需要 Node 22.18+，不会下载 Pi。
 
 模型来自本机 Claude Code、Codex、Grok、Antigravity（`agy`）等 CLI 的登录状态和模型目录，不使用写死的模型清单。普通 Gemini CLI 需要能确认登录状态。目录可能过期，不代表实时额度。上下文跟着服务商走：同一服务商内切换模型（如 Claude Code 中 Opus 切到 Sonnet，或 Codex 的不同模型之间），路由脚本会分叉当前会话，新模型继承完整对话；切换到其他服务商（如 Claude Code 切到 Codex）时，只交接当前任务所需的说明和文档。评审和仲裁始终使用独立上下文。所选 CLI 按自身权限访问项目。项目设置优先于全局设置，两者都保存在仓库外的 `~/.aipilot/` 下。详见[配置与交接](../skills/workflow-orchestrator/references/agent-routing.md)。
 

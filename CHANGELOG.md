@@ -3,6 +3,28 @@
 All notable changes to AIPilot are documented here. Releases follow Semantic
 Versioning.
 
+## [Unreleased]
+
+### Added
+
+- `/aipilot-config` opens a settings form in hosts that support MCP forms. The model only opens the form and passes the working directory. The user chooses scope, mode, the main agent, per-stage models and supported thinking levels. Nothing is saved until the last step. In Codex, type `$aipilot-config`.
+- A local stdio MCP server, `aipilot`, backs the form. Claude Code, Codex and Grok load it from the plugin.
+
+### Changed
+
+- The `aipilot-config` command is now a skill, so Codex can invoke it. Hosts without the settings tool fall back to the orchestrator's configuration steps.
+- Configuration rules live in a host-neutral module shared by the router, the form and Pi.
+
+### Known limitations
+
+- The form needs Node 22.18 or later, like the router. Without it, hosts report that the `aipilot` MCP server failed to start.
+- The server cannot see the host's working directory, so the model passes it. The form shows the path for the user to confirm.
+- Antigravity does not load the plugin's MCP server, so it uses the orchestrator's configuration steps. Grok loads the server, but its form was not tested with a live model.
+
+### Verification performed
+
+- Live Claude Code and Codex runs saved project settings through the form. Codex app-server calls showed sequential forms and an answer after 130 seconds without a timeout.
+
 ## [2.9.1] - 2026-12-15
 
 ### Added

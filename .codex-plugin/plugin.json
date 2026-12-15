@@ -16,6 +16,7 @@
     "code-review"
   ],
   "skills": "./skills/",
+  "mcpServers": "./.codex-plugin/mcp.json",
   "interface": {
     "displayName": "AIPilot",
     "shortDescription": "Document-driven, stage-gated development workflow skills.",

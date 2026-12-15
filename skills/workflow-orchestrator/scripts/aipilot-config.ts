@@ -1,17 +1,11 @@
-import { createHash } from 'node:crypto';
-import { readFileSync, realpathSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import {
-  levels, loadConfig, modeOf, readConfig, resolveAssignment, roles, saveConfig,
+  configPaths, levels, loadConfig, modeOf, readConfig, resolveAssignment, roles, saveConfig,
   setAssignment, status, type Assignment,
 } from './agent-config.ts';
 import { discover, hostSession, runStage, validate } from './agent-cli.ts';
 
-// Project settings stay outside the checkout. Cloning a repository cannot opt users into a different provider.
-const root = join(homedir(), '.aipilot');
-const projectId = createHash('sha256').update(realpathSync(process.cwd())).digest('hex');
-const paths = { global: join(root, 'agents.json'), project: join(root, 'projects', `${projectId}.json`) };
+const paths = configPaths(process.cwd());
 
 function parseRole(value: string) {
   const role = roles.find(name => name === value);
@@ -31,7 +25,7 @@ async function main(args: string[]) {
   const global = args[0] === '--global';
   if (global) args.shift();
   const [command, ...params] = args;
-  const target = global ? paths.global : paths.project;
+  const target = global ? paths.global : paths.project!;
   const config = loadConfig(paths);
   if (!command || command === 'models') {
     return { mode: modeOf(config), settings: config, roles, models: await discover() };

@@ -36,8 +36,11 @@ permissions, settings and provider terms. A planning mode is not a sandbox.
 
 ## Network access and third parties
 
-The plugin does not define an MCP server, connector, account integration, or
-publisher-controlled network endpoint. It includes vendored copies of ezreview,
+The plugin defines one local stdio MCP server, `aipilot`, for the settings
+form. Hosts start it on your machine. It reads and writes only AIPilot settings.
+When the form opens, it queries installed CLIs for login status and models. It
+has no network endpoint of its own. The plugin defines no connector, account
+integration, or publisher-controlled network endpoint. It includes vendored copies of ezreview,
 marked, and mermaid so its document-review renderer can operate without
 downloading runtime packages. The review page loads no remote fonts or scripts.
 Their licenses are included with the distributed files.
