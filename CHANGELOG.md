@@ -10,6 +10,7 @@ Versioning.
 - `/aipilot-config` opens a settings form in hosts that support MCP forms. The model only opens the form and passes the working directory. The user chooses scope, mode, the main agent, per-stage models and supported thinking levels. Nothing is saved until the last step. In Codex, type `$aipilot-config`.
 - A local stdio MCP server, `aipilot`, backs the form. Claude Code, Codex and Grok load it from the plugin.
 - Claude Code can switch the main model on the next request after an AIPilot stage declaration, within the same turn and session. Subagents are excluded. The override ends with the turn.
+- In the Codex terminal UI, the `stage` tool switches models within the same thread. With Codex's step model switching enabled, it changes the current turn. Otherwise it ends the turn with an `AIPilot →` line and starts one follow-up turn on the stage model, then restores the user's defaults. Interruption, new or queued user input, or a settings change cancels the switch without retrying.
 - Experimental `codex-session` lets external controllers switch models between completed turns of a thread they start. It rejects caller-supplied thread IDs and stops on malformed, incomplete or failed turns. Check for partial writes before retrying.
 
 ### Changed
@@ -25,6 +26,7 @@ Versioning.
 
 - The form and router need Node.js 18 or later on `PATH`. Use a supported LTS release. Without Node, the host may report an MCP startup error even before you open the form.
 - The server cannot see the host's working directory, so the model passes it. The form shows the path for the user to confirm.
+- The Codex TUI switch uses Codex's experimental shared app-server interface. Embedded TUI sessions, Codex Desktop, IDE extensions and `codex exec` fall back to the router. Codex asks once to allow the `stage` tool.
 - Claude Code can retain the original turn effort despite a step override. Without mod support, Claude Code retains the fork path. Interactive Codex uses a fork to change models or when a match cannot be verified. It cannot drive its own active turn.
 - Antigravity does not load the plugin's MCP server, so it uses the orchestrator's configuration steps. Grok loads the server, but its form was not tested with a live model.
 
@@ -32,6 +34,7 @@ Versioning.
 
 - Live Claude Code and Codex runs saved project settings through the form. Codex app-server calls showed sequential forms and an answer after 130 seconds without a timeout.
 - Real CLI clients against local mock endpoints switched models and back, retaining earlier messages in one Claude Code session and one controlled Codex thread. An isolated Claude Code marketplace install resolved the default alias, showed discovery progress and saved a thinking-level change after the form stayed open for over two minutes.
+- A real Codex 0.178.0 TUI against a local mock endpoint switched Luna → Terra → Luna in one thread and context window, with no fork. Defaults were restored and the queue stayed empty. Interruption and queued user input cancelled the switch.
 - A Claude Code subscription run passed 13 checks, including Haiku → Sonnet → Haiku with recall in both directions, fork isolation, scoped writes and handoff without a session ID.
 - A live Codex subscription run confirmed Luna → Terra → Luna in one controlled thread. Terra recalled the first random code and Luna recalled both codes without either appearing in the final prompt.
 

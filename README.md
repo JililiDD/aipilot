@@ -72,7 +72,8 @@ Available models come from signed-in CLI catalogs, not a fixed list. Claude Code
 **Context when switching models:**
 
 - With the Claude Code mod enabled, the orchestrator declares the main stage. The next model request uses that stage's Claude model in the same session. This lasts until the next declaration or the end of the turn. On continuation the orchestrator declares the stage again. Claude Code may retain the turn's original effort level.
-- Interactive Codex stays in the current thread when the router can verify the same model and any explicitly requested effort. If they differ or cannot be verified, it uses a fork when a thread ID is available. Claude Code without the mod also uses a fork for same-provider switches.
+- In the Codex terminal UI, the `stage` tool switches models in the same thread. The current turn ends with an `AIPilot →` line. AIPilot then starts one turn on the stage model and restores your default model and effort for later turns. If the turn is interrupted, you send or queue another message, or settings change, AIPilot cancels the switch. It does not retry. This uses Codex's experimental shared app-server interface. The first call asks you to allow the tool.
+- Without that interface, interactive Codex stays in the current thread when the router can verify the same model and any explicitly requested effort. Otherwise it uses a fork when a thread ID is available. Claude Code without the mod also uses a fork for same-provider switches.
 - A fork inherits prior conversation, but only its report and file changes return to the parent. The experimental `codex-session` interface switches models between turns in a separate controller-owned thread, not your open terminal session.
 - Another provider or a missing session ID gets only a scoped handoff. Reviews and arbitration always start fresh.
 
