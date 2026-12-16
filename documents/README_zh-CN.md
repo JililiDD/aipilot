@@ -63,7 +63,9 @@ pi install git:github.com/JililiDD/aipilot
 | `/aipilot-config advanced` | 恢复各阶段的配置，包括评审和仲裁。 |
 | `/aipilot-config status` | 查看生效的配置，不修改设置。 |
 
-**不用 Pi 时**，输入 `/aipilot-config`（Codex 中输入 `$aipilot-config`）。模型只负责打开 AIPilot 的配置表单并传入当前目录，所有选项都由你在表单中选择，最后一步确认后才保存。无法显示表单的宿主（如 Antigravity）会退回由工作流编排器列出选项。表单的本地服务和路由脚本需要 Node 22.18+，不会下载 Pi。
+**Claude Code** 输入 `/aipilot-config`；**Codex** 输入 `$aipilot-config`，快捷命令也用 `$` 开头。先核对表单中的项目路径。只想修改思考强度时，重新选择同一个模型即可。最后一步确认才会保存，中途取消不改变原配置。
+
+宿主会自动启动插件自带的本地 MCP 服务 `aipilot`，通过标准输入输出通信。不用开浏览器、监听网络端口或另开终端。服务和路由脚本需要能在 `PATH` 中找到 Node.js 18+，建议使用仍受支持的 LTS 版本。打开表单和回显结果可能消耗模型额度，翻页、校验和保存由程序完成，不需要逐页询问模型。没有表单工具的宿主（如 Antigravity）由工作流编排器列出选项。
 
 模型来自本机 Claude Code、Codex、Grok、Antigravity（`agy`）等 CLI 的登录状态和模型目录，不使用写死的模型清单。普通 Gemini CLI 需要能确认登录状态。目录可能过期，不代表实时额度。
 
@@ -71,7 +73,7 @@ pi install git:github.com/JililiDD/aipilot
 
 - Claude Code 启用插件的路由模块后，编排器只需声明主阶段。下一次请求就在原会话内使用该阶段配置的 Claude 模型，不用等你再发一条消息。阶段切换或本轮结束时撤销覆盖，继续任务时重新声明。Claude Code 有时会沿用本轮原来的思考强度。
 - 在 Codex 交互窗口中，如果能确认当前模型与配置一致，且满足明确指定的思考强度，就直接留在当前会话。配置不同或无法核实时，有线程 ID 就使用会话分叉。未启用路由模块的 Claude Code 在同服务商切换时也使用分叉。
-- 外部控制器使用 `codex-session` 时，可以在自己创建的 Codex 线程内逐轮切换模型。普通插件不能更改正在进行的交互会话所用的模型。
+- 分叉会继承之前的对话，但原会话只收到报告和文件改动，不会自动合并子会话的完整对话。实验接口 `codex-session` 仅供外部控制器在自己创建的线程内逐轮切换模型，不会接管你打开的 Codex 窗口。
 - 跨服务商或无法取得会话 ID 时，只交接当前任务所需的说明和文档。评审和仲裁始终使用独立上下文。
 
 所选 CLI 按自身权限访问项目。项目设置优先于全局设置，两者都保存在仓库外的 `~/.aipilot/` 下。详见[配置与交接](../skills/workflow-orchestrator/references/agent-routing.md)。

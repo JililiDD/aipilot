@@ -27,13 +27,17 @@ The picker asks Pi for available models. It does not run live model probes.
 
 Outside Pi, the optional router queries installed CLIs for account status
 and model listings. Those CLIs may contact their services. The Claude Code mod
-uses a local Node helper to resolve the declared stage. It changes the model of
+uses a local Node helper to re-read configuration at each stage declaration.
+It caches successful model checks in memory for up to 60 seconds per session,
+keyed by stage, project and effective configuration. It changes the model of
 subsequent main requests within the current turn, without copying the transcript.
 A controller running `codex-session` creates a Codex thread and resumes that same
 thread between completed turns. Codex retains its history under its own settings.
 
 To avoid an unnecessary fork in interactive Codex, the router can read the first
-64 KiB and last 1 MiB of the current thread's local session file. These portions
+64 KiB and last 1 MiB of the current thread's local session file. It checks
+filenames only in the thread creation date's directory and the two adjacent
+dates, and reads a file only when there is one matching thread ID. These portions
 may contain messages and tool results. It checks session, turn, workspace, tool
 call, model and effort metadata locally. It does not log, copy to another file,
 or send this lookup data to a model or remote service.
@@ -47,9 +51,11 @@ permissions, settings and provider terms. A planning mode is not a sandbox.
 ## Network access and third parties
 
 The plugin defines one local stdio MCP server, `aipilot`, for the settings
-form. Hosts start it on your machine. It reads and writes only AIPilot settings.
-When the form opens, it queries installed CLIs for login status and models. It
-has no network endpoint of its own. The plugin defines no connector, account
+form. Hosts start it on your machine. The host model supplies the working
+directory, shown in the form. The server checks the directory and reads or
+writes AIPilot settings. It queries installed CLIs for login status and models
+and can read the Codex model catalog. Opening the tool and reporting the result
+can use model quota. The server has no network endpoint of its own. The plugin defines no connector, account
 integration, or publisher-controlled network endpoint. It includes vendored copies of ezreview,
 marked, and mermaid so its document-review renderer can operate without
 downloading runtime packages. The review page loads no remote fonts or scripts.

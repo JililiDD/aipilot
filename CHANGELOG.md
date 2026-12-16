@@ -10,18 +10,20 @@ Versioning.
 - `/aipilot-config` opens a settings form in hosts that support MCP forms. The model only opens the form and passes the working directory. The user chooses scope, mode, the main agent, per-stage models and supported thinking levels. Nothing is saved until the last step. In Codex, type `$aipilot-config`.
 - A local stdio MCP server, `aipilot`, backs the form. Claude Code, Codex and Grok load it from the plugin.
 - Claude Code can switch the main model on the next request after an AIPilot stage declaration, within the same turn and session. Subagents are excluded. The override ends with the turn.
-- `codex-session` lets external controllers switch models between completed turns of a thread they start. No existing thread ID is accepted.
+- Experimental `codex-session` lets external controllers switch models between completed turns of a thread they start. It rejects caller-supplied thread IDs and stops on malformed, incomplete or failed turns. Check for partial writes before retrying.
 
 ### Changed
 
 - The `aipilot-config` command is now a skill, so Codex can invoke it. Hosts without the settings tool fall back to the orchestrator's configuration steps.
 - Configuration rules live in a host-neutral module shared by the router, the form and Pi.
 - `resolve` selects the effective stage assignment and context strategy. Codex explicitly ignores the Claude-only hooks module.
-- Interactive Codex skips redundant main-stage forks when a local session record confirms the active tool call, workspace, model and any requested effort. Judges remain isolated.
+- Interactive Codex skips redundant main-stage forks when a local session record confirms the active tool call, workspace, model and any requested effort. It compares real paths and checks adjacent creation dates for timezone differences. Judges remain isolated.
+- The router and local MCP server now ship as plain JavaScript modules. No TypeScript loader is needed. Clients that request progress see a message during discovery. Select an existing model again to edit its thinking level.
+- Claude Code re-reads settings at each declaration, reuses successful checks for up to 60 seconds per stage and resolves `claude/default` from the CLI catalog before switching.
 
 ### Known limitations
 
-- The form needs Node 22.18 or later, like the router. Without it, hosts report that the `aipilot` MCP server failed to start.
+- The form and router need Node.js 18 or later on `PATH`. Use a supported LTS release. Without Node, the host may report an MCP startup error even before you open the form.
 - The server cannot see the host's working directory, so the model passes it. The form shows the path for the user to confirm.
 - Claude Code can retain the original turn effort despite a step override. Without mod support, Claude Code retains the fork path. Interactive Codex uses a fork to change models or when a match cannot be verified. It cannot drive its own active turn.
 - Antigravity does not load the plugin's MCP server, so it uses the orchestrator's configuration steps. Grok loads the server, but its form was not tested with a live model.
@@ -29,7 +31,8 @@ Versioning.
 ### Verification performed
 
 - Live Claude Code and Codex runs saved project settings through the form. Codex app-server calls showed sequential forms and an answer after 130 seconds without a timeout.
-- Real CLI clients against local mock endpoints switched models and back, retaining earlier messages in one Claude Code session and one controlled Codex thread.
+- Real CLI clients against local mock endpoints switched models and back, retaining earlier messages in one Claude Code session and one controlled Codex thread. An isolated Claude Code marketplace install resolved the default alias, showed discovery progress and saved a thinking-level change after the form stayed open for over two minutes.
+- A Claude Code subscription run passed 13 checks, including Haiku → Sonnet → Haiku with recall in both directions, fork isolation, scoped writes and handoff without a session ID.
 - A live Codex subscription run confirmed Luna → Terra → Luna in one controlled thread. Terra recalled the first random code and Luna recalled both codes without either appearing in the final prompt.
 
 ## [2.9.1] - 2026-12-15

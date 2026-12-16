@@ -44,6 +44,18 @@ codex plugin add aipilot@aipilot
 grok plugin install JililiDD/aipilot@v2.9.1 --trust
 ```
 
+## Elección de agentes y modelos (opcional)
+
+Escriba `/aipilot-config` en Claude Code o `$aipilot-config` en Codex. Compruebe la ruta del proyecto en el formulario y elija el ámbito del cambio. Los modelos proceden de las CLI con sesión iniciada. Para cambiar solo el nivel de razonamiento, vuelva a elegir el mismo modelo. No se guarda nada hasta la confirmación final.
+
+- `simple`: usa el anfitrión actual o el agente principal elegido, sin borrar los ajustes por fase.
+- `advanced`: activa los ajustes por fase. Las fases sin modelo propio heredan el principal.
+- `status`: muestra la configuración efectiva. Ejemplo: `$aipilot-config status`.
+
+El formulario y el enrutador requieren Node.js 18 o posterior. Se recomienda una versión LTS con soporte vigente. El anfitrión inicia el servidor MCP incluido mediante la entrada y salida estándar, sin navegador ni puertos de escucha. Abrir el formulario y mostrar el resultado puede consumir cuota del modelo. La configuración del proyecto tiene prioridad sobre la global. Ambas se guardan en `~/.aipilot/`.
+
+Con el módulo de enrutamiento activo, Claude Code cambia de modelo en la misma sesión desde la siguiente petición tras declarar la fase. Puede conservar el nivel de razonamiento original. Codex interactivo mantiene el hilo si puede verificar el modelo y el nivel solicitado. En caso contrario, con el mismo proveedor y un identificador de hilo, crea una bifurcación. Solo vuelven el informe y los cambios en archivos. Otros proveedores reciben únicamente la tarea y los documentos necesarios. La revisión y el arbitraje siempre usan contextos independientes. La interfaz experimental `codex-session` es solo para controladores externos.
+
 ## Uso de un único punto de entrada
 
 No necesita elegir una habilidad manualmente. El `workflow-orchestrator` lee el estado actual del proyecto, recupera registros interrumpidos y dirige automáticamente el trabajo a la habilidad adecuada para cada fase.

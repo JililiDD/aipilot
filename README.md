@@ -63,13 +63,17 @@ To try a local checkout without installing it, run `pi -e /absolute/path/to/aipi
 | `/aipilot-config advanced` | Restore per-stage choices, including reviewer and arbiter. |
 | `/aipilot-config status` | Show effective settings without changing them. |
 
-**Outside Pi:** type `/aipilot-config` (in Codex, `$aipilot-config`). The model only opens AIPilot's settings form and passes the working directory. You choose every value in the host's form, and nothing is saved until the last step. Hosts that cannot show the form, such as Antigravity, fall back to choices presented by the workflow orchestrator. The form's local server needs Node 22.18+. It lists models from local CLI logins and catalogs, not a hardcoded list. Claude Code, Codex, Grok and Antigravity (`agy`) use their own credentials. Gemini CLI needs a verifiable login status. Catalogs can be stale and do not guarantee quota.
+**Claude Code:** type `/aipilot-config`. **Codex:** use `$aipilot-config` instead, including for shortcuts. Check the project path shown in the form. To change only the thinking level, select the same model again. Cancel before the final confirmation to keep your settings.
+
+The host starts the bundled `aipilot` MCP server locally over standard input and output. No browser, network port or separate terminal is needed. The server and router need Node.js 18+ on `PATH`; use a supported LTS version. Opening the form and showing the result can use model quota. The server handles the choices, validation and saving without asking a model between pages.
+
+Available models come from signed-in CLI catalogs, not a fixed list. Claude Code, Codex, Grok and Antigravity (`agy`) use their own credentials. Gemini CLI needs a verifiable login status. Catalogs can be stale and do not guarantee quota. Hosts without the form tool, such as Antigravity, use choices presented by the workflow orchestrator.
 
 **Context when switching models:**
 
 - With the Claude Code mod enabled, the orchestrator declares the main stage. The next model request uses that stage's Claude model in the same session. This lasts until the next declaration or the end of the turn. On continuation the orchestrator declares the stage again. Claude Code may retain the turn's original effort level.
 - Interactive Codex stays in the current thread when the router can verify the same model and any explicitly requested effort. If they differ or cannot be verified, it uses a fork when a thread ID is available. Claude Code without the mod also uses a fork for same-provider switches.
-- A controller using `codex-session` can switch models between completed turns in its own Codex thread. The ordinary plugin cannot change the model of a live interactive thread.
+- A fork inherits prior conversation, but only its report and file changes return to the parent. The experimental `codex-session` interface switches models between turns in a separate controller-owned thread, not your open terminal session.
 - Another provider or a missing session ID gets only a scoped handoff. Reviews and arbitration always start fresh.
 
 The CLI may access project files under its own permissions. Project settings override global settings and stay under `~/.aipilot/`, outside the checkout. See [configuration and handoffs](skills/workflow-orchestrator/references/agent-routing.md).
