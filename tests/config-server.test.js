@@ -107,6 +107,24 @@ test('only the Codex server offers the stage tool, never inside a routed CLI', a
   assert.match(reply.result.content[0].text, /No shared Codex TUI control/);
 });
 
+test('only Codex shows the experimental TUI switch, which is off until the user turns it on', async t => {
+  const env = fixture(t);
+  const plain = client(t, env, { answer: pick({ scope: 'project', mode: 'simple', main: 'keep' }) });
+  await plain.tool({ projectDir: env.project });
+  assert.ok(!Object.keys(plain.forms[0].requestedSchema.properties).some(key => key.endsWith('codexTui')));
+  assert.deepEqual(read(env.paths.project), { mode: 'simple' });
+
+  for (const [value, saved] of [['keep', undefined], ['on', true], ['off', false], ['unset', undefined]]) {
+    const codex = client(t, env, { args: ['--codex'], answer: pick({ scope: 'project', mode: 'simple', main: 'keep', codexTui: value }) });
+    const result = await codex.tool({ projectDir: env.project });
+    const field = codex.forms[0].requestedSchema.properties['04_codexTui'];
+    assert.equal(field.default, 'keep');
+    assert.deepEqual(field.enum, ['keep', 'on', 'off', 'unset']);
+    assert.equal(read(env.paths.project).codexTuiSwitch, saved, value);
+    assert.equal(/Codex TUI same-thread switching: on/.test(result.text), saved === true, value);
+  }
+});
+
 test('discovery announces progress before the form only when the caller provides a progress token', async t => {
   const env = fixture(t);
   const { tool, events } = client(t, env);

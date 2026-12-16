@@ -87,9 +87,9 @@ async function edit(dir, progressToken) {
   let basics;
   let error;
   for (let attempt = 0; attempt < maxAttempts && !basics; attempt++) {
-    const answer = await ask(basicsForm({ project: dir, global, local, catalog, error }));
+    const answer = await ask(basicsForm({ project: dir, global, local, catalog, error, codex: !!codex }));
     if (answer.action !== 'accept') return cancelled;
-    ({ basics, error } = parseBasics(answer.content, { project: dir, catalog }));
+    ({ basics, error } = parseBasics(answer.content, { project: dir, catalog, codex: !!codex }));
   }
   if (!basics) return text(`AIPilot settings unchanged: ${error}`, true);
 

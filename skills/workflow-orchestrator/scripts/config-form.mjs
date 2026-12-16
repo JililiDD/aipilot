@@ -6,7 +6,8 @@ import { describe, getAssignment, judges, levels, merge, modeOf, setAssignment, 
 /** @typedef {{ type: 'string'; title: string; enum: string[]; enumNames: string[]; default?: string }} Choice */
 /** @typedef {{ message: string; requestedSchema: { type: 'object'; properties: Record<string, Choice>; required: string[] }; }} Form */
 /** @typedef {'project' | 'global'} Scope */
-/** @typedef {{ scope: Scope; mode: Mode | 'inherit'; main: string }} Basics */
+/** @typedef {{ scope: Scope; mode: Mode | 'inherit'; main: string; codexTui?: string }} Basics */
+const codexTuiChoices = ['keep', 'on', 'off', 'unset'];
 
 const KEEP = 'keep';
 const UNSET = 'unset';
@@ -80,7 +81,7 @@ const models = catalog =>
   catalog.map(entry => [entry.model, modelName(entry.model)]);
 
 /**
- * @param {{ project?: string; global: Config; local?: Config; catalog: readonly CatalogEntry[]; error?: string; }} input
+ * @param {{ project?: string; global: Config; local?: Config; catalog: readonly CatalogEntry[]; error?: string; codex?: boolean }} input
  * @returns {Form}
  */
 export function basicsForm(input) {
@@ -107,12 +108,19 @@ export function basicsForm(input) {
       [UNSET, 'Not set: use the global setting or the current host'],
       ...models(input.catalog),
     ], KEEP)],
+    // Only Codex can use it, so other hosts never show it.
+    ...(input.codex ? [['codexTui', choice('Codex TUI model switch (experimental)', [
+      [KEEP, `Keep: ${effective.codexTuiSwitch ? 'on' : 'off'}`],
+      ['on', 'On: switch models in this thread'],
+      ['off', 'Off: fork when the model differs'],
+      [UNSET, 'Not set: use the global setting (default off)'],
+    ], KEEP)]] : []),
   ]);
 }
 
 /**
  * @param {unknown} content
- * @param {{ project?: string; catalog: readonly CatalogEntry[] }} input
+ * @param {{ project?: string; catalog: readonly CatalogEntry[]; codex?: boolean }} input
  * @returns {{basics?: Basics, error?: string}}
  */
 export function parseBasics(content, input) {
@@ -124,7 +132,8 @@ export function parseBasics(content, input) {
     return { error: 'Choose a value for every field.' };
   }
   if (scope === 'global' && mode === INHERIT) return { error: 'Only a project can follow the global mode.' };
-  return { basics: { scope, mode, main: value.main } };
+  if (input.codex && !codexTuiChoices.includes(value.codexTui)) return { error: 'Choose a value for every field.' };
+  return { basics: { scope, mode, main: value.main, ...(input.codex ? { codexTui: value.codexTui } : {}) } };
 }
 
 /**
@@ -240,6 +249,9 @@ export function applyChoices(draft, input) {
     setAssignment(next, role, assignment);
   };
   assign('default', input.basics.main);
+  const tui = input.basics.codexTui;
+  if (tui === 'on' || tui === 'off') next.codexTuiSwitch = tui === 'on';
+  if (tui === UNSET) delete next.codexTuiSwitch;
   for (const [role, value] of Object.entries(input.stages)) assign(role, value);
   for (const group of ['stages', 'judges']) {
     if (next[group] && !Object.keys(next[group]).length) delete next[group];

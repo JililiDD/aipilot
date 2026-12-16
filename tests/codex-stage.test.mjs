@@ -4,13 +4,21 @@ import { mkdtempSync, rmSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { codexStages } from '../skills/workflow-orchestrator/scripts/codex-stage.mjs';
+import { merge, parseConfig } from '../skills/workflow-orchestrator/scripts/config-core.mjs';
+
+test('the TUI switch is a boolean, and a project value overrides the global one', () => {
+  assert.throws(() => parseConfig({ codexTuiSwitch: 'yes' }), /true or false/);
+  assert.equal(merge(parseConfig({ codexTuiSwitch: true }), parseConfig({ codexTuiSwitch: false })).codexTuiSwitch, false);
+  assert.equal(merge({ codexTuiSwitch: true }, {}).codexTuiSwitch, true);
+  assert.equal(merge({}, {}).codexTuiSwitch, undefined);
+});
 
 const thread = '01a27cc6-0adb-7fe3-ba7a-620b45cdd84d';
 const first = '01a27cc6-0b85-7e51-87b4-3b834302accd';
 const terra = { model: 'codex/terra', thinking: 'medium' };
 
 // A synthetic shared Codex server. Tests change its state to model interruptions, queues and user choices.
-function codex(t, { feature = false, applied = true, routes = { 'dev-builder': terra } } = {}) {
+function codex(t, { feature = false, applied = true, routes = { 'dev-builder': terra }, switching = { on: true } } = {}) {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'aipilot-codex-stage-')));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const calls = [];
@@ -54,12 +62,39 @@ function codex(t, { feature = false, applied = true, routes = { 'dev-builder': t
   ], metadata: { data: [{ sourceItemId: `call-${first}`, record: { type: 'mcpToolCall', pluginId: 'aipilot@aipilot', tool: 'stage' } }] } }));
   const warnings = [];
   let onWait = () => finish(marker);
-  const stages = codexStages({ connect: async () => rpc, resolve: (_, stage) => routes[stage],
+  const stages = codexStages({ connect: async () => rpc, resolve: (_, stage) => routes[stage], enabled: () => switching.on,
     wait: async () => onWait(), warn: error => warnings.push(error) });
   const marker = 'AIPilot → dev-builder · terra (medium)';
   return { state, calls, meta, stages, done, warnings, marker, finish, setWait: fn => { onWait = fn; },
     started: () => calls.filter(([method]) => method === 'turn/start') };
 }
+
+test('by default the tool routes from call metadata and never opens the control socket', async t => {
+  const routes = { 'dev-builder': terra, 'workflow-orchestrator': { model: 'codex/luna' },
+    'product-spec-builder': { model: 'claude/sonnet' } };
+  let opened = 0;
+  const app = codex(t, { routes, switching: { on: false } });
+  const stages = codexStages({ connect: async () => { opened++; }, resolve: (_, stage) => routes[stage], enabled: () => false });
+  const route = stage => stages.enter({ stage }, app.meta());
+  assert.match(await route('dev-builder'), /^Fork to codex\/terra\. .*router run dev-builder codex\/terra/);
+  assert.match(await route('workflow-orchestrator'), /same thread/);
+  assert.match(await route('product-spec-builder'), /Document handoff to claude\/sonnet/);
+  assert.match(await route('release-builder'), /same thread/);
+  assert.match(await stages.enter({ stage: 'dev-builder' }, app.meta(first, 'terra', 'medium')), /same thread/);
+  assert.match(await stages.enter({ stage: 'dev-builder' }, app.meta(first, 'terra', 'high')), /Fork/);
+  await assert.rejects(stages.enter({ stage: 'arbiter' }, app.meta()));
+  assert.equal(opened, 0);
+});
+
+test('turning the switch off before the follow-up turn cancels it', async t => {
+  const switching = { on: true };
+  const app = codex(t, { switching });
+  app.setWait(() => { app.finish(app.marker); switching.on = false; });
+  await app.stages.enter({ stage: 'dev-builder' }, app.meta());
+  await app.done;
+  assert.equal(app.started().length, 0);
+  assert.equal(app.warnings.length, 1);
+});
 
 test('a matching Codex model continues in the current turn without control changes', async t => {
   const app = codex(t, { routes: { 'dev-builder': { model: 'codex/luna', thinking: 'low' } } });
@@ -131,10 +166,10 @@ test('without TUI metadata or control the tool falls back; other providers get a
   const app = codex(t, { routes: { 'dev-builder': { model: 'claude/sonnet' } } });
   assert.match(await app.stages.enter({ stage: 'dev-builder' }, undefined), /No shared Codex TUI control/);
   assert.match(await app.stages.enter({ stage: 'dev-builder' }, app.meta()), /router run dev-builder claude\/sonnet/);
-  const none = codexStages({ connect: async () => undefined });
+  const none = codexStages({ connect: async () => undefined, enabled: () => true });
   assert.match(await none.enter({ stage: 'dev-builder' }, app.meta()), /No shared Codex TUI control/);
   const read = app.calls.length;
-  const unknown = codexStages({ connect: async () => ({ call: async () => { throw new Error('unknown thread'); }, close() {} }) });
+  const unknown = codexStages({ connect: async () => ({ call: async () => { throw new Error('unknown thread'); }, close() {} }), enabled: () => true });
   assert.match(await unknown.enter({ stage: 'dev-builder' }, app.meta()), /No shared Codex TUI control/);
   assert.equal(app.calls.length, read);
   app.state.thread.originator = 'codex_exec';

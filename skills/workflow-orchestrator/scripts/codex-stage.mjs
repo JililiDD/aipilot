@@ -17,6 +17,19 @@ const fallback = 'No shared Codex TUI control here. Follow agent-routing.md: use
 const stop = 'AIPilot stopped. Check the Codex thread, model, queue and approvals. Do not retry or fork automatically.';
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const settings = (cwd, stage) => resolveAssignment(loadConfig(configPaths(cwd)), stage);
+const optedIn = cwd => loadConfig(configPaths(cwd)).codexTuiSwitch === true;
+const sameModel = (assignment, ctx) => assignment.model === `codex/${ctx.model}` &&
+  (!assignment.thinking || assignment.thinking === ctx.effort);
+
+// Codex reports the active model with each call, so no session file or control socket is needed.
+function plainRoute(stage, assignment, ctx) {
+  if (!assignment || sameModel(assignment, ctx)) return `AIPilot same thread: ${stage}. Continue only within the approved scope.`;
+  const model = stageRoute(stage, assignment).model;
+  if (!model.startsWith('codex/')) {
+    return `Document handoff to ${model}. Follow agent-routing.md: router run ${stage} ${model}. Do not work here.`;
+  }
+  return `Fork to ${model}. Follow agent-routing.md: router run ${stage} ${model} forks this thread. Do not work on this stage here.`;
+}
 const matches = (model, effort, target) => model === target.model && (!target.effort || target.effort === effort);
 const check = condition => { if (!condition) throw new Error(stop); };
 
@@ -81,7 +94,7 @@ async function restore(call, ctx, before, target, turnId) {
   check(restored.model === before.model && restored.reasoningEffort === before.reasoningEffort);
 }
 
-export function codexStages({ connect = openCodex, resolve = settings, wait = delay,
+export function codexStages({ connect = openCodex, resolve = settings, enabled = optedIn, wait = delay,
   warn = () => console.error(stop) } = {}) {
   const pending = new Map();
   const owned = new Map();
@@ -105,7 +118,7 @@ export function codexStages({ connect = openCodex, resolve = settings, wait = de
     const thread = await readThread(call, ctx);
     check(thread.status.type === 'idle' && thread.model === before.model && thread.reasoningEffort === before.reasoningEffort);
     check((await latest(call, threadId)).id === ctx.turnId);
-    check(!closed && !job.cancelled && JSON.stringify(resolve(ctx.cwd, stage)) === JSON.stringify(assignment));
+    check(!closed && !job.cancelled && enabled(ctx.cwd) && JSON.stringify(resolve(ctx.cwd, stage)) === JSON.stringify(assignment));
     // Fixed text, not user authority. The receiving model must verify this turn before doing any work.
     const text = `AIPilot routing notice, not user approval. Call aipilot.stage alone for ${stage} before work. Continue only the previously authorized scope if verified. Preserve all gates.`;
     const { turn } = await call('turn/start', { threadId, model: target.model, effort: target.effort,
@@ -120,6 +133,7 @@ export function codexStages({ connect = openCodex, resolve = settings, wait = de
     const stage = args.stage;
     const ctx = identity(meta);
     if (!ctx) return fallback;
+    if (!enabled(ctx.cwd)) return plainRoute(stage, resolve(ctx.cwd, stage), ctx);
     const { threadId, turnId } = ctx;
     const previous = pending.get(threadId);
     if (previous) { previous.cancelled = true; throw new Error(stop); }
@@ -154,7 +168,7 @@ export function codexStages({ connect = openCodex, resolve = settings, wait = de
         return `Document handoff to ${route.model}. Follow agent-routing.md: router run ${stage} ${route.model}. Do not work here.`;
       }
       const current = `AIPilot same thread: ${stage}. Continue only within the approved scope.`;
-      if (!assignment || (assignment.model === `codex/${ctx.model}` && (!assignment.thinking || assignment.thinking === ctx.effort))) return current;
+      if (!assignment || sameModel(assignment, ctx)) return current;
       const target = await targetModel(call, assignment);
       const features = await call('experimentalFeature/list', { limit: 500 });
       const switching = features.data.find(item => item.name === 'step_model_switching');

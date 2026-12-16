@@ -18,6 +18,7 @@ export const levels = /** @type {const} */ (['off', 'minimal', 'low', 'medium', 
  * @property {Assignment} [default]
  * @property {Partial<Record<Stage, Assignment>>} [stages]
  * @property {Partial<Record<typeof judges[number], Assignment>>} [judges]
+ * @property {boolean} [codexTuiSwitch] Experimental same-thread switching in the Codex TUI.
  */
 /** @typedef {{ global: string; project?: string }} Paths */
 
@@ -94,7 +95,10 @@ function checkAssignment(value) {
  * @returns {Config}
  */
 export function parseConfig(config) {
-  checkKeys(config, ['mode', 'default', 'stages', 'judges']);
+  checkKeys(config, ['mode', 'default', 'stages', 'judges', 'codexTuiSwitch']);
+  if (config.codexTuiSwitch !== undefined && typeof config.codexTuiSwitch !== 'boolean') {
+    throw new Error('Expected codexTuiSwitch to be true or false');
+  }
   if (config.mode !== undefined && config.mode !== 'simple' && config.mode !== 'advanced' && config.mode !== 'inherit') {
     throw new Error('Expected simple, advanced or inherit');
   }
@@ -140,5 +144,6 @@ export function status(config) {
   } else {
     lines.push('Stage overrides are inactive. Reviews still use fresh context.');
   }
+  if (config.codexTuiSwitch) lines.push('Codex TUI same-thread switching: on (experimental)');
   return lines.join('\n');
 }
