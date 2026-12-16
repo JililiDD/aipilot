@@ -5,6 +5,10 @@ import { isAbsolute } from 'node:path';
 import { createInterface } from 'node:readline';
 import { configPaths, loadConfig, readConfig, saveConfig, status } from './agent-config.mjs';
 import { discover } from './agent-cli.mjs';
+import { codexStages, codexStageTool } from './codex-stage.mjs';
+
+const codex = process.argv[2] === '--codex' && !process.env.AIPILOT_ROUTED_STAGE ? codexStages() : undefined;
+const stageCalls = new Map();
 /** @import { Form } from './config-form.mjs' */
 import { applyChoices, basicsForm, effectiveMode, parseBasics, parseStages, parseThinking, selectedModels, stagesForm, thinkingForm } from './config-form.mjs';
 
@@ -176,6 +180,11 @@ async function handle(message) {
     pending.delete(String(message.id));
     return resolve?.(message);
   }
+  if (message.method === 'notifications/cancelled') {
+    const callId = stageCalls.get(message.params?.requestId);
+    if (callId) codex?.cancel(callId);
+    return;
+  }
   if (message.id === undefined) return;
   try {
     if (message.method === 'initialize') {
@@ -188,9 +197,20 @@ async function handle(message) {
       } });
     }
     if (message.method === 'ping') return send({ id: message.id, result: {} });
-    if (message.method === 'tools/list') return send({ id: message.id, result: { tools: [tool] } });
+    if (message.method === 'tools/list') return send({ id: message.id, result: { tools: codex ? [tool, codexStageTool] : [tool] } });
     if (message.method === 'tools/call') {
       const params = message.params;
+      if (codex && params?.name === 'stage') {
+        stageCalls.set(message.id, params._meta?.callId);
+        try {
+          const result = await codex.enter(params.arguments, params._meta);
+          return send({ id: message.id, result: text(result) });
+        } catch {
+          return send({ id: message.id, result: text('Codex stage verification or switch failed. Stop. Check the active model, queue and settings. Do not retry or fork automatically.', true) });
+        } finally {
+          stageCalls.delete(message.id);
+        }
+      }
       return send({ id: message.id, result: await call(params?.name, params?.arguments, params?._meta?.progressToken) });
     }
     send({ id: message.id, error: { code: -32601, message: `Method not found: ${message.method}` } });
@@ -199,7 +219,7 @@ async function handle(message) {
   }
 }
 
-createInterface({ input: process.stdin }).on('line', line => {
+createInterface({ input: process.stdin }).on('close', () => codex?.close()).on('line', line => {
   let message;
   try {
     message = JSON.parse(line);

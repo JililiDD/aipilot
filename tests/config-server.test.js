@@ -36,8 +36,8 @@ function fixture(t) {
 }
 
 // A minimal MCP client. `answer` decides each form; recorded forms let tests check what the user saw.
-function client(t, { home, bin }, { elicitation = { form: {}, url: {} }, answer = () => ({ action: 'cancel' }) } = {}) {
-  const child = spawn(process.execPath, [server], { env: { HOME: home, PATH: bin }, stdio: ['pipe', 'pipe', 'pipe'] });
+function client(t, { home, bin }, { elicitation = { form: {}, url: {} }, answer = () => ({ action: 'cancel' }), args = [], env = {} } = {}) {
+  const child = spawn(process.execPath, [server, ...args], { env: { HOME: home, PATH: bin, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
   t.after(() => child.kill());
   const waiting = new Map();
   const forms = [];
@@ -89,6 +89,22 @@ test('the server lists one configure tool and rejects unknown methods', async t 
   assert.deepEqual(result.tools.map(tool => tool.name), ['configure']);
   assert.deepEqual(result.tools[0].inputSchema.required, ['projectDir']);
   assert.equal((await call('server/discover', {})).error.code, -32601);
+});
+
+test('only the Codex server offers the stage tool, never inside a routed CLI', async t => {
+  const env = fixture(t);
+  const names = async options => {
+    const { call, ready } = client(t, env, options);
+    await ready;
+    return (await call('tools/list', {})).result.tools.map(tool => tool.name);
+  };
+  assert.deepEqual(await names({ args: ['--codex'] }), ['configure', 'stage']);
+  assert.deepEqual(await names({}), ['configure']);
+  assert.deepEqual(await names({ args: ['--codex'], env: { AIPILOT_ROUTED_STAGE: '1' } }), ['configure']);
+  const { call, ready } = client(t, env, { args: ['--codex'] });
+  await ready;
+  const reply = await call('tools/call', { name: 'stage', arguments: { stage: 'dev-builder' } });
+  assert.match(reply.result.content[0].text, /No shared Codex TUI control/);
 });
 
 test('discovery announces progress before the form only when the caller provides a progress token', async t => {

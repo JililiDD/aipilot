@@ -64,7 +64,8 @@ function assertManifestsInSync() {
   }, 'Claude settings form server');
   assert.strictEqual(codexManifest.mcpServers, './.codex-plugin/mcp.json', 'Codex MCP config path');
   const codexServer = readJson('.codex-plugin/mcp.json').mcpServers.aipilot;
-  assert.deepStrictEqual([codexServer.command, codexServer.args, codexServer.cwd], ['node', [`./${server}`], './'], 'Codex settings form server');
+  assert.deepStrictEqual([codexServer.command, codexServer.args, codexServer.cwd], ['node', [`./${server}`, '--codex'], './'], 'Codex settings form server');
+  assert.deepStrictEqual(codexServer.env_vars, ['CODEX_HOME', 'AIPILOT_ROUTED_STAGE']);
   assert.ok(!Object.prototype.hasOwnProperty.call(claudeManifest, 'interface'), 'Claude manifest must not use Codex interface metadata');
   // Claude loads its mod by convention. Keep Codex from parsing Claude-only modules as Codex hooks.
   assert.deepStrictEqual(readJson('hooks/hooks.json'), { modules: ['./register.mjs'] });
