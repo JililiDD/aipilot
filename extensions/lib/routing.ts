@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import type { ExtensionContext, ModelRouteRequest } from '@earendil-works/pi-coding-agent';
 
-import { judges, resolveAssignment, stages, type Config, type Stage } from '../../skills/workflow-orchestrator/scripts/agent-config.ts';
+import { judges, resolveAssignment, stages, type Config, type Stage } from '../../skills/workflow-orchestrator/scripts/agent-config.mjs';
 export type StageState = { stage: Stage; workItem?: string; explicit: boolean };
 
 export function modelName(model: { provider: string; id: string }) {

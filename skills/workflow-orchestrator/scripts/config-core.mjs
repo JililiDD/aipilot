@@ -1,58 +1,85 @@
 // Pure configuration rules shared by every host. Callers own file access, so a host without Node can reuse them.
 
-export const stages = [
+export const stages = /** @type {const} */ ([
   'workflow-orchestrator', 'product-spec-builder', 'design-spec-builder',
   'dev-plan-builder', 'dev-builder', 'release-builder',
-] as const;
-export const judges = ['code-reviewer', 'arbiter'] as const;
-export const roles = ['default', ...stages, ...judges] as const;
-export const levels = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
-export type Stage = typeof stages[number];
-export type Role = typeof roles[number];
-export type Level = typeof levels[number];
-export type Mode = 'simple' | 'advanced';
-export type Assignment = { model: string; thinking?: Level };
-export type Config = {
-  mode?: Mode | 'inherit';
-  default?: Assignment;
-  stages?: Partial<Record<Stage, Assignment>>;
-  judges?: Partial<Record<typeof judges[number], Assignment>>;
-};
-export type Paths = { global: string; project?: string };
+]);
+export const judges = /** @type {const} */ (['code-reviewer', 'arbiter']);
+export const roles = /** @type {const} */ (['default', ...stages, ...judges]);
+export const levels = /** @type {const} */ (['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
+/** @typedef {typeof stages[number]} Stage */
+/** @typedef {typeof roles[number]} Role */
+/** @typedef {typeof levels[number]} Level */
+/** @typedef {'simple' | 'advanced'} Mode */
+/** @typedef {{ model: string; thinking?: Level }} Assignment */
+/**
+ * @typedef {object} Config
+ * @property {Mode | 'inherit'} [mode]
+ * @property {Assignment} [default]
+ * @property {Partial<Record<Stage, Assignment>>} [stages]
+ * @property {Partial<Record<typeof judges[number], Assignment>>} [judges]
+ */
+/** @typedef {{ global: string; project?: string }} Paths */
 
-export function modeOf(config: Config): Mode {
+/**
+ * @param {Config} config
+ * @returns {Mode}
+ */
+export function modeOf(config) {
   if (config.mode === 'inherit') return 'simple';
   // Configurations saved before the mode switch used per-role routing.
   const hasOverrides = Object.keys(config.stages ?? {}).length || Object.keys(config.judges ?? {}).length;
   return config.mode ?? (hasOverrides ? 'advanced' : 'simple');
 }
 
-export function getAssignment(config: Config, role: Role) {
+/**
+ * @param {Config} config
+ * @param {Role} role
+ */
+export function getAssignment(config, role) {
   return { ...config.stages, ...config.judges, default: config.default }[role];
 }
 
-export function resolveAssignment(config: Config, role: Role) {
+/**
+ * @param {Config} config
+ * @param {Role} role
+ */
+export function resolveAssignment(config, role) {
   return modeOf(config) === 'advanced' ? getAssignment(config, role) ?? config.default : config.default;
 }
 
-export function setAssignment(config: Config, role: Role, assignment?: Assignment) {
+/**
+ * @param {Config} config
+ * @param {Role} role
+ * @param {Assignment} [assignment]
+ */
+export function setAssignment(config, role, assignment) {
   if (role === 'default') config.default = assignment;
   else {
     const group = judges.some(name => name === role) ? 'judges' : 'stages';
-    const assignments: Partial<Record<Role, Assignment>> = config[group] ??= {};
+    const assignments = config[group] ??= {};
     if (assignment) assignments[role] = assignment;
     else delete assignments[role];
   }
 }
 
-function checkKeys(value: unknown, keys: readonly string[]): asserts value is Record<string, unknown> {
+/**
+ * @param {unknown} value
+ * @param {readonly string[]} keys
+ * @returns {asserts value is Record<string, unknown>}
+ */
+function checkKeys(value, keys) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Expected a JSON object');
   for (const key of Object.keys(value)) {
     if (!keys.includes(key)) throw new Error(`Unknown key: ${key}`);
   }
 }
 
-function checkAssignment(value: unknown): asserts value is Assignment {
+/**
+ * @param {unknown} value
+ * @returns {asserts value is Assignment}
+ */
+function checkAssignment(value) {
   checkKeys(value, ['model', 'thinking']);
   if (typeof value.model !== 'string' || !/^[^\s/]+\/\S+$/.test(value.model)) {
     throw new Error('Expected a provider/model ID');
@@ -62,22 +89,31 @@ function checkAssignment(value: unknown): asserts value is Assignment {
   }
 }
 
-export function parseConfig(config: unknown): Config {
+/**
+ * @param {unknown} config
+ * @returns {Config}
+ */
+export function parseConfig(config) {
   checkKeys(config, ['mode', 'default', 'stages', 'judges']);
   if (config.mode !== undefined && config.mode !== 'simple' && config.mode !== 'advanced' && config.mode !== 'inherit') {
     throw new Error('Expected simple, advanced or inherit');
   }
   if (config.default !== undefined) checkAssignment(config.default);
-  for (const group of ['stages', 'judges'] as const) {
+  for (const group of ['stages', 'judges']) {
     const assignments = config[group];
     if (assignments === undefined) continue;
     checkKeys(assignments, group === 'stages' ? stages : judges);
     for (const assignment of Object.values(assignments)) checkAssignment(assignment);
   }
-  return config as Config;
+  return config;
 }
 
-export function merge(global: Config, project: Config): Config {
+/**
+ * @param {Config} global
+ * @param {Config} project
+ * @returns {Config}
+ */
+export function merge(global, project) {
   return {
     ...global, ...project,
     ...(project.mode === 'inherit' ? { mode: modeOf(global) } : {}),
@@ -87,11 +123,13 @@ export function merge(global: Config, project: Config): Config {
   };
 }
 
-export function describe(assignment?: Assignment) {
+/** @param {Assignment} [assignment] */
+export function describe(assignment) {
   return assignment ? [assignment.model, assignment.thinking].filter(Boolean).join(' · ') : 'Current host';
 }
 
-export function status(config: Config) {
+/** @param {Config} config */
+export function status(config) {
   const mode = modeOf(config);
   const lines = [`AIPilot · ${mode}`, `Main agent: ${describe(config.default)}`];
   if (mode === 'advanced') {

@@ -3,28 +3,31 @@
 import { statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { createInterface } from 'node:readline';
-import { configPaths, loadConfig, readConfig, saveConfig, status, type Config } from './agent-config.ts';
-import { discover } from './agent-cli.ts';
-import {
-  applyChoices, basicsForm, effectiveMode, parseBasics, parseStages, parseThinking, selectedModels,
-  stagesForm, thinkingForm, type Basics, type CatalogEntry, type Form,
-} from './config-form.ts';
+import { configPaths, loadConfig, readConfig, saveConfig, status } from './agent-config.mjs';
+import { discover } from './agent-cli.mjs';
+/** @import { Form } from './config-form.mjs' */
+import { applyChoices, basicsForm, effectiveMode, parseBasics, parseStages, parseThinking, selectedModels, stagesForm, thinkingForm } from './config-form.mjs';
 
-type Message = { jsonrpc?: string; id?: number | string; method?: string; params?: any; result?: any; error?: any };
-type Answer = { action: 'accept' | 'decline' | 'cancel'; content?: unknown };
+/** @typedef {{ jsonrpc?: string; id?: number | string; method?: string; params?: any; result?: any; error?: any }} Message */
+/** @typedef {{ action: 'accept' | 'decline' | 'cancel'; content?: unknown }} Answer */
 
 const versions = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const maxAttempts = 3;
-let elicitation: { form?: unknown; url?: unknown } | undefined;
+/** @type {{ form?: unknown; url?: unknown } | undefined} */
+let elicitation;
 let sequence = 0;
-const pending = new Map<string, (message: Message) => void>();
+const pending = new Map();
 
-const send = (message: Message) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
-const text = (value: string, isError = false) => ({ content: [{ type: 'text', text: value }], ...(isError ? { isError } : {}) });
+const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
+const text = (value, isError = false) => ({ content: [{ type: 'text', text: value }], ...(isError ? { isError } : {}) });
 
-function request(method: string, params: unknown) {
+/**
+ * @param {string} method
+ * @param {unknown} params
+ */
+function request(method, params) {
   const id = `aipilot-${++sequence}`;
-  return new Promise<Message>(resolve => {
+  return new Promise(resolve => {
     pending.set(id, resolve);
     send({ id, method, params });
   });
@@ -36,7 +39,11 @@ function canShowForms() {
   return elicitation.form !== undefined || elicitation.url === undefined;
 }
 
-async function ask(form: Form): Promise<Answer> {
+/**
+ * @param {Form} form
+ * @returns {Promise<Answer>}
+ */
+async function ask(form) {
   const params = { ...(elicitation?.form !== undefined ? { mode: 'form' } : {}), ...form };
   const reply = await request('elicitation/create', params);
   const action = reply.result?.action;
@@ -44,7 +51,8 @@ async function ask(form: Form): Promise<Answer> {
 }
 
 // The server starts in the plugin directory, so the model supplies the project directory. Unverified paths fall back to global.
-function project(dir: unknown) {
+/** @param {unknown} dir */
+function project(dir) {
   if (typeof dir !== 'string' || !isAbsolute(dir)) return undefined;
   try {
     return statSync(dir).isDirectory() ? dir : undefined;
@@ -53,34 +61,35 @@ function project(dir: unknown) {
   }
 }
 
-async function edit(dir?: string) {
+/** @param {string} [dir] */
+async function edit(dir) {
   if (!canShowForms()) {
     return text('This host cannot show AIPilot settings forms. Use /aipilot-config in Claude Code or Pi, or the router commands in agent-routing.md.', true);
   }
   const paths = configPaths(dir);
   const global = readConfig(paths.global);
   const local = paths.project ? readConfig(paths.project) : undefined;
-  const catalog: CatalogEntry[] = await discover();
+  const catalog = await discover();
   const cancelled = text('AIPilot settings unchanged.');
 
-  let basics: Basics | undefined;
-  let error: string | undefined;
+  let basics;
+  let error;
   for (let attempt = 0; attempt < maxAttempts && !basics; attempt++) {
     const answer = await ask(basicsForm({ project: dir, global, local, catalog, error }));
     if (answer.action !== 'accept') return cancelled;
-    ({ basics, error } = parseBasics(answer.content, { project: dir, catalog }) as { basics?: Basics; error?: string });
+    ({ basics, error } = parseBasics(answer.content, { project: dir, catalog }));
   }
   if (!basics) return text(`AIPilot settings unchanged: ${error}`, true);
 
-  const target = basics.scope === 'global' ? paths.global : paths.project!;
-  const draft: Config = basics.scope === 'global' ? global : local ?? {};
+  const target = basics.scope === 'global' ? paths.global : paths.project;
+  const draft = basics.scope === 'global' ? global : local ?? {};
   let stages = {};
   if (effectiveMode(basics, global) === 'advanced') {
     const answer = await ask(stagesForm(draft, catalog, basics.scope === 'project' ? global : {}));
     if (answer.action !== 'accept') return cancelled;
     const parsed = parseStages(answer.content, catalog);
     if (parsed.error) return text(`AIPilot settings unchanged: ${parsed.error}`, true);
-    stages = parsed.choices!;
+    stages = parsed.choices;
   }
 
   const selected = selectedModels(basics.main, stages);
@@ -91,7 +100,7 @@ async function edit(dir?: string) {
     if (answer.action !== 'accept') return cancelled;
     const parsed = parseThinking(answer.content, selected, catalog);
     if (parsed.error) return text(`AIPilot settings unchanged: ${parsed.error}`, true);
-    thinking = parsed.thinking!;
+    thinking = parsed.thinking;
   }
 
   saveConfig(target, applyChoices(draft, { basics, stages, thinking }));
@@ -99,18 +108,27 @@ async function edit(dir?: string) {
   return text(`Saved ${scope} AIPilot settings.\n${status(loadConfig(paths))}`);
 }
 
-function shortcut(action: 'simple' | 'advanced', dir: string | undefined, scope: unknown) {
+/**
+ * @param {'simple' | 'advanced'} action
+ * @param {string | undefined} dir
+ * @param {unknown} scope
+ */
+function shortcut(action, dir, scope) {
   const global = scope === 'global';
   if (!global && !dir) return text('Pass the absolute project directory, or set scope to global.', true);
   const paths = configPaths(global ? undefined : dir);
-  const target = global ? paths.global : paths.project!;
+  const target = global ? paths.global : paths.project;
   const draft = readConfig(target);
   draft.mode = action;
   saveConfig(target, draft);
   return text(`Saved ${global ? 'global' : 'project'} AIPilot settings.\n${status(loadConfig(configPaths(dir)))}`);
 }
 
-async function call(name: string, args: any) {
+/**
+ * @param {string} name
+ * @param {any} args
+ */
+async function call(name, args) {
   if (name !== 'configure') return text(`Unknown tool: ${name}`, true);
   const dir = project(args?.projectDir);
   const action = args?.action ?? 'edit';
@@ -142,7 +160,8 @@ const tool = {
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
 };
 
-async function handle(message: Message) {
+/** @param {Message} message */
+async function handle(message) {
   if (message.id !== undefined && !message.method) {
     const resolve = pending.get(String(message.id));
     pending.delete(String(message.id));
@@ -171,7 +190,7 @@ async function handle(message: Message) {
 }
 
 createInterface({ input: process.stdin }).on('line', line => {
-  let message: Message;
+  let message;
   try {
     message = JSON.parse(line);
   } catch {

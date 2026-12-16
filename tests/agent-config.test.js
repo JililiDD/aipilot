@@ -5,7 +5,7 @@ const { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync, readFileSync,
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
 
-const router = resolve(__dirname, '../skills/workflow-orchestrator/scripts/aipilot-config.ts');
+const router = resolve(__dirname, '../skills/workflow-orchestrator/scripts/aipilot-config.mjs');
 
 // Only the temporary PATH is visible. No Pi installation or live credentials take part.
 function fixture(t) {

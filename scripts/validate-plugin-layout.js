@@ -57,7 +57,7 @@ function assertManifestsInSync() {
   assert.strictEqual(claudeManifest.displayName, 'AIPilot', 'Claude displayName');
   assert.strictEqual(claudeManifest.commands, './commands/', 'Claude commands');
   // The settings form server: Claude expands its plugin root, Codex resolves `./` paths from the plugin root.
-  const server = 'skills/workflow-orchestrator/scripts/config-server.ts';
+  const server = 'skills/workflow-orchestrator/scripts/config-server.mjs';
   assert.ok(fs.existsSync(path.join(root, server)), 'settings form server must exist');
   assert.deepStrictEqual(claudeManifest.mcpServers, {
     aipilot: { command: 'node', args: [`\${CLAUDE_PLUGIN_ROOT}/${server}`] },

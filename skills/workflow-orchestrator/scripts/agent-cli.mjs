@@ -3,26 +3,36 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { judges, levels, stages, type Assignment, type Role, type Stage } from './agent-config.ts';
-import { matchesCodexTurn } from './codex-turn.ts';
+/** @import { Assignment, Role, Stage } from './agent-config.mjs' */
+import { judges, levels, stages } from './agent-config.mjs';
+import { matchesCodexTurn } from './codex-turn.mjs';
 
-const agents = ['claude', 'codex', 'grok', 'agy', 'gemini'] as const;
-type Agent = typeof agents[number];
-type Entry = { model: string; thinking: string[] };
+const agents = /** @type {const} */ (['claude', 'codex', 'grok', 'agy', 'gemini']);
+/** @typedef {typeof agents[number]} Agent */
+/** @typedef {{ model: string; thinking: string[] }} Entry */
 const modelId = /^[a-zA-Z0-9][a-zA-Z0-9._:+/-]{0,199}$/;
 const sessionId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export type HostSession = { agent: Agent; id: string };
+/** @typedef {{ agent: Agent; id: string }} HostSession */
 
 // Claude Code passes its session ID explicitly. Codex exposes its thread ID to tools.
 // Do not trust CODEX_THREAD_ID inside Claude Code, where it may leak from a parent shell.
-export function hostSession(claudeSession?: string): HostSession | undefined {
+/**
+ * @param {string} [claudeSession]
+ * @returns {HostSession | undefined}
+ */
+export function hostSession(claudeSession) {
   if (claudeSession && sessionId.test(claudeSession)) return { agent: 'claude', id: claudeSession };
   const thread = process.env.CODEX_THREAD_ID;
   return process.env.CLAUDECODE !== '1' && thread && sessionId.test(thread) ? { agent: 'codex', id: thread } : undefined;
 }
 
 // Never relay authentication diagnostics, environment variables or raw initialization messages to the host.
-function invoke(agent: Agent, args: string[], input = '', execution = false): Promise<string> {
+/**
+ * @param {Agent} agent
+ * @param {string[]} args
+ * @returns {Promise<string>}
+ */
+function invoke(agent, args, input = '', execution = false) {
   return new Promise((resolve, reject) => {
     const child = execFile(agent, args, {
       cwd: execution ? process.cwd() : homedir(), encoding: 'utf8', shell: false,
@@ -32,18 +42,28 @@ function invoke(agent: Agent, args: string[], input = '', execution = false): Pr
       if (error) return reject(new Error(`${agent} ${execution ? 'execution' : 'discovery'} failed (${error.code ?? 'timeout'}).`));
       resolve((agent === 'codex' && args[0] === 'login' ? stdout + stderr : stdout).trim());
     });
-    child.stdin?.on('error', (error: NodeJS.ErrnoException) => { if (error.code !== 'EPIPE') reject(error); });
+    child.stdin?.on('error', error => { if (!('code' in error) || error.code !== 'EPIPE') reject(error); });
     child.stdin?.end(input);
   });
 }
 
-function entry(agent: Agent, id: unknown, efforts: unknown = []): Entry[] {
+/**
+ * @param {Agent} agent
+ * @param {unknown} id
+ * @param {unknown} efforts
+ * @returns {Entry[]}
+ */
+function entry(agent, id, efforts = []) {
   if (typeof id !== 'string' || !modelId.test(id)) return [];
   const thinking = levels.filter(level => Array.isArray(efforts) && efforts.includes(level));
   return [{ model: `${agent}/${id}`, thinking }];
 }
 
-async function catalog(agent: Agent): Promise<Entry[]> {
+/**
+ * @param {Agent} agent
+ * @returns {Promise<Entry[]>}
+ */
+async function catalog(agent) {
   if (agent === 'claude') {
     if (JSON.parse(await invoke(agent, ['auth', 'status', '--json'])).loggedIn !== true) return [];
     const request = { type: 'control_request', request_id: 'aipilot-models', request: { subtype: 'initialize' } };
@@ -53,7 +73,7 @@ async function catalog(agent: Agent): Promise<Entry[]> {
     for (const line of output.split('\n')) {
       const message = JSON.parse(line);
       if (message.type !== 'control_response' || message.response?.request_id !== request.request_id) continue;
-      return message.response.response.models.flatMap((m: { value: string; supportedEffortLevels?: string[] }) =>
+      return message.response.response.models.flatMap((m) =>
         entry(agent, m.value, m.supportedEffortLevels));
     }
     return [];
@@ -62,7 +82,7 @@ async function catalog(agent: Agent): Promise<Entry[]> {
     if (!/^Logged in\b/m.test(await invoke(agent, ['login', 'status']))) return [];
     const home = process.env.CODEX_HOME || join(homedir(), '.codex');
     const data = JSON.parse(readFileSync(join(home, 'models_cache.json'), 'utf8'));
-    return data.models.flatMap((m: { slug: string; visibility: string; supported_reasoning_levels?: { effort: string }[] }) =>
+    return data.models.flatMap((m) =>
       m.visibility === 'list' ? entry(agent, m.slug, m.supported_reasoning_levels?.map(item => item.effort)) : []);
   }
   if (agent === 'grok') {
@@ -82,7 +102,7 @@ async function catalog(agent: Agent): Promise<Entry[]> {
   if (!/\bstatus\b/.test(await invoke(agent, ['auth', '--help']))) return [];
   if (!/^Logged in\b/im.test(await invoke(agent, ['auth', 'status']))) return [];
   const models = JSON.parse(await invoke(agent, ['--list-models', '--output-format', 'json']));
-  return models.flatMap((m: { modelId: string }) => entry(agent, m.modelId));
+  return models.flatMap((m) => entry(agent, m.modelId));
 }
 
 export async function discover() {
@@ -90,7 +110,8 @@ export async function discover() {
   return catalogs.flat();
 }
 
-export async function validate(assignment: Assignment) {
+/** @param {Assignment} assignment */
+export async function validate(assignment) {
   const agent = agents.find(name => assignment.model.startsWith(`${name}/`));
   if (!agent) throw new Error('Unknown CLI agent.');
   const models = await catalog(agent).catch(() => []);
@@ -102,20 +123,30 @@ export async function validate(assignment: Assignment) {
 }
 
 // The caller supplies capabilities, not a model or a preferred strategy. Never resume a live host's ID.
-export function stageRoute(role: Role, assignment?: Assignment, host?: HostSession, claudeStep = false) {
+/**
+ * @param {Role} role
+ * @param {Assignment} [assignment]
+ * @param {HostSession} [host]
+ */
+export function stageRoute(role, assignment, host, claudeStep = false) {
   if (role === 'default') throw new Error('Choose an AIPilot stage.');
   const judge = judges.some(name => name === role);
-  if (!assignment) return { context: judge ? 'fresh judge' : 'current host' } as const;
+  if (!assignment) return { context: judge ? 'fresh judge' : 'current host' };
   const agent = agents.find(name => assignment.model.startsWith(`${name}/`));
   if (!agent || !modelId.test(assignment.model.slice(agent.length + 1))) throw new Error('Invalid CLI model.');
   const context = judge ? 'document handoff'
     : agent === 'codex' && host?.agent === 'codex' && matchesCodexTurn(host.id, assignment) ? 'current host'
     : claudeStep && agent === 'claude' ? 'native step'
     : host?.agent === agent ? 'forked host session' : 'document handoff';
-  return { context, ...assignment } as const;
+  return { context, ...assignment };
 }
 
-function stagePrompt(role: Role, task: string, write: boolean, fork = false) {
+/**
+ * @param {Role} role
+ * @param {string} task
+ * @param {boolean} write
+ */
+function stagePrompt(role, task, write, fork = false) {
   if (process.env.AIPILOT_ROUTED_STAGE) throw new Error('Nested stage routing is disabled.');
   if (!task.trim() || task.length > 64_000) throw new Error('Supply a bounded handoff on stdin (1–64000 characters).');
   if (write && (judges.some(name => name === role) || role === 'release-builder')) {
@@ -132,15 +163,26 @@ function stagePrompt(role: Role, task: string, write: boolean, fork = false) {
   ].join('\n');
 }
 
-function codexArgs(id: string, effort: Assignment['thinking'], write: boolean, mode: 'managed' | 'handoff', fork?: string) {
+/**
+ * @param {string} id
+ * @param {Assignment['thinking']} effort
+ * @param {boolean} write
+ * @param {'managed' | 'handoff'} mode
+ * @param {string} [fork]
+ */
+function codexArgs(id, effort, write, mode, fork) {
   return ['exec', ...(mode === 'handoff' && !fork ? ['--ephemeral'] : []),
     '--sandbox', write ? 'workspace-write' : 'read-only', ...(fork ? ['fork', fork] : []),
     '--model', id, ...(effort ? ['-c', `model_reasoning_effort="${effort}"`] : [])];
 }
 
 // Do not pass tool output or a partial assistant message off as a completed turn.
-function completedTurn(output: string, thread?: string) {
-  let started: string | undefined;
+/**
+ * @param {string} output
+ * @param {string} [thread]
+ */
+function completedTurn(output, thread) {
+  let started;
   let completed = false;
   let report = '';
   for (const row of output.split('\n')) {
@@ -163,8 +205,13 @@ function completedTurn(output: string, thread?: string) {
 }
 
 // A caller owns one sequential stream, never an existing interactive thread. Keep its ID in memory only.
-export async function* codexTurns(lines: AsyncIterable<string>, resolve: (stage: Stage) => Assignment | undefined, allowWrite: boolean) {
-  let thread: string | undefined;
+/**
+ * @param {AsyncIterable<string>} lines
+ * @param {(stage: Stage) => Assignment | undefined} resolve
+ * @param {boolean} allowWrite
+ */
+export async function* codexTurns(lines, resolve, allowWrite) {
+  let thread;
   for await (const line of lines) {
     let input;
     try { input = JSON.parse(line); } catch { throw new Error('Expected one JSON object per Codex turn.'); }
@@ -186,9 +233,16 @@ export async function* codexTurns(lines: AsyncIterable<string>, resolve: (stage:
   }
 }
 
-export async function runStage(role: Role, assignment: Assignment, task: string, write: boolean, host?: HostSession) {
+/**
+ * @param {Role} role
+ * @param {Assignment} assignment
+ * @param {string} task
+ * @param {boolean} write
+ * @param {HostSession} [host]
+ */
+export async function runStage(role, assignment, task, write, host) {
   const { context } = stageRoute(role, assignment, host);
-  const fork = context === 'forked host session' ? host!.id : undefined;
+  const fork = context === 'forked host session' ? host.id : undefined;
   const prompt = stagePrompt(role, task, write, !!fork);
   if (context === 'current host') throw new Error('Stage belongs to the current host. No work ran. Recheck resolve.');
   const { agent, id } = await validate(assignment);

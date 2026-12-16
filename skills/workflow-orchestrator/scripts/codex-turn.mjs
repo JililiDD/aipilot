@@ -3,16 +3,17 @@
 import { closeSync, fstatSync, openSync, readdirSync, readSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
-import type { Assignment } from './config-core.ts';
+/** @import { Assignment } from './config-core.mjs' */
 
 // UUIDv7 identifies the creation day, even for a session resumed months later. Do not search history.
-function rollout(thread: string) {
+/** @param {string} thread */
+function rollout(thread) {
   const home = process.env.CODEX_HOME || join(homedir(), '.codex');
   if (!isAbsolute(home) || thread[14] !== '7') return;
   const date = new Date(parseInt(thread.replaceAll('-', '').slice(0, 12), 16));
-  const pad = (n: number) => String(n).padStart(2, '0');
+  const pad = (n) => String(n).padStart(2, '0');
   // The writer may have used a different timezone. Never guess between duplicate matches.
-  const matches: string[] = [];
+  const matches = [];
   for (const offset of [0, -1, 1]) {
     const day = new Date(date);
     day.setDate(day.getDate() + offset);
@@ -30,14 +31,25 @@ function rollout(thread: string) {
   if (matches.length === 1) return matches[0];
 }
 
-function readRange(fd: number, offset: number, size: number) {
+/**
+ * @param {number} fd
+ * @param {number} offset
+ * @param {number} size
+ */
+function readRange(fd, offset, size) {
   const buffer = Buffer.alloc(size);
   if (readSync(fd, buffer, 0, size, offset) !== size) throw new Error('Incomplete Codex metadata.');
   return buffer.toString('utf8');
 }
 
 // Inspect bounded local records only. Never return, log, cache or relay transcript contents.
-function matchesTurn(fd: number, thread: string, call: string, assignment: Assignment) {
+/**
+ * @param {number} fd
+ * @param {string} thread
+ * @param {string} call
+ * @param {Assignment} assignment
+ */
+function matchesTurn(fd, thread, call, assignment) {
   const { size } = fstatSync(fd);
   const header = JSON.parse(readRange(fd, 0, Math.min(size, 64 * 1024)).split('\n', 1)[0]);
   const meta = header.payload;
@@ -48,7 +60,7 @@ function matchesTurn(fd: number, thread: string, call: string, assignment: Assig
   const lines = readRange(fd, offset, size - offset).trimEnd().split('\n');
   if (offset) lines.shift(); // An incomplete first record cannot establish a turn boundary.
   let found = false;
-  let turn: string | undefined;
+  let turn;
   for (const line of lines.reverse()) {
     const { type, payload, timestamp } = JSON.parse(line);
     if (type === 'response_item' && payload.call_id === call) {
@@ -75,7 +87,12 @@ function matchesTurn(fd: number, thread: string, call: string, assignment: Assig
   return false;
 }
 
-export function matchesCodexTurn(thread: string, assignment: Assignment): boolean {
+/**
+ * @param {string} thread
+ * @param {Assignment} assignment
+ * @returns {boolean}
+ */
+export function matchesCodexTurn(thread, assignment) {
   const { CODEX_TOOL_CALL_ID: call, CODEX_SESSION_ID: session } = process.env;
   if (!call || (session && session !== thread)) return false;
   try {

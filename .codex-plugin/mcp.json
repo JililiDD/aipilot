@@ -2,7 +2,7 @@
   "mcpServers": {
     "aipilot": {
       "command": "node",
-      "args": ["./skills/workflow-orchestrator/scripts/config-server.ts"],
+      "args": ["./skills/workflow-orchestrator/scripts/config-server.mjs"],
       "cwd": "./",
       "tool_timeout_sec": 1800
     }

@@ -23,7 +23,7 @@
     "aipilot": {
       "command": "node",
       "args": [
-        "${CLAUDE_PLUGIN_ROOT}/skills/workflow-orchestrator/scripts/config-server.ts"
+        "${CLAUDE_PLUGIN_ROOT}/skills/workflow-orchestrator/scripts/config-server.mjs"
       ]
     }
   }

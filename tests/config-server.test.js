@@ -7,7 +7,7 @@ const { createInterface } = require('node:readline');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
 
-const server = resolve(__dirname, '../skills/workflow-orchestrator/scripts/config-server.ts');
+const server = resolve(__dirname, '../skills/workflow-orchestrator/scripts/config-server.mjs');
 
 // A synthetic home and PATH: two signed-in CLIs, no live credentials.
 function fixture(t) {

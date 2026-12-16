@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { getSupportedThinkingLevels, StringEnum } from '@earendil-works/pi-ai';
 import { CONFIG_DIR_NAME, getAgentDir, type ExtensionAPI, type ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
-import { levels, modeOf, stages, type Config } from '../skills/workflow-orchestrator/scripts/agent-config.ts';
+import { levels, modeOf, stages, type Config } from '../skills/workflow-orchestrator/scripts/agent-config.mjs';
 import { editConfig, loadConfig, quickConfig } from './lib/config.ts';
 import { configureJudge, requireModel, route, type StageState } from './lib/routing.ts';
 

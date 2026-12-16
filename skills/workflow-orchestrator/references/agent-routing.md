@@ -1,6 +1,6 @@
 # Agent routing outside Pi
 
-Use the installed `workflow-orchestrator` directory, never a project copy. Here, `router` means `node <workflow-orchestrator>/scripts/aipilot-config.ts`. Run it from the project root with Node 22.18 or newer. Do not download Pi, install a CLI or read credential files.
+Use the installed `workflow-orchestrator` directory, never a project copy. Here, `router` means `node <workflow-orchestrator>/scripts/aipilot-config.mjs`. Run it from the project root with Node 18 or newer. Do not download Pi, install a CLI or read credential files.
 
 ## Configuration
 

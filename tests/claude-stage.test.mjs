@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from '../hooks/register.mjs';
-import { stages } from '../skills/workflow-orchestrator/scripts/config-core.ts';
+import { stages } from '../skills/workflow-orchestrator/scripts/config-core.mjs';
 
 const native = { context: 'native step', model: 'claude/sonnet', thinking: 'low' };
 const base = { turnId: 'one', model: 'haiku', effort: 'medium', messageCount: 5 };
@@ -45,7 +45,7 @@ test('Claude rewrites the next and later steps in place until the next declarati
   assert.deepEqual(Object.keys(app.tools[0].inputSchema.properties), ['stage']);
   assert.equal(await app.step(), base);
   assert.match((await app.enter()).result, /same session/);
-  assert.deepEqual(app.calls, [['node', '/plugin with spaces/skills/workflow-orchestrator/scripts/aipilot-config.ts', 'resolve', 'dev-builder', '--claude-step']]);
+  assert.deepEqual(app.calls, [['node', '/plugin with spaces/skills/workflow-orchestrator/scripts/aipilot-config.mjs', 'resolve', 'dev-builder', '--claude-step']]);
   assert.deepEqual(await app.step(), { ...base, model: 'sonnet', effort: 'low' });
   const compacted = { ...base, messageCount: 1 };
   assert.equal((await app.step(compacted)).model, 'sonnet');

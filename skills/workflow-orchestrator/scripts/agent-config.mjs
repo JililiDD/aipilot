@@ -2,12 +2,17 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { merge, parseConfig, type Config, type Paths } from './config-core.ts';
+/** @import { Config, Paths } from './config-core.mjs' */
+import { merge, parseConfig } from './config-core.mjs';
 
-export * from './config-core.ts';
+export * from './config-core.mjs';
 
 // Project settings stay outside the checkout. Cloning a repository cannot opt users into a different provider.
-export function configPaths(project?: string): Paths {
+/**
+ * @param {string} [project]
+ * @returns {Paths}
+ */
+export function configPaths(project) {
   const root = join(homedir(), '.aipilot');
   const global = join(root, 'agents.json');
   if (!project) return { global };
@@ -15,7 +20,11 @@ export function configPaths(project?: string): Paths {
   return { global, project: join(root, 'projects', `${projectId}.json`) };
 }
 
-export function readConfig(path: string): Config {
+/**
+ * @param {string} path
+ * @returns {Config}
+ */
+export function readConfig(path) {
   try {
     return parseConfig(JSON.parse(readFileSync(path, 'utf8')));
   } catch (error) {
@@ -24,11 +33,16 @@ export function readConfig(path: string): Config {
   }
 }
 
-export function loadConfig(paths: Paths) {
+/** @param {Paths} paths */
+export function loadConfig(paths) {
   return merge(readConfig(paths.global), paths.project ? readConfig(paths.project) : {});
 }
 
-export function saveConfig(path: string, config: Config) {
+/**
+ * @param {string} path
+ * @param {Config} config
+ */
+export function saveConfig(path, config) {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const tempPath = `${path}.${randomUUID()}.tmp`;
   try {

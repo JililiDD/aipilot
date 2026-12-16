@@ -18,7 +18,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const repo = path.resolve(__dirname, '..');
-const router = path.join(repo, 'skills/workflow-orchestrator/scripts/aipilot-config.ts');
+const router = path.join(repo, 'skills/workflow-orchestrator/scripts/aipilot-config.mjs');
 const skills = path.join(repo, 'skills');
 const configRoot = path.join(os.homedir(), '.aipilot');
 const marker = 'LIVE ROUTING TEST';

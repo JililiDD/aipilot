@@ -2,7 +2,7 @@ import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 import {
   describe, getAssignment, levels, loadConfig, merge, modeOf, readConfig, roles, saveConfig,
   setAssignment, status, type Config, type Mode, type Paths, type Role,
-} from '../../skills/workflow-orchestrator/scripts/agent-config.ts';
+} from '../../skills/workflow-orchestrator/scripts/agent-config.mjs';
 import { availableModels, modelName, requireModel } from './routing.ts';
 
 export { loadConfig };

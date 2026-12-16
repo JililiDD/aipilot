@@ -30,10 +30,10 @@ export function register(on) {
     if (active.pending) return { deny: 'Declare one stage at a time. Stop.' };
     active.pending = true;
     try {
-      const router = `${$.plugin.root}/skills/workflow-orchestrator/scripts/aipilot-config.ts`;
+      const router = `${$.plugin.root}/skills/workflow-orchestrator/scripts/aipilot-config.mjs`;
       const response = await $.process.run(['node', router, 'resolve', e.stage, '--claude-step']);
       if (active !== turn) return { deny: 'The AIPilot turn ended. Stop.' };
-      if (response.exitCode !== 0) return { deny: 'AIPilot route unavailable. Check settings, login and Node 22.18+. Stop; do not retry under another model.' };
+      if (response.exitCode !== 0) return { deny: 'AIPilot route unavailable. Check settings, login and Node 18+. Stop; do not retry under another model.' };
       const route = JSON.parse(response.stdout);
       if (route.context === 'document handoff') {
         active.route = undefined;

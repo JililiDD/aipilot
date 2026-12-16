@@ -1,20 +1,23 @@
 import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
-import {
-  configPaths, levels, loadConfig, modeOf, readConfig, resolveAssignment, roles, saveConfig,
-  setAssignment, status, type Assignment,
-} from './agent-config.ts';
-import { codexTurns, discover, hostSession, runStage, stageRoute, validate } from './agent-cli.ts';
+/** @import { Assignment } from './agent-config.mjs' */
+import { configPaths, levels, loadConfig, modeOf, readConfig, resolveAssignment, roles, saveConfig, setAssignment, status } from './agent-config.mjs';
+import { codexTurns, discover, hostSession, runStage, stageRoute, validate } from './agent-cli.mjs';
 
 const paths = configPaths(process.cwd());
 
-function parseRole(value: string) {
+/** @param {string} value */
+function parseRole(value) {
   const role = roles.find(name => name === value);
   if (!role) throw new Error(`Choose a role: ${roles.join(', ')}`);
   return role;
 }
 
-function parseModel(value: string): Assignment | undefined {
+/**
+ * @param {string} value
+ * @returns {Assignment | undefined}
+ */
+function parseModel(value) {
   if (value === 'inherit') return undefined;
   const [model, effort, ...extra] = value.split('@');
   const thinking = levels.find(level => level === effort);
@@ -22,11 +25,12 @@ function parseModel(value: string): Assignment | undefined {
   return { model, thinking };
 }
 
-async function main(args: string[]) {
+/** @param {string[]} args */
+async function main(args) {
   const global = args[0] === '--global';
   if (global) args.shift();
   const [command, ...params] = args;
-  const target = global ? paths.global : paths.project!;
+  const target = global ? paths.global : paths.project;
   const config = loadConfig(paths);
   if (!command || command === 'models') {
     return { mode: modeOf(config), settings: config, roles, models: await discover() };
@@ -52,14 +56,14 @@ async function main(args: string[]) {
     const role = parseRole(name);
     const assignment = resolveAssignment(config, role);
     const route = stageRoute(role, assignment, native ? undefined : hostSession(id), native);
-    if (route.context === 'native step') await validate(assignment!);
+    if (route.context === 'native step') await validate(assignment);
     return route;
   }
   if (command === 'run') {
     const [name, expected, ...flags] = params;
     const role = parseRole(name);
     let write = false;
-    let session: string | undefined;
+    let session;
     while (flags.length) {
       const flag = flags.shift();
       if (flag === '--write' && !write) write = true;
