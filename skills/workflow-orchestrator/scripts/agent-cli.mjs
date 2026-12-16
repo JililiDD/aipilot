@@ -191,11 +191,13 @@ function codexArgs(id, effort, write, mode, fork) {
  */
 function completedTurn(output, thread) {
   let started;
+  let inTurn = false;
   let completed = false;
   let report = '';
   for (const row of output.split('\n')) {
     let event;
     try { event = JSON.parse(row); } catch { throw new Error('Invalid Codex event.'); }
+    if (typeof event?.type !== 'string') throw new Error('Invalid Codex event.');
     if (event.type === 'thread.started') {
       if (started || typeof event.thread_id !== 'string' || !sessionId.test(event.thread_id) ||
           event.thread_id === process.env.CODEX_THREAD_ID || (thread && thread !== event.thread_id)) {
@@ -205,10 +207,20 @@ function completedTurn(output, thread) {
     }
     if (event.type === 'turn.failed' || event.type === 'error') throw new Error('Codex turn failed.');
     if (!started || completed) throw new Error('Unexpected Codex event order.');
+    // Codex 0.178 reports a model change on resume as a warning before turn.started.
+    if (event.type === 'item.completed' && event.item?.type === 'error') {
+      if (event.item.severity === 'warning') continue;
+      throw new Error('Codex turn failed.');
+    }
+    if (event.type === 'turn.started') {
+      if (inTurn) throw new Error('Duplicate Codex turn.');
+      inTurn = true;
+    }
+    if (!inTurn && event.type !== 'thread.started') throw new Error('Missing Codex turn start.');
     if (event.type === 'item.completed' && event.item?.type === 'agent_message') report = event.item.text;
     if (event.type === 'turn.completed') completed = true;
   }
-  if (!started || !completed || !report?.trim()) throw new Error('Incomplete Codex turn. Check the workspace before retrying.');
+  if (!started || !completed || typeof report !== 'string' || !report.trim()) throw new Error('Incomplete Codex turn.');
   return { thread: started, report };
 }
 
@@ -233,8 +245,14 @@ export async function* codexTurns(lines, resolve, allowWrite) {
     const { id } = await validate(assignment);
     const args = [...codexArgs(id, assignment.thinking, !!input.write, 'managed'), '--json'];
     if (thread) args.push('resume', thread);
-    const output = await invoke('codex', [...args, '-'], prompt + '\n', true);
-    const result = completedTurn(output, thread);
+    let result;
+    try {
+      const output = await invoke('codex', [...args, '-'], prompt + '\n', true);
+      result = completedTurn(output, thread);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'Codex execution failed.';
+      throw new Error(`${reason} Controller stopped. Check the workspace for partial writes before retrying.`);
+    }
     const context = thread ? 'resumed owned thread' : 'new owned thread';
     thread = result.thread;
     yield { stage, context, model: assignment.model, report: result.report };

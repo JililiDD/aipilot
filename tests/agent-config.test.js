@@ -199,9 +199,15 @@ function controlledCodex(t) {
     const emit = event => console.log(JSON.stringify(event));
     const broken = process.env.BROKEN;
     const id = broken === 'mismatch' && args.includes('resume') ? '01a27a8b-9448-7672-89aa-90fd6e0d9183' : '${thread}';
+    if (broken === 'exit') { console.error('private diagnostics'); process.exit(3); }
+    if (broken === 'malformed') { console.log('private event'); process.exit(); }
     emit({ type: 'thread.started', thread_id: id });
-    emit({ type: 'turn.started' });
-    emit({ type: 'item.completed', item: { type: 'agent_message', text: 'report' } });
+    if (args.includes('resume') || broken === 'fatal') {
+      emit({ type: 'item.completed', item: { type: 'error', severity: broken === 'fatal' ? 'error' : 'warning', message: 'private diagnostic' } });
+    }
+    if (broken !== 'missing-start') emit({ type: 'turn.started' });
+    if (broken === 'duplicate-start') emit({ type: 'turn.started' });
+    emit({ type: 'item.completed', item: { type: 'agent_message', text: broken === 'bad-report' ? {} : 'report' } });
     if (broken !== 'incomplete') emit({ type: broken === 'error' ? 'turn.failed' : 'turn.completed' });
   `);
   run('advanced default=codex/reader dev-builder=codex/writer@high');
@@ -243,6 +249,18 @@ test('a failed or inconsistent Codex turn terminates the stream without retrying
     const before = calls().length;
     assert.match(run('codex-session', { input, env, fail: true }), /Codex (thread|turn)/);
     assert.equal(calls().length - before, env.BROKEN === 'mismatch' ? 2 : 1);
+  }
+});
+
+test('an abnormal controller exit warns about partial writes and never exposes untrusted output or continues', t => {
+  const { run, calls } = controlledCodex(t);
+  const input = lines({ stage: 'dev-builder', write: true }, { stage: 'product-spec-builder' });
+  for (const BROKEN of ['exit', 'malformed', 'missing-start', 'duplicate-start', 'bad-report', 'incomplete', 'error', 'fatal']) {
+    const before = calls().length;
+    const error = run('codex-session --write', { input, env: { BROKEN }, fail: true });
+    assert.match(error, /partial writes.*before retrying/i);
+    assert.doesNotMatch(error, /private|TypeError|\.trim/);
+    assert.equal(calls().length - before, 1);
   }
 });
 
