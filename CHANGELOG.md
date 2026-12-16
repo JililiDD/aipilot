@@ -3,43 +3,54 @@
 All notable changes to AIPilot are documented here. Releases follow Semantic
 Versioning.
 
+## [2.10.0] - 2026-12-16
+
+### Added
+
+- `/aipilot-config` opens a shared MCP settings form in supported hosts. Users choose scope, mode, agents, models and supported thinking levels. In Codex, use `$aipilot-config`.
+- Claude Code and Codex can route stages through the shared `aipilot` MCP server. Claude Code can switch models within the current session.
+- Codex TUI same-session model switching is experimental and off by default. Enable **Codex TUI model switch** in `$aipilot-config` to use it.
+- Experimental `codex-session` lets an external controller switch models between completed turns in a thread it started.
+
+### Changed
+
+- Configuration logic is shared across the form, router and Pi extension. The router and MCP server ship as Node-compatible JavaScript modules.
+- Codex stage routing uses the model metadata attached to tool calls. It continues in the current session when the model and requested effort match. Otherwise, it forks or hands off a scoped task.
+- The optional Codex TUI switch uses Codex's experimental local app-server interface. It restores the previous model settings after a stage.
+- Claude Code re-reads settings at stage declarations and resolves the default model from its CLI catalog.
+
+### Fixed
+
+- Codex session lookup handles symlinked workspaces and adjacent session dates.
+- Controlled Codex turns stop on incomplete or failed results. The TUI follow-up verifies its model from Codex metadata instead of relying on another model tool call.
+- The TUI switch cancels on interruption, queued user input or configuration changes. It does not retry automatically.
+
+### Known limitations
+
+- The experimental Codex TUI switch depends on a shared app-server interface. Embedded TUI sessions, Codex Desktop, IDE extensions and `codex exec` use the regular router instead.
+- A narrow race remains possible if new user input arrives as a follow-up turn starts. If verification fails, routing stops without retrying.
+- Cross-provider handoffs contain scoped instructions, not the full conversation. Forked work returns its report and file changes, not its intermediate reasoning.
+- The form and router require Node.js 18 or later. Antigravity uses the orchestrator's configuration steps. Grok's live form was not tested.
+
+### Verification performed
+
+- 309 Node tests, plugin layout validation and release preflight passed. The routing tests also passed on Node 18 and 20.
+- A live Codex 0.178.0 TUI subscription test switched Luna → Terra → Luna at low effort in one unforked session. Each model recalled information available only in the preceding model's turn. Defaults were restored and the queue stayed empty.
+- With the experimental switch off, a live Codex TUI call returned a fork route without connecting to the control socket.
+- A Claude Code subscription run passed 13 routing checks, including model switching, fork isolation and scoped handoffs.
+
+### Upgrade notes
+
+- No settings migration is required. The Codex TUI switch is off by default.
+- To roll back, reinstall v2.9.1.
+
 ## [Unreleased]
 
 ### Added
 
-- `/aipilot-config` opens a settings form in hosts that support MCP forms. The model only opens the form and passes the working directory. The user chooses scope, mode, the main agent, per-stage models and supported thinking levels. Nothing is saved until the last step. In Codex, type `$aipilot-config`.
-- A local stdio MCP server, `aipilot`, backs the form. Claude Code, Codex and Grok load it from the plugin.
-- Claude Code can switch the main model on the next request after an AIPilot stage declaration, within the same turn and session. Subagents are excluded. The override ends with the turn.
-- Codex has an AIPilot `stage` tool. It keeps the thread when the active model and any requested effort match, using model details that Codex attaches to the call. Otherwise it routes to a fork or a document handoff.
-- Experimental, off by default: turn on **Codex TUI model switch** in `$aipilot-config` to switch models within the same thread in the Codex terminal UI. With Codex's step model switching enabled, it changes the current turn. Otherwise it ends the turn with an `AIPilot →` line and starts one follow-up turn on the stage model, then restores the user's defaults. Interruption, new or queued user input, or a settings change cancels the switch without retrying.
-- Experimental `codex-session` lets external controllers switch models between completed turns of a thread they start. It rejects caller-supplied thread IDs and stops on malformed, incomplete or failed turns. Check for partial writes before retrying.
-
 ### Changed
 
-- The `aipilot-config` command is now a skill, so Codex can invoke it. Hosts without the settings tool fall back to the orchestrator's configuration steps.
-- Configuration rules live in a host-neutral module shared by the router, the form and Pi.
-- `resolve` selects the effective stage assignment and context strategy. Codex explicitly ignores the Claude-only hooks module.
-- Interactive Codex skips redundant main-stage forks when a local session record confirms the active tool call, workspace, model and any requested effort. It compares real paths and checks adjacent creation dates for timezone differences. Judges remain isolated.
-- The router and local MCP server now ship as plain JavaScript modules. No TypeScript loader is needed. Clients that request progress see a message during discovery. Select an existing model again to edit its thinking level.
-- Claude Code re-reads settings at each declaration, reuses successful checks for up to 60 seconds per stage and resolves `claude/default` from the CLI catalog before switching.
-
-### Known limitations
-
-- The form and router need Node.js 18 or later on `PATH`. Use a supported LTS release. Without Node, the host may report an MCP startup error even before you open the form.
-- The server cannot see the host's working directory, so the model passes it. The form shows the path for the user to confirm.
-- The Codex TUI switch uses Codex's experimental shared app-server interface. Embedded TUI sessions, Codex Desktop, IDE extensions and `codex exec` fall back to the router. Codex asks once to allow the `stage` tool.
-- Claude Code can retain the original turn effort despite a step override. Without mod support, Claude Code retains the fork path. Interactive Codex uses a fork to change models or when a match cannot be verified. It cannot drive its own active turn.
-- Antigravity does not load the plugin's MCP server, so it uses the orchestrator's configuration steps. Grok loads the server, but its form was not tested with a live model.
-
-### Verification performed
-
-- Live Claude Code and Codex runs saved project settings through the form. Codex app-server calls showed sequential forms and an answer after 130 seconds without a timeout.
-- Real CLI clients against local mock endpoints switched models and back, retaining earlier messages in one Claude Code session and one controlled Codex thread. An isolated Claude Code marketplace install resolved the default alias, showed discovery progress and saved a thinking-level change after the form stayed open for over two minutes.
-- A real Codex 0.178.0 TUI against a local mock endpoint switched Luna → Terra → Luna in one thread and context window, with no fork. Defaults were restored and the queue stayed empty. Interruption and queued user input cancelled the switch.
-- A live Codex 0.178.0 TUI subscription run with the switch on went from Luna to Terra and back to Luna, all at low effort, in one unforked session. Terra recalled a code word from the first turn. Luna then recalled a word that only Terra had generated. Defaults were restored and the queue stayed empty. With the switch off, the same call returned a fork route without opening the control socket.
-- The first live run showed that a model can skip a repeated stage declaration. The follow-up turn is now verified from Codex's call metadata, not from an extra model call.
-- A Claude Code subscription run passed 13 checks, including Haiku → Sonnet → Haiku with recall in both directions, fork isolation, scoped writes and handoff without a session ID.
-- A live Codex subscription run confirmed Luna → Terra → Luna in one controlled thread. Terra recalled the first random code and Luna recalled both codes without either appearing in the final prompt.
+### Fixed
 
 ## [2.9.1] - 2026-12-15
 
@@ -432,6 +443,7 @@ Versioning.
 - Claude Code, Codex, and Grok Build installation support.
 - Deterministic browser-review rendering with vendored offline dependencies.
 
+[2.10.0]: https://github.com/JililiDD/aipilot/compare/v2.9.1...v2.10.0
 [2.9.1]: https://github.com/JililiDD/aipilot/compare/v2.9.0...v2.9.1
 [2.9.0]: https://github.com/JililiDD/aipilot/compare/v2.8.0...v2.9.0
 [2.8.0]: https://github.com/JililiDD/aipilot/compare/v2.7.0...v2.8.0
@@ -466,3 +478,4 @@ RELEASE 2.7.0 — 2026-11-12T16:55:50
 RELEASE 2.8.0 — 2026-11-16T22:13:20
 RELEASE 2.9.0 — 2026-12-15T11:05:25
 RELEASE 2.9.1 — 2026-12-15T12:09:38
+RELEASE 2.10.0 — 2026-12-16T08:24:16
