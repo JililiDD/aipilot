@@ -36,6 +36,8 @@ Versioning.
 - Live Claude Code and Codex runs saved project settings through the form. Codex app-server calls showed sequential forms and an answer after 130 seconds without a timeout.
 - Real CLI clients against local mock endpoints switched models and back, retaining earlier messages in one Claude Code session and one controlled Codex thread. An isolated Claude Code marketplace install resolved the default alias, showed discovery progress and saved a thinking-level change after the form stayed open for over two minutes.
 - A real Codex 0.178.0 TUI against a local mock endpoint switched Luna → Terra → Luna in one thread and context window, with no fork. Defaults were restored and the queue stayed empty. Interruption and queued user input cancelled the switch.
+- A live Codex 0.178.0 TUI subscription run with the switch on went from Luna to Terra and back to Luna, all at low effort, in one unforked session. Terra recalled a code word from the first turn. Luna then recalled a word that only Terra had generated. Defaults were restored and the queue stayed empty. With the switch off, the same call returned a fork route without opening the control socket.
+- The first live run showed that a model can skip a repeated stage declaration. The follow-up turn is now verified from Codex's call metadata, not from an extra model call.
 - A Claude Code subscription run passed 13 checks, including Haiku → Sonnet → Haiku with recall in both directions, fork isolation, scoped writes and handoff without a session ID.
 - A live Codex subscription run confirmed Luna → Terra → Luna in one controlled thread. Terra recalled the first random code and Luna recalled both codes without either appearing in the final prompt.
 
