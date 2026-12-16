@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
-const { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync } = require('node:fs');
+const { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync, readFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
 
@@ -139,6 +139,159 @@ test('Codex receives the chosen effort and restricts writes to authorized stage 
 });
 
 const thread = '01a27a8b-9448-7672-89aa-90fd6e0d9182';
+
+test('resolve uses signed-in native Claude models, not judges or other providers', t => {
+  const { cli, run } = fixture(t);
+  fakeClaude(cli);
+  cli('agy', `if (args[0] === 'models') console.log('build\\tBuild');`);
+  const lookup = (role, flags = '--claude-step') => JSON.parse(run(`resolve ${role} ${flags}`));
+  assert.equal(lookup('dev-builder').context, 'current host');
+  assert.equal(lookup('arbiter').context, 'fresh judge');
+  run('advanced default=claude/planning@high dev-builder=agy/build');
+  assert.deepEqual(lookup('product-spec-builder'), { context: 'native step', model: 'claude/planning', thinking: 'high' });
+  assert.equal(lookup('product-spec-builder', `--session ${thread}`).context, 'forked host session');
+  for (const role of ['dev-builder', 'code-reviewer', 'arbiter']) assert.equal(lookup(role).context, 'document handoff');
+  assert.match(run('resolve default --claude-step', { fail: true }), /stage/);
+  assert.match(run('resolve release-builder --claude-step', { fail: true, env: { LOGGED_OUT: '1' } }), /unavailable/);
+  assert.match(run('resolve dev-builder --claude-step', { fail: true, env: { AIPILOT_ROUTED_STAGE: '1' } }), /parent/);
+});
+
+function controlledCodex(t) {
+  const { cli, run, home } = fixture(t);
+  const log = join(home, 'calls.jsonl');
+  mkdirSync(join(home, '.codex'));
+  writeFileSync(join(home, '.codex/models_cache.json'), JSON.stringify({ models: ['writer', 'reader'].map(slug => ({
+    slug, visibility: 'list', supported_reasoning_levels: [{ effort: 'high' }],
+  })) }));
+  cli('codex', `
+    if (args[0] === 'login') { console.error('Logged in'); process.exit(); }
+    const fs = require('node:fs');
+    const input = fs.readFileSync(0, 'utf8');
+    fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({args, input, nested:process.env.AIPILOT_ROUTED_STAGE}) + '\\n');
+    const emit = event => console.log(JSON.stringify(event));
+    const broken = process.env.BROKEN;
+    const id = broken === 'mismatch' && args.includes('resume') ? '01a27a8b-9448-7672-89aa-90fd6e0d9183' : '${thread}';
+    emit({ type: 'thread.started', thread_id: id });
+    emit({ type: 'turn.started' });
+    emit({ type: 'item.completed', item: { type: 'agent_message', text: 'report' } });
+    if (broken !== 'incomplete') emit({ type: broken === 'error' ? 'turn.failed' : 'turn.completed' });
+  `);
+  run('advanced default=codex/reader dev-builder=codex/writer@high');
+  return { run, calls: () => existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map(JSON.parse) : [] };
+}
+
+const lines = (...requests) => requests.map(request => JSON.stringify({ task: 'approved.md', ...request })).join('\n') + '\n';
+
+test('a controlled Codex thread resumes serially with each stage model, effort and sandbox', t => {
+  const { run, calls } = controlledCodex(t);
+  const input = lines({ stage: 'product-spec-builder' }, { stage: 'dev-builder', write: true }, { stage: 'release-builder' });
+  const result = run('codex-session --write', { input }).split('\n').map(JSON.parse);
+  assert.deepEqual(result.map(row => row.context), ['new owned thread', 'resumed owned thread', 'resumed owned thread']);
+  const [first, second, last] = calls();
+  assert.deepEqual(first.args, ['exec', '--sandbox', 'read-only', '--model', 'reader', '--json', '-']);
+  assert.deepEqual(second.args, ['exec', '--sandbox', 'workspace-write', '--model', 'writer', '-c', 'model_reasoning_effort="high"', '--json', 'resume', thread, '-']);
+  assert.deepEqual(last.args, ['exec', '--sandbox', 'read-only', '--model', 'reader', '--json', 'resume', thread, '-']);
+  assert.equal(second.nested, '1');
+  assert.match(second.input, /dev-builder\/SKILL.md/);
+  assert.match(last.input, /Read only/);
+});
+
+test('the Codex controller refuses caller IDs, model choices, judges and unauthorized writes', t => {
+  const { run, calls } = controlledCodex(t);
+  for (const request of [{ stage: 'arbiter' }, { stage: 'code-reviewer' }, { stage: 'dev-builder', model: 'foo' },
+    { stage: 'dev-builder', thread }, { stage: 'release-builder', write: true }]) {
+    run('codex-session --write', { input: lines(request), fail: true });
+  }
+  run('codex-session', { input: lines({ stage: 'dev-builder', write: true }), fail: true });
+  run('simple default=inherit');
+  run('codex-session', { input: lines({ stage: 'dev-builder' }), fail: true });
+  assert.deepEqual(calls(), []);
+});
+
+test('a failed or inconsistent Codex turn terminates the stream without retrying', t => {
+  const { run, calls } = controlledCodex(t);
+  const input = lines(...Array(3).fill({ stage: 'dev-builder' }));
+  for (const env of [{ BROKEN: 'error' }, { BROKEN: 'incomplete' }, { CODEX_THREAD_ID: thread }, { BROKEN: 'mismatch' }]) {
+    const before = calls().length;
+    assert.match(run('codex-session', { input, env, fail: true }), /Codex (thread|turn)/);
+    assert.equal(calls().length - before, env.BROKEN === 'mismatch' ? 2 : 1);
+  }
+});
+
+function interactiveCodex(t) {
+  const { run, home, project, other } = fixture(t);
+  mkdirSync(join(home, '.aipilot'));
+  writeFileSync(join(home, '.aipilot/agents.json'), JSON.stringify({
+    mode: 'advanced', default: { model: 'codex/reader' }, stages: {
+      'dev-builder': { model: 'codex/reader', thinking: 'high' },
+      'design-spec-builder': { model: 'codex/reader', thinking: 'low' },
+      'release-builder': { model: 'codex/writer' },
+    },
+  }));
+  const env = { CODEX_HOME: join(home, 'account'), CODEX_THREAD_ID: thread, CODEX_SESSION_ID: thread, CODEX_TOOL_CALL_ID: 'call_active' };
+  const date = new Date(0x01a27a8b9448);
+  const parts = [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(n => String(n).padStart(2, '0'));
+  const folder = join(env.CODEX_HOME, 'sessions', ...parts);
+  mkdirSync(folder, { recursive: true });
+  const file = join(folder, `rollout-example-${thread}.jsonl`);
+  const meta = { type: 'session_meta', payload: { id: thread, session_id: thread, source: 'cli', thread_source: 'user' } };
+  const start = { type: 'event_msg', payload: { type: 'task_started', turn_id: 't1' } };
+  const context = { type: 'turn_context', payload: { cwd: project, turn_id: 't1', root_turn_id: 't1', model: 'reader', effort: 'high' } };
+  const call = { type: 'response_item', timestamp: new Date().toISOString(),
+    payload: { type: 'function_call', name: 'exec_command', call_id: env.CODEX_TOOL_CALL_ID } };
+  const save = (...rows) => writeFileSync(file, rows.map(row => JSON.stringify(row)).join('\n') + '\n');
+  const route = (role = 'dev-builder', changes = {}) => JSON.parse(run(`resolve ${role}`, { env: { ...env, ...changes } })).context;
+  return { env, file, meta, start, context, call, other, save, route, run };
+}
+
+test('a verified interactive Codex call skips the fork only when model and any requested effort match', t => {
+  const { env, meta, start, context, call, save, route, run } = interactiveCodex(t);
+  const prior = { type: 'response_item', payload: { type: 'message', text: 'private'.repeat(160000) } };
+  save(meta, prior, start, context, { type: 'event_msg', payload: { type: 'thread_settings_applied', thread_id: thread,
+    thread_settings: { model: 'reader', reasoning_effort: 'high' } } }, call);
+  assert.equal(route(), 'current host');
+  assert.equal(route('product-spec-builder'), 'current host');
+  assert.equal(route('design-spec-builder'), 'forked host session');
+  assert.equal(route('release-builder'), 'forked host session');
+  for (const judge of ['code-reviewer', 'arbiter']) assert.equal(route(judge), 'document handoff');
+  assert.match(run('run dev-builder codex/reader', { env, input: 'task', fail: true }), /No work ran/);
+});
+
+test('a stale, unrelated or closed Codex call never authorizes the current-host shortcut', t => {
+  const { meta, start, context, call, save, route, other } = interactiveCodex(t);
+  save(meta, start, context, call);
+  for (const env of [{ CODEX_TOOL_CALL_ID: '' }, { CODEX_TOOL_CALL_ID: 'call_other' }, { CODEX_SESSION_ID: 'another' }]) {
+    assert.equal(route('dev-builder', env), 'forked host session');
+  }
+  const patch = (row, fields) => ({ ...row, payload: { ...row.payload, ...fields } });
+  for (const rows of [
+    [meta, start, context, call, patch(call, { type: 'function_call_output' })],
+    [meta, start, context, call, patch(start, { type: 'task_complete' })],
+    [meta, start, context, call, patch(start, { turn_id: 't2' })],
+    [meta, start, context, { ...call, timestamp: new Date(Date.now() - 360_000).toISOString() }],
+    [meta, start, context, patch(call, { name: 'apply_patch' })],
+    [meta, start, context, patch(start, { type: 'thread_settings_applied', thread_id: thread,
+      thread_settings: { model: 'reader', reasoning_effort: 'low' } }), call],
+    [meta, start, patch(context, { cwd: other }), call],
+    [meta, start, patch(context, { turn_id: 't2', root_turn_id: 't2' }), call],
+    [meta, start, patch(context, { effort: undefined }), call],
+    [meta, start, context, patch(start, { type: 'model_reroute' }), call],
+    [patch(meta, { source: 'subagent' }), start, context, call],
+    [patch(meta, { id: 'wrong' }), start, context, call],
+  ]) {
+    save(...rows);
+    assert.equal(route(), 'forked host session');
+  }
+});
+
+test('missing, truncated or oversized turn metadata falls back without exposing transcript text', t => {
+  const { file, meta, start, context, call, save, route } = interactiveCodex(t);
+  assert.equal(route(), 'forked host session');
+  writeFileSync(file, '{"private":"not-for-output');
+  assert.equal(route(), 'forked host session');
+  save(meta, start, context, { type: 'response_item', payload: { text: 'private'.repeat(160000) } }, call);
+  assert.equal(route(), 'forked host session');
+});
 
 test('a same-provider main stage forks the Codex host thread; judges and other hosts stay fresh', t => {
   const { cli, run, home } = fixture(t);

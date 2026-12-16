@@ -26,11 +26,21 @@ session history, code, and tool results. Check project overrides before use.
 The picker asks Pi for available models. It does not run live model probes.
 
 Outside Pi, the optional router queries installed CLIs for account status
-and model listings. Those CLIs may contact their services. The router sends
-the stage handoff to the selected CLI. When the CLI belongs to the host's
-provider, it also forks the host session, so that CLI receives and stores the
-parent conversation in its own session history. Other providers receive only the
-handoff.
+and model listings. Those CLIs may contact their services. The Claude Code mod
+uses a local Node helper to resolve the declared stage. It changes the model of
+subsequent main requests within the current turn, without copying the transcript.
+A controller running `codex-session` creates a Codex thread and resumes that same
+thread between completed turns. Codex retains its history under its own settings.
+
+To avoid an unnecessary fork in interactive Codex, the router can read the first
+64 KiB and last 1 MiB of the current thread's local session file. These portions
+may contain messages and tool results. It checks session, turn, workspace, tool
+call, model and effort metadata locally. It does not log, copy to another file,
+or send this lookup data to a model or remote service.
+
+For CLI handoffs to the same provider, the router can fork the host session,
+so that CLI receives and stores the parent conversation in its session history.
+Other providers and independent judges receive only the scoped handoff.
 Each CLI can read project files and process or retain data under its own
 permissions, settings and provider terms. A planning mode is not a sandbox.
 

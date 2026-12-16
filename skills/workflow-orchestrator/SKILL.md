@@ -36,7 +36,7 @@ Route to the stage whose skill fits the gap. The workflow follows this order:
 
 Run `design-spec-builder` only for a change with a UI surface. When you skip it, say so. `release-builder` runs only on request. Name the target work-item in every handoff to a stage that operates on one.
 
-Outside Pi, if `~/.aipilot/` exists, follow Stage handoff in `references/agent-routing.md` before each stage and judge. A routed CLI must return control to its host instead of routing again. Claude Code session: `${CLAUDE_SESSION_ID}`. Pass it as `--session` only when it is a UUID.
+A routed CLI must return control to its host instead of routing again. Outside Pi, if `~/.aipilot/` exists, follow Stage handoff in `references/agent-routing.md` before each stage and judge. In Claude Code, call `mcp__aipilot__stage` alone with the authorized main `stage` when available. Repeat on continuation, including after a resume or compaction. For merge-back use `workflow-orchestrator`. Never send a judge to this tool. Follow its result and stop on error. Claude Code session: `${CLAUDE_SESSION_ID}`. Pass it as `--session` only when it is a UUID.
 
 If the host offers `aipilot_stage`, call it alone before starting each authorized main stage. Pass the skill name as `stage` and the target filename as `workItem` when known. Return to `workflow-orchestrator` for merge-back. Never use this tool for judges. With this tool and Pi's `subagent`, use direct `reviewer` calls with fresh context. Start each judge task with `[aipilot:code-reviewer]` or `[aipilot:arbiter]`. Include the absolute path to its skill and the required evidence.
 

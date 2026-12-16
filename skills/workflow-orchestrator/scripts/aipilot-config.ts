@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
 import {
   configPaths, levels, loadConfig, modeOf, readConfig, resolveAssignment, roles, saveConfig,
   setAssignment, status, type Assignment,
 } from './agent-config.ts';
-import { discover, hostSession, runStage, validate } from './agent-cli.ts';
+import { codexTurns, discover, hostSession, runStage, stageRoute, validate } from './agent-cli.ts';
 
 const paths = configPaths(process.cwd());
 
@@ -32,6 +33,28 @@ async function main(args: string[]) {
   }
   if (command === 'status') return status(config);
   if (process.env.AIPILOT_ROUTED_STAGE) throw new Error('Return control to the parent AIPilot session.');
+  if (command === 'codex-session') {
+    if (global || params.length > 1 || (params.length && params[0] !== '--write')) throw new Error('Use codex-session [--write].');
+    const lines = createInterface({ input: process.stdin });
+    const turns = codexTurns(lines, stage => resolveAssignment(loadConfig(paths), stage), params[0] === '--write');
+    try {
+      for await (const turn of turns) console.log(JSON.stringify(turn));
+    } finally {
+      lines.close();
+    }
+    return;
+  }
+  if (command === 'resolve') {
+    const [name, capability, id, ...extra] = params;
+    const native = capability === '--claude-step';
+    if (global || extra.length || (capability !== undefined && !native && capability !== '--session') ||
+        (capability === '--session' ? !id : id !== undefined)) throw new Error('Invalid stage lookup.');
+    const role = parseRole(name);
+    const assignment = resolveAssignment(config, role);
+    const route = stageRoute(role, assignment, native ? undefined : hostSession(id), native);
+    if (route.context === 'native step') await validate(assignment!);
+    return route;
+  }
   if (command === 'run') {
     const [name, expected, ...flags] = params;
     const role = parseRole(name);
@@ -73,7 +96,7 @@ async function main(args: string[]) {
 }
 
 main(process.argv.slice(2)).then(result => {
-  console.log(typeof result === 'string' ? result : JSON.stringify(result, null, 2));
+  if (result !== undefined) console.log(typeof result === 'string' ? result : JSON.stringify(result, null, 2));
 }).catch(error => {
   console.error(error instanceof Error ? error.message : String(error));
   process.exitCode = 1;

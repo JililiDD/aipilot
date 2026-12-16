@@ -65,7 +65,14 @@ To try a local checkout without installing it, run `pi -e /absolute/path/to/aipi
 
 **Outside Pi:** type `/aipilot-config` (in Codex, `$aipilot-config`). The model only opens AIPilot's settings form and passes the working directory. You choose every value in the host's form, and nothing is saved until the last step. Hosts that cannot show the form, such as Antigravity, fall back to choices presented by the workflow orchestrator. The form's local server needs Node 22.18+. It lists models from local CLI logins and catalogs, not a hardcoded list. Claude Code, Codex, Grok and Antigravity (`agy`) use their own credentials. Gemini CLI needs a verifiable login status. Catalogs can be stale and do not guarantee quota.
 
-Context follows the provider. When a main stage switches models within the host's provider, such as Opus to Sonnet in Claude Code or between Codex models, the router forks the host session. The stage model inherits the full conversation. A switch to another provider, such as Claude Code to Codex, passes a scoped handoff instead. Reviews and arbitration always start fresh. The CLI may access project files under its own permissions. Project settings override global settings and stay under `~/.aipilot/`, outside the checkout. See [configuration and handoffs](skills/workflow-orchestrator/references/agent-routing.md).
+**Context when switching models:**
+
+- With the Claude Code mod enabled, the orchestrator declares the main stage. The next model request uses that stage's Claude model in the same session. This lasts until the next declaration or the end of the turn. On continuation the orchestrator declares the stage again. Claude Code may retain the turn's original effort level.
+- Interactive Codex stays in the current thread when the router can verify the same model and any explicitly requested effort. If they differ or cannot be verified, it uses a fork when a thread ID is available. Claude Code without the mod also uses a fork for same-provider switches.
+- A controller using `codex-session` can switch models between completed turns in its own Codex thread. The ordinary plugin cannot change the model of a live interactive thread.
+- Another provider or a missing session ID gets only a scoped handoff. Reviews and arbitration always start fresh.
+
+The CLI may access project files under its own permissions. Project settings override global settings and stay under `~/.aipilot/`, outside the checkout. See [configuration and handoffs](skills/workflow-orchestrator/references/agent-routing.md).
 
 **In Pi:** the native picker uses Pi's available models, with scoped models first. Choose **Save and use** to activate the selection. Advanced mode selects `aipilot/auto` and switches models after each `aipilot_stage` call in one session. With `pi-subagents`, tagged judge calls use fresh context. Each provider may receive session history, code and tool results. Review project overrides first.
 

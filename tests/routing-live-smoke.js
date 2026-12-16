@@ -1,6 +1,7 @@
 // Opt-in live check of stage routing context. It uses real subscriptions and costs quota.
 //
-//   node tests/routing-live-smoke.js [claude] [codex] [pi]
+//   node tests/routing-live-smoke.js [claude] [codex] [pi] [claude-native] [codex-session]
+// The two same-session checks are opt-in, even when no targets are specified.
 //
 // With no targets, it runs claude and codex. Model choices, as "parent,stage[@effort]":
 //   AIPILOT_LIVE_CLAUDE  default haiku,sonnet@low
@@ -173,6 +174,49 @@ function providerRun(host, spec, other) {
   check(`${host}: parent session is unchanged`, parentAfter === parentBefore && !parentAfter.includes(marker));
 }
 
+// A real mod tool call, not a manually supplied model flag on the second request.
+function claudeNative(spec) {
+  const cwd = project('claude-native');
+  const word = codeWord();
+  configure(cwd, [`workflow-orchestrator=claude/${spec.parent}`, `dev-builder=claude/${spec.stage}`]);
+  const input = `${marker}. Test routing only. Do not read files or do workflow work. Remember ${word}.
+Call mcp__aipilot__stage alone with stage dev-builder. Then print the code word and invent a second word starting with BACK- followed by six random digits.
+Call mcp__aipilot__stage alone with stage workflow-orchestrator. Reply with both words. On error stop.`;
+  const output = exec('claude', ['-p', '--model', spec.parent, '--plugin-dir', repo, '--strict-mcp-config',
+    '--allowedTools', 'mcp__aipilot__stage', '--no-session-persistence', '--verbose', '--output-format', 'stream-json'],
+    { cwd, input, env: hostEnv('') });
+  const events = output.trim().split('\n').map(line => JSON.parse(line));
+  const messages = events.filter(event => event.type === 'assistant');
+  const ids = new Set(messages.map(event => event.session_id));
+  const sequence = messages.map(event => event.message.model).filter((model, index, all) => model !== all[index - 1]);
+  const [first, second, last] = sequence;
+  const switched = sequence.length === 3 && first === last && first !== second && second.includes(spec.stage.split('@')[0]);
+  check('claude-native: initial model → stage → initial model in one session', switched && ids.size === 1 && !!messages[0]?.session_id, sequence.join(' → '));
+  const middle = messages.filter(event => event.message.model === second).flatMap(event => event.message.content).map(part => part.text).join('');
+  const back = /BACK-\d{6}/.exec(middle)?.[0];
+  const final = events.find(event => event.type === 'result' && !event.is_error)?.result;
+  check('claude-native: the stage recalled the original word', middle.includes(word));
+  check('claude-native: the returning model recalled both words', back && final?.includes(word) && final.includes(back));
+}
+
+function codexSession(spec) {
+  const cwd = project('codex-session');
+  const first = codeWord();
+  const second = codeWord();
+  configure(cwd, [`product-spec-builder=codex/${spec.parent}`, `dev-builder=codex/${spec.stage}`]);
+  const input = [
+    ['product-spec-builder', `Remember the exact code ${first} as code A. Reply only OK.`],
+    ['dev-builder', `Remember ${second} as code B. Return only code A from the previous user turn (LIVE- plus eight hex digits), or NONE if unavailable.`],
+    ['product-spec-builder', 'Return both exact codes A and B from the previous two user turns (each starts with LIVE-), or NONE if unavailable.'],
+  ].map(([stage, task]) => JSON.stringify({ stage, task: `${marker}. No workflow work or file access. ${task}` })).join('\n') + '\n';
+  const output = exec(process.execPath, [router, 'codex-session'], { cwd, input, env: hostEnv('') });
+  const turns = output.trim().split('\n').map(line => JSON.parse(line));
+  check('codex-session: only the controller thread resumed twice', turns.length === 3 && turns[0].context === 'new owned thread' &&
+    turns.slice(1).every(turn => turn.context === 'resumed owned thread') && turns[0].model !== turns[1].model && turns[0].model === turns[2].model,
+    turns.map(turn => turn.model).join(' → '));
+  check('codex-session: both model changes retained context', turns[1]?.report.includes(first) && turns[2]?.report.includes(first) && turns[2]?.report.includes(second));
+}
+
 // Pi: one session, two turns. The stage model must recall a word that only the first turn contained.
 function piRun(spec) {
   const cwd = project('pi');
@@ -209,7 +253,7 @@ function main() {
   const targets = process.argv.slice(2);
   const selected = new Set(targets.length ? targets : ['claude', 'codex']);
   for (const target of selected) {
-    if (!['claude', 'codex', 'pi'].includes(target)) throw new Error(`Unknown target: ${target}`);
+    if (!['claude', 'codex', 'pi', 'claude-native', 'codex-session'].includes(target)) throw new Error(`Unknown target: ${target}`);
   }
   const existed = fs.existsSync(configRoot);
   cleanups.push(() => {
@@ -219,7 +263,9 @@ function main() {
     }
   });
   try {
-    const catalog = selected.has('claude') || selected.has('codex') ? models() : [];
+    const catalog = selected.has('codex') || selected.has('codex-session') ? models() : [];
+    if (selected.has('claude-native')) claudeNative(split(process.env.AIPILOT_LIVE_CLAUDE ?? 'haiku,sonnet@low'));
+    if (selected.has('codex-session')) codexSession(split(process.env.AIPILOT_LIVE_CODEX ?? codexDefaults(catalog)));
     const claude = selected.has('claude') && split(process.env.AIPILOT_LIVE_CLAUDE ?? 'haiku,sonnet@low');
     const codex = selected.has('codex') && split(process.env.AIPILOT_LIVE_CODEX ?? codexDefaults(catalog));
     if (claude) providerRun('claude', claude, codex && `codex/${codex.stage}`);

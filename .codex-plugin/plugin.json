@@ -17,6 +17,7 @@
   ],
   "skills": "./skills/",
   "mcpServers": "./.codex-plugin/mcp.json",
+  "hooks": { "hooks": {} },
   "interface": {
     "displayName": "AIPilot",
     "shortDescription": "Document-driven, stage-gated development workflow skills.",

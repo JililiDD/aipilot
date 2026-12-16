@@ -66,7 +66,10 @@ function assertManifestsInSync() {
   const codexServer = readJson('.codex-plugin/mcp.json').mcpServers.aipilot;
   assert.deepStrictEqual([codexServer.command, codexServer.args, codexServer.cwd], ['node', [`./${server}`], './'], 'Codex settings form server');
   assert.ok(!Object.prototype.hasOwnProperty.call(claudeManifest, 'interface'), 'Claude manifest must not use Codex interface metadata');
-  assert.ok(!Object.prototype.hasOwnProperty.call(claudeManifest, 'hooks'), 'Claude manifest must not declare absent hooks');
+  // Claude loads its mod by convention. Keep Codex from parsing Claude-only modules as Codex hooks.
+  assert.deepStrictEqual(readJson('hooks/hooks.json'), { modules: ['./register.mjs'] });
+  assert.ok(fs.existsSync(path.join(root, 'hooks/register.mjs')), 'Claude stage router must exist');
+  assert.deepStrictEqual(codexManifest.hooks, { hooks: {} });
   assert.strictEqual(codexManifest.interface.displayName, 'AIPilot', 'Codex displayName');
 }
 
@@ -172,7 +175,7 @@ function assertCanonicalConstitution() {
 
 function validate() {
   assertManifest('.claude-plugin/plugin.json', { absentFields: ['interface', 'hooks'] });
-  assertManifest('.codex-plugin/plugin.json', { absentFields: ['hooks'] });
+  assertManifest('.codex-plugin/plugin.json', {});
   assertManifestsInSync();
   assertMarketplace();
   assertSkills();

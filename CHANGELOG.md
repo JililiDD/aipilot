@@ -9,21 +9,28 @@ Versioning.
 
 - `/aipilot-config` opens a settings form in hosts that support MCP forms. The model only opens the form and passes the working directory. The user chooses scope, mode, the main agent, per-stage models and supported thinking levels. Nothing is saved until the last step. In Codex, type `$aipilot-config`.
 - A local stdio MCP server, `aipilot`, backs the form. Claude Code, Codex and Grok load it from the plugin.
+- Claude Code can switch the main model on the next request after an AIPilot stage declaration, within the same turn and session. Subagents are excluded. The override ends with the turn.
+- `codex-session` lets external controllers switch models between completed turns of a thread they start. No existing thread ID is accepted.
 
 ### Changed
 
 - The `aipilot-config` command is now a skill, so Codex can invoke it. Hosts without the settings tool fall back to the orchestrator's configuration steps.
 - Configuration rules live in a host-neutral module shared by the router, the form and Pi.
+- `resolve` selects the effective stage assignment and context strategy. Codex explicitly ignores the Claude-only hooks module.
+- Interactive Codex skips redundant main-stage forks when a local session record confirms the active tool call, workspace, model and any requested effort. Judges remain isolated.
 
 ### Known limitations
 
 - The form needs Node 22.18 or later, like the router. Without it, hosts report that the `aipilot` MCP server failed to start.
 - The server cannot see the host's working directory, so the model passes it. The form shows the path for the user to confirm.
+- Claude Code can retain the original turn effort despite a step override. Without mod support, Claude Code retains the fork path. Interactive Codex uses a fork to change models or when a match cannot be verified. It cannot drive its own active turn.
 - Antigravity does not load the plugin's MCP server, so it uses the orchestrator's configuration steps. Grok loads the server, but its form was not tested with a live model.
 
 ### Verification performed
 
 - Live Claude Code and Codex runs saved project settings through the form. Codex app-server calls showed sequential forms and an answer after 130 seconds without a timeout.
+- Real CLI clients against local mock endpoints switched models and back, retaining earlier messages in one Claude Code session and one controlled Codex thread.
+- A live Codex subscription run confirmed Luna → Terra → Luna in one controlled thread. Terra recalled the first random code and Luna recalled both codes without either appearing in the final prompt.
 
 ## [2.9.1] - 2026-12-15
 

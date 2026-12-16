@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { judges, levels, type Assignment, type Role } from './agent-config.ts';
+import { judges, levels, stages, type Assignment, type Role, type Stage } from './agent-config.ts';
+import { matchesCodexTurn } from './codex-turn.ts';
 
 const agents = ['claude', 'codex', 'grok', 'agy', 'gemini'] as const;
 type Agent = typeof agents[number];
@@ -100,31 +101,100 @@ export async function validate(assignment: Assignment) {
   return { agent, id: assignment.model.slice(agent.length + 1) };
 }
 
-export async function runStage(role: Role, assignment: Assignment, task: string, write: boolean, host?: HostSession) {
+// The caller supplies capabilities, not a model or a preferred strategy. Never resume a live host's ID.
+export function stageRoute(role: Role, assignment?: Assignment, host?: HostSession, claudeStep = false) {
+  if (role === 'default') throw new Error('Choose an AIPilot stage.');
+  const judge = judges.some(name => name === role);
+  if (!assignment) return { context: judge ? 'fresh judge' : 'current host' } as const;
+  const agent = agents.find(name => assignment.model.startsWith(`${name}/`));
+  if (!agent || !modelId.test(assignment.model.slice(agent.length + 1))) throw new Error('Invalid CLI model.');
+  const context = judge ? 'document handoff'
+    : agent === 'codex' && host?.agent === 'codex' && matchesCodexTurn(host.id, assignment) ? 'current host'
+    : claudeStep && agent === 'claude' ? 'native step'
+    : host?.agent === agent ? 'forked host session' : 'document handoff';
+  return { context, ...assignment } as const;
+}
+
+function stagePrompt(role: Role, task: string, write: boolean, fork = false) {
   if (process.env.AIPILOT_ROUTED_STAGE) throw new Error('Nested stage routing is disabled.');
   if (!task.trim() || task.length > 64_000) throw new Error('Supply a bounded handoff on stdin (1–64000 characters).');
   if (write && (judges.some(name => name === role) || role === 'release-builder')) {
     throw new Error(`${role} must be read-only.`);
   }
-  const { agent, id } = await validate(assignment);
-  // Main stages from the same provider continue a fork of the host session. Judges always start fresh.
-  const fork = host?.agent === agent && !judges.some(name => name === role) ? host.id : undefined;
-  const context = fork ? 'forked host session' : 'document handoff';
   const skill = role === 'arbiter' ? 'dev-plan-builder' : role;
   const skillPath = fileURLToPath(new URL(`../../${skill}/SKILL.md`, import.meta.url));
-  const prompt = [
+  return [
     ...(fork ? ['You are a fork of the parent AIPilot conversation, now running on another model. Use that context, but act only on this handoff.'] : []),
     `AIPilot single-stage handoff: ${role}${role === 'arbiter' ? ' (Arbitration Mode)' : ''}.`,
     `Read and follow ${skillPath}. Do not route again, delegate, change configuration, or enter another stage.`,
     write ? 'Write only within the authorized scope below.' : 'Read only. Return findings or proposed changes. Do not write files.',
     'Return questions, approval gates and judge requests to the host. Never answer for the user.', task,
   ].join('\n');
-  const args = ['--model', id];
+}
+
+function codexArgs(id: string, effort: Assignment['thinking'], write: boolean, mode: 'managed' | 'handoff', fork?: string) {
+  return ['exec', ...(mode === 'handoff' && !fork ? ['--ephemeral'] : []),
+    '--sandbox', write ? 'workspace-write' : 'read-only', ...(fork ? ['fork', fork] : []),
+    '--model', id, ...(effort ? ['-c', `model_reasoning_effort="${effort}"`] : [])];
+}
+
+// Do not pass tool output or a partial assistant message off as a completed turn.
+function completedTurn(output: string, thread?: string) {
+  let started: string | undefined;
+  let completed = false;
+  let report = '';
+  for (const row of output.split('\n')) {
+    let event;
+    try { event = JSON.parse(row); } catch { throw new Error('Invalid Codex event.'); }
+    if (event.type === 'thread.started') {
+      if (started || typeof event.thread_id !== 'string' || !sessionId.test(event.thread_id) ||
+          event.thread_id === process.env.CODEX_THREAD_ID || (thread && thread !== event.thread_id)) {
+        throw new Error('Unexpected Codex thread.');
+      }
+      started = event.thread_id;
+    }
+    if (event.type === 'turn.failed' || event.type === 'error') throw new Error('Codex turn failed.');
+    if (!started || completed) throw new Error('Unexpected Codex event order.');
+    if (event.type === 'item.completed' && event.item?.type === 'agent_message') report = event.item.text;
+    if (event.type === 'turn.completed') completed = true;
+  }
+  if (!started || !completed || !report?.trim()) throw new Error('Incomplete Codex turn. Check the workspace before retrying.');
+  return { thread: started, report };
+}
+
+// A caller owns one sequential stream, never an existing interactive thread. Keep its ID in memory only.
+export async function* codexTurns(lines: AsyncIterable<string>, resolve: (stage: Stage) => Assignment | undefined, allowWrite: boolean) {
+  let thread: string | undefined;
+  for await (const line of lines) {
+    let input;
+    try { input = JSON.parse(line); } catch { throw new Error('Expected one JSON object per Codex turn.'); }
+    const stage = stages.find(name => name === input?.stage);
+    if (!stage || typeof input.task !== 'string' || (input.write !== undefined && typeof input.write !== 'boolean') ||
+        Object.keys(input).some(key => !['stage', 'task', 'write'].includes(key))) throw new Error('Expected a main stage, task and optional write flag.');
+    if (input.write && !allowWrite) throw new Error('The controller is read-only.');
+    const prompt = stagePrompt(stage, input.task, !!input.write);
+    const assignment = resolve(stage);
+    if (!assignment?.model.startsWith('codex/')) throw new Error('A controlled thread requires a configured Codex stage.');
+    const { id } = await validate(assignment);
+    const args = [...codexArgs(id, assignment.thinking, !!input.write, 'managed'), '--json'];
+    if (thread) args.push('resume', thread);
+    const output = await invoke('codex', [...args, '-'], prompt + '\n', true);
+    const result = completedTurn(output, thread);
+    const context = thread ? 'resumed owned thread' : 'new owned thread';
+    thread = result.thread;
+    yield { stage, context, model: assignment.model, report: result.report };
+  }
+}
+
+export async function runStage(role: Role, assignment: Assignment, task: string, write: boolean, host?: HostSession) {
+  const { context } = stageRoute(role, assignment, host);
+  const fork = context === 'forked host session' ? host!.id : undefined;
+  const prompt = stagePrompt(role, task, write, !!fork);
+  if (context === 'current host') throw new Error('Stage belongs to the current host. No work ran. Recheck resolve.');
+  const { agent, id } = await validate(assignment);
   const effort = assignment.thinking;
+  const args = agent === 'codex' ? codexArgs(id, effort, write, 'handoff', fork) : ['--model', id];
   if (agent === 'codex') {
-    const sandbox = write ? 'workspace-write' : 'read-only';
-    args.unshift(...(fork ? ['exec', '--sandbox', sandbox, 'fork', fork] : ['exec', '--ephemeral', '--sandbox', sandbox]));
-    if (effort) args.push('-c', `model_reasoning_effort="${effort}"`);
     args.push('-');
   } else if (agent === 'claude') {
     args.push('-p', ...(fork ? ['--resume', fork, '--fork-session'] : ['--no-session-persistence']), '--strict-mcp-config');
