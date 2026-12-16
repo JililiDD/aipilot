@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 /** @import { Assignment } from './agent-config.mjs' */
@@ -52,12 +53,17 @@ async function main(args) {
     const [name, capability, id, ...extra] = params;
     const native = capability === '--claude-step';
     if (global || extra.length || (capability !== undefined && !native && capability !== '--session') ||
-        (capability === '--session' ? !id : id !== undefined)) throw new Error('Invalid stage lookup.');
+        (native && id !== undefined && !/^[a-f0-9]{64}$/.test(id)) ||
+        (capability === '--session' && !id)) throw new Error('Invalid stage lookup.');
     const role = parseRole(name);
     const assignment = resolveAssignment(config, role);
     const route = stageRoute(role, assignment, native ? undefined : hostSession(id), native);
-    if (route.context === 'native step') await validate(assignment);
-    return route;
+    if (route.context !== 'native step') return route;
+    // Only a lookup hint for the mod. Never used to authorize a CLI execution or a write.
+    const cacheKey = createHash('sha256').update(JSON.stringify([paths.project, config, role])).digest('hex');
+    if (id === cacheKey) return { context: 'cached step', cacheKey };
+    const { nativeModel } = await validate(assignment, true);
+    return { ...route, cacheKey, nativeModel };
   }
   if (command === 'run') {
     const [name, expected, ...flags] = params;

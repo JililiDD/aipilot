@@ -9,7 +9,7 @@ import { matchesCodexTurn } from './codex-turn.mjs';
 
 const agents = /** @type {const} */ (['claude', 'codex', 'grok', 'agy', 'gemini']);
 /** @typedef {typeof agents[number]} Agent */
-/** @typedef {{ model: string; thinking: string[] }} Entry */
+/** @typedef {{ model: string; thinking: string[]; nativeModel?: string }} Entry */
 const modelId = /^[a-zA-Z0-9][a-zA-Z0-9._:+/-]{0,199}$/;
 const sessionId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** @typedef {{ agent: Agent; id: string }} HostSession */
@@ -63,7 +63,7 @@ function entry(agent, id, efforts = []) {
  * @param {Agent} agent
  * @returns {Promise<Entry[]>}
  */
-async function catalog(agent) {
+async function catalog(agent, native = false) {
   if (agent === 'claude') {
     if (JSON.parse(await invoke(agent, ['auth', 'status', '--json'])).loggedIn !== true) return [];
     const request = { type: 'control_request', request_id: 'aipilot-models', request: { subtype: 'initialize' } };
@@ -73,8 +73,13 @@ async function catalog(agent) {
     for (const line of output.split('\n')) {
       const message = JSON.parse(line);
       if (message.type !== 'control_response' || message.response?.request_id !== request.request_id) continue;
-      return message.response.response.models.flatMap((m) =>
-        entry(agent, m.value, m.supportedEffortLevels));
+      return message.response.response.models.flatMap(m => {
+        const rows = entry(agent, m.value, m.supportedEffortLevels);
+        // --model accepts "default", but turn.step forwards it literally to the API.
+        if (native && m.value === 'default' && typeof m.resolvedModel === 'string' &&
+            modelId.test(m.resolvedModel) && m.resolvedModel !== 'default') rows[0].nativeModel = m.resolvedModel;
+        return rows;
+      });
     }
     return [];
   }
@@ -111,15 +116,18 @@ export async function discover() {
 }
 
 /** @param {Assignment} assignment */
-export async function validate(assignment) {
+export async function validate(assignment, native = false) {
   const agent = agents.find(name => assignment.model.startsWith(`${name}/`));
   if (!agent) throw new Error('Unknown CLI agent.');
-  const models = await catalog(agent).catch(() => []);
+  const models = await catalog(agent, native).catch(() => []);
   const selected = models.find(item => item.model === assignment.model);
   if (!selected || (assignment.thinking && !selected.thinking.includes(assignment.thinking))) {
     throw new Error(`${assignment.model} or its effort is unavailable. Check login and run models again.`);
   }
-  return { agent, id: assignment.model.slice(agent.length + 1) };
+  if (native && assignment.model === 'claude/default' && !selected.nativeModel) {
+    throw new Error('Cannot resolve claude/default. Choose a specific Claude model.');
+  }
+  return { agent, id: assignment.model.slice(agent.length + 1), nativeModel: selected.nativeModel };
 }
 
 // The caller supplies capabilities, not a model or a preferred strategy. Never resume a live host's ID.

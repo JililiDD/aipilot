@@ -148,12 +148,40 @@ test('resolve uses signed-in native Claude models, not judges or other providers
   assert.equal(lookup('dev-builder').context, 'current host');
   assert.equal(lookup('arbiter').context, 'fresh judge');
   run('advanced default=claude/planning@high dev-builder=agy/build');
-  assert.deepEqual(lookup('product-spec-builder'), { context: 'native step', model: 'claude/planning', thinking: 'high' });
+  const { cacheKey, ...route } = lookup('product-spec-builder');
+  assert.match(cacheKey, /^[a-f0-9]{64}$/);
+  assert.deepEqual(route, { context: 'native step', model: 'claude/planning', thinking: 'high' });
   assert.equal(lookup('product-spec-builder', `--session ${thread}`).context, 'forked host session');
   for (const role of ['dev-builder', 'code-reviewer', 'arbiter']) assert.equal(lookup(role).context, 'document handoff');
   assert.match(run('resolve default --claude-step', { fail: true }), /stage/);
   assert.match(run('resolve release-builder --claude-step', { fail: true, env: { LOGGED_OUT: '1' } }), /unavailable/);
   assert.match(run('resolve dev-builder --claude-step', { fail: true, env: { AIPILOT_ROUTED_STAGE: '1' } }), /parent/);
+});
+
+test('native Claude resolves default from the catalog, and revalidates changed settings and projects', t => {
+  const { cli, run, other } = fixture(t);
+  cli('claude', `
+    if (args[0] === 'auth') console.log(JSON.stringify({loggedIn: !process.env.LOGGED_OUT}));
+    else {
+      const init = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+      const models = [{value:'default', resolvedModel: process.env.RESOLVED}];
+      console.log(JSON.stringify({type:'control_response', response:{request_id:init.request_id, response:{models}}}));
+    }`);
+  run('--global simple default=claude/default');
+  const lookup = 'resolve dev-builder --claude-step';
+  for (const value of ['', 'default', '--unsafe']) {
+    assert.match(run(lookup, { fail: true, env: { RESOLVED: value } }), /default/);
+  }
+  const route = JSON.parse(run(lookup, { env: { RESOLVED: 'specific-model' } }));
+  assert.equal(route.model, 'claude/default');
+  assert.equal(route.nativeModel, 'specific-model');
+  const cached = `${lookup} ${route.cacheKey}`;
+  const env = { LOGGED_OUT: '1' };
+  assert.deepEqual(JSON.parse(run(cached, { env })), { context: 'cached step', cacheKey: route.cacheKey });
+  assert.match(run(cached, { cwd: other, env, fail: true }), /unavailable/);
+  run('advanced');
+  assert.match(run(cached, { env, fail: true }), /unavailable/);
+  assert.match(run(`${lookup} arbitrary`, { fail: true }), /Invalid/);
 });
 
 function controlledCodex(t) {

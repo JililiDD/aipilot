@@ -18,7 +18,7 @@ async function host({ nested = false, lookup = () => native } = {}) {
     tool: { register: tool => tools.push(tool) },
     process: { run: async args => {
       calls.push(args);
-      const result = await lookup(args[3]);
+      const result = await lookup(args[3], args[5]);
       return { exitCode: result ? 0 : 1, stdout: JSON.stringify(result) };
     } },
   };
@@ -53,6 +53,34 @@ test('Claude rewrites the next and later steps in place until the next declarati
   assert.equal(await app.step(), base);
   app.finish({ reason: 'answer' });
   assert.equal(app.status.at(-1), undefined);
+});
+
+test('Claude reuses only recent session validations, never a literal default model', async t => {
+  const key = 'a'.repeat(64);
+  let now = 100;
+  t.mock.method(Date, 'now', () => now);
+  const app = await host({ lookup: (_, cached) => cached ? { context: 'cached step', cacheKey: cached }
+    : { context: 'native step', model: 'claude/default', nativeModel: 'concrete', cacheKey: key } });
+  await app.step();
+  await app.enter();
+  assert.equal((await app.step()).model, 'concrete');
+  app.finish();
+  await app.step();
+  now += 59_000;
+  await app.enter();
+  assert.equal(app.calls.at(-1)[5], key);
+  assert.equal((await app.step()).model, 'concrete');
+  now += 1_000;
+  await app.enter();
+  assert.equal(app.calls.at(-1)[5], undefined);
+  await app.start();
+  await app.step();
+  await app.enter();
+  assert.equal(app.calls.at(-1)[5], undefined);
+  const invalid = await host({ lookup: () => ({ context: 'native step', model: 'claude/default' }) });
+  await invalid.step();
+  assert.ok((await invalid.enter()).deny);
+  assert.equal(await invalid.step(), base);
 });
 
 test('subagents, routed children and judges cannot set or inherit a Claude override', async () => {

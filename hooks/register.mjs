@@ -5,8 +5,10 @@ export function register(on) {
   // Never persist a model override in the user's settings or carry it to an unrelated prompt.
   let turn;
   let enabled = false;
+  const verified = new Map();
   on('session.start', async ($, e, next) => {
     turn = undefined;
+    verified.clear();
     enabled = !await $.env.get('AIPILOT_ROUTED_STAGE');
     if (enabled) {
       await $.tool.register({
@@ -31,10 +33,24 @@ export function register(on) {
     active.pending = true;
     try {
       const router = `${$.plugin.root}/skills/workflow-orchestrator/scripts/aipilot-config.mjs`;
-      const response = await $.process.run(['node', router, 'resolve', e.stage, '--claude-step']);
+      // Always re-read settings. Only reuse successful catalog checks, for at most one minute.
+      const cached = verified.get(e.stage);
+      const now = Date.now();
+      const fresh = cached && now >= cached.time && now - cached.time < 60_000;
+      const args = ['node', router, 'resolve', e.stage, '--claude-step'];
+      if (fresh) args.push(cached.route.cacheKey);
+      const response = await $.process.run(args);
       if (active !== turn) return { deny: 'The AIPilot turn ended. Stop.' };
       if (response.exitCode !== 0) return { deny: 'AIPilot route unavailable. Check settings, login and Node 18+. Stop; do not retry under another model.' };
-      const route = JSON.parse(response.stdout);
+      let route = JSON.parse(response.stdout);
+      if (route.context === 'cached step') {
+        if (!fresh || route.cacheKey !== cached.route.cacheKey) return { deny: 'Invalid cached route. Stop.' };
+        route = cached.route;
+      } else {
+        verified.delete(e.stage);
+        if (route.model === 'claude/default' && !route.nativeModel) return { deny: 'Cannot resolve claude/default. Stop.' };
+        if (route.context === 'native step' && route.cacheKey) verified.set(e.stage, { time: now, route });
+      }
       if (route.context === 'document handoff') {
         active.route = undefined;
         $.ui.status(undefined);
@@ -60,7 +76,7 @@ export function register(on) {
     }
     const route = turn.route;
     if (!route) return yield* next(e);
-    const model = route.model.slice('claude/'.length);
+    const model = route.nativeModel || route.model.slice('claude/'.length);
     if (model === e.model && (!route.thinking || route.thinking === e.effort)) return yield* next(e);
     return yield* next({ ...e, model, ...(route.thinking ? { effort: route.thinking } : {}) });
   });
