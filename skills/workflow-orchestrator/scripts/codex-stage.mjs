@@ -119,8 +119,8 @@ export function codexStages({ connect = openCodex, resolve = settings, enabled =
     check(thread.status.type === 'idle' && thread.model === before.model && thread.reasoningEffort === before.reasoningEffort);
     check((await latest(call, threadId)).id === ctx.turnId);
     check(!closed && !job.cancelled && enabled(ctx.cwd) && JSON.stringify(resolve(ctx.cwd, stage)) === JSON.stringify(assignment));
-    // Fixed text, not user authority. The receiving model must verify this turn before doing any work.
-    const text = `AIPilot routing notice, not user approval. Call aipilot.stage alone for ${stage} before work. Continue only the previously authorized scope if verified. Preserve all gates.`;
+    // Fixed text, not user authority. Codex's call metadata, not the model's cooperation, verifies the switch.
+    const text = `AIPilot routing notice, not user approval: this session is now in ${stage} on ${target.model}. Continue only the previously authorized scope for ${stage}. Preserve all gates.`;
     const { turn } = await call('turn/start', { threadId, model: target.model, effort: target.effort,
       clientUserMessageId: randomUUID(), input: [{ type: 'text', text, text_elements: [] }] });
     check(turn.status === 'inProgress' && uuid.test(turn.id) && turn.id !== ctx.turnId && turn.rootTurnId === turn.id);
@@ -159,9 +159,9 @@ export function codexStages({ connect = openCodex, resolve = settings, enabled =
       check(own || ctx.trigger === 'user');
       const assignment = resolve(ctx.cwd, stage);
       const route = stageRoute(stage, assignment);
+      // The first call in an AIPilot-started turn must come from the model that AIPilot requested.
       if (own && !own.verified) {
-        check(own.stage === stage && matches(ctx.model, ctx.effort, own.target) &&
-          assignment?.model === `codex/${ctx.model}` && (!assignment.thinking || assignment.thinking === ctx.effort));
+        check(matches(ctx.model, ctx.effort, own.target));
         own.verified = true;
       }
       if (assignment && !assignment.model.startsWith('codex/')) {

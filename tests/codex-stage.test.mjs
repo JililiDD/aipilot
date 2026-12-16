@@ -111,12 +111,16 @@ test('another Codex model starts one follow-up turn in the same thread and resto
   assert.deepEqual(app.warnings, []);
   const [[, start]] = app.started();
   assert.deepEqual([start.threadId, start.model, start.effort], [thread, 'terra', 'medium']);
-  assert.match(start.input[0].text, /not user approval/);
+  assert.match(start.input[0].text, /not user approval: this session is now in dev-builder on terra/);
+  assert.doesNotMatch(start.input[0].text, /Call aipilot\.stage/);
   assert.deepEqual([app.state.thread.model, app.state.thread.reasoningEffort], ['luna', 'low']);
   const next = app.state.turns[1].id;
-  // The follow-up turn must first prove that it runs the requested model.
+  // Codex's metadata, not a model's extra call, proves that the follow-up turn runs the requested model.
   await assert.rejects(app.stages.enter({ stage: 'dev-builder' }, app.meta(next, 'luna', 'low')));
-  await assert.rejects(app.stages.enter({ stage: 'release-builder' }, app.meta(next, 'terra', 'medium')));
+  await assert.rejects(app.stages.enter({ stage: 'dev-builder' }, app.meta(next, 'terra', 'high')));
+  // The model may skip a repeated declaration and enter the next stage directly.
+  const back = await app.stages.enter({ stage: 'release-builder' }, app.meta(next, 'terra', 'medium'));
+  assert.match(back, /same thread: release-builder/);
   assert.match(await app.stages.enter({ stage: 'dev-builder' }, app.meta(next, 'terra', 'medium')), /same thread/);
   assert.equal(app.started().length, 1);
 });
