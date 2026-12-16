@@ -12,6 +12,7 @@ const KEEP = 'keep';
 const UNSET = 'unset';
 const INHERIT = 'inherit';
 const DEFAULT = 'default';
+const thinkingHint = 'Select a model again to change its thinking level, if supported.';
 const editable = /** @type {const} */ ([...stages, ...judges]);
 /** @type {Record<Role, string>} */
 const labels = {
@@ -86,11 +87,11 @@ export function basicsForm(input) {
   const effective = merge(input.global, input.local ?? {});
   const lines = [
     input.error ? `⚠ ${input.error}` : '',
-    'AIPilot settings. You choose every value; nothing is saved until the last step.',
+    'AIPilot settings. Nothing is saved until the last step.',
     input.project ? `Project: ${input.project}` : 'No project was detected, so only global settings are available.',
+    input.catalog.length ? thinkingHint : 'No signed-in CLI models were found. Sign in to a CLI to choose its models.',
     `Effective now: ${modeOf(effective)}, main agent ${describe(effective.default)}.`,
     input.project ? `Project main agent: ${input.local?.default ? describe(input.local.default) : 'Not set'}. Global main agent: ${describe(input.global.default)}.` : '',
-    input.catalog.length ? '' : 'No signed-in CLI models were found. Sign in to a CLI to choose its models.',
   ].filter(Boolean);
   /** @type {[string, string][]} */
   const scopes = input.project ? [['project', 'This project'], ['global', 'All projects']] : [['global', 'All projects']];
@@ -142,7 +143,8 @@ export function effectiveMode(basics, global) {
  * @returns {Form}
  */
 export function stagesForm(draft, catalog, inherited) {
-  return form('Choose a model for each stage. Inherit removes the override for this scope.', editable.map(role => {
+  const message = `Choose a model for each stage. Inherit removes the override for this scope.\n${thinkingHint}`;
+  return form(message, editable.map(role => {
     const current = getAssignment(draft, role);
     const fallback = getAssignment(inherited, role);
     const inherit = fallback ? `Inherit global: ${describe(fallback)}` : 'Inherit the main agent';

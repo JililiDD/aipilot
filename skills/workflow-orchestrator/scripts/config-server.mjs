@@ -61,14 +61,22 @@ function project(dir) {
   }
 }
 
-/** @param {string} [dir] */
-async function edit(dir) {
+/**
+ * @param {string | undefined} dir
+ * @param {unknown} progressToken
+ */
+async function edit(dir, progressToken) {
   if (!canShowForms()) {
     return text('This host cannot show AIPilot settings forms. Use /aipilot-config in Claude Code or Pi, or the router commands in agent-routing.md.', true);
   }
   const paths = configPaths(dir);
   const global = readConfig(paths.global);
   const local = paths.project ? readConfig(paths.project) : undefined;
+  if (typeof progressToken === 'string' || typeof progressToken === 'number') {
+    send({ method: 'notifications/progress', params: {
+      progressToken, progress: 0, message: 'Checking signed-in CLIs for available models…',
+    } });
+  }
   const catalog = await discover();
   const cancelled = text('AIPilot settings unchanged.');
 
@@ -127,8 +135,9 @@ function shortcut(action, dir, scope) {
 /**
  * @param {string} name
  * @param {any} args
+ * @param {unknown} progressToken
  */
-async function call(name, args) {
+async function call(name, args, progressToken) {
   if (name !== 'configure') return text(`Unknown tool: ${name}`, true);
   const dir = project(args?.projectDir);
   const action = args?.action ?? 'edit';
@@ -137,7 +146,7 @@ async function call(name, args) {
     return text(status(loadConfig(configPaths(dir))) + note);
   }
   if (action === 'simple' || action === 'advanced') return shortcut(action, dir, args?.scope);
-  if (action === 'edit') return edit(dir);
+  if (action === 'edit') return edit(dir, progressToken);
   return text(`Unknown action: ${action}`, true);
 }
 
@@ -181,7 +190,8 @@ async function handle(message) {
     if (message.method === 'ping') return send({ id: message.id, result: {} });
     if (message.method === 'tools/list') return send({ id: message.id, result: { tools: [tool] } });
     if (message.method === 'tools/call') {
-      return send({ id: message.id, result: await call(message.params?.name, message.params?.arguments) });
+      const params = message.params;
+      return send({ id: message.id, result: await call(params?.name, params?.arguments, params?._meta?.progressToken) });
     }
     send({ id: message.id, error: { code: -32601, message: `Method not found: ${message.method}` } });
   } catch (error) {

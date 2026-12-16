@@ -41,10 +41,12 @@ function client(t, { home, bin }, { elicitation = { form: {}, url: {} }, answer 
   t.after(() => child.kill());
   const waiting = new Map();
   const forms = [];
+  const events = [];
   let id = 0;
   const write = message => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
   createInterface({ input: child.stdout }).on('line', line => {
     const message = JSON.parse(line);
+    if (message.method) events.push(message);
     if (message.method === 'elicitation/create') {
       forms.push(message.params);
       return write({ id: message.id, result: answer(message.params, forms.length - 1) });
@@ -58,12 +60,12 @@ function client(t, { home, bin }, { elicitation = { form: {}, url: {} }, answer 
   });
   const ready = call('initialize', { protocolVersion: '2025-06-18', capabilities: elicitation ? { elicitation } : {}, clientInfo: { name: 'test' } })
     .then(() => write({ method: 'notifications/initialized' }));
-  const tool = async args => {
+  const tool = async (args, progressToken) => {
     await ready;
-    const reply = await call('tools/call', { name: 'configure', arguments: args });
+    const reply = await call('tools/call', { name: 'configure', arguments: args, _meta: { progressToken } });
     return { text: reply.result.content[0].text, isError: !!reply.result.isError };
   };
-  return { call, tool, forms, ready };
+  return { call, tool, forms, ready, events };
 }
 
 // Answer by field name, whatever ordering prefix the server added.
@@ -87,6 +89,37 @@ test('the server lists one configure tool and rejects unknown methods', async t 
   assert.deepEqual(result.tools.map(tool => tool.name), ['configure']);
   assert.deepEqual(result.tools[0].inputSchema.required, ['projectDir']);
   assert.equal((await call('server/discover', {})).error.code, -32601);
+});
+
+test('discovery announces progress before the form only when the caller provides a progress token', async t => {
+  const env = fixture(t);
+  const { tool, events } = client(t, env);
+  const args = { projectDir: env.project };
+  await tool({ ...args, action: 'status' }, 'not-editing');
+  for (const token of [0, 'discovery']) {
+    await tool(args, token);
+    assert.equal(events[0].method, 'notifications/progress');
+    assert.equal(events[0].params.progressToken, token);
+    assert.equal(events[0].params.progress, 0);
+    assert.match(events[0].params.message, /models/);
+    assert.equal(events.at(-1).method, 'elicitation/create');
+    events.length = 0;
+  }
+  for (const token of [undefined, null, {}]) await tool(args, token);
+  assert.deepEqual(events.map(event => event.method), Array(3).fill('elicitation/create'));
+});
+
+test('reselecting an existing model edits only its thinking level', async t => {
+  const env = fixture(t);
+  mkdirSync(join(env.home, '.aipilot/projects'), { recursive: true });
+  const model = { model: 'claude/opus', thinking: 'high' };
+  const saved = { mode: 'advanced', default: model, stages: { 'dev-builder': model } };
+  writeFileSync(env.paths.project, JSON.stringify(saved));
+  const flow = [pick({}), pick({ 'dev-builder': model.model }), pick({ 'dev-builder': 'low' })];
+  const { tool, forms } = client(t, env, { answer: (form, index) => flow[index](form) });
+  await tool({ projectDir: env.project });
+  for (const form of forms.slice(0, 2)) assert.match(form.message, /select.*again.*thinking/i);
+  assert.deepEqual(read(env.paths.project), { ...saved, stages: { 'dev-builder': { ...model, thinking: 'low' } } });
 });
 
 test('the user chooses scope, mode, main agent, stage models and supported thinking levels in order', async t => {
