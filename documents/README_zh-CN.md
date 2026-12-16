@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Release 2.10.0" src="https://img.shields.io/badge/release-2.10.0-12B5EA">
+  <img alt="Release 2.10.1" src="https://img.shields.io/badge/release-2.10.1-12B5EA">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-0B1537">
   <img alt="Claude Code, Codex, and Grok Build" src="https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex%20%7C%20Grok-F7B32B">
 </p>
@@ -41,7 +41,7 @@ codex plugin add aipilot@aipilot
 ### Grok Build
 
 ```bash
-grok plugin install JililiDD/aipilot@v2.10.0 --trust
+grok plugin install JililiDD/aipilot@v2.10.1 --trust
 ```
 
 ### Pi（可选，1.10 及以上）
@@ -77,6 +77,7 @@ pi install git:github.com/JililiDD/aipilot
 - 未启用路由模块的 Claude Code 在同服务商切换时也使用 Fork。
 - 分叉会继承之前的对话，但原会话只收到报告和文件改动，不会自动合并子会话的完整对话。实验接口 `codex-session` 仅供外部控制器在自己创建的线程内逐轮切换模型，不会接管你打开的 Codex 窗口。
 - 跨服务商或无法取得会话 ID 时，只交接当前任务所需的说明和文档。评审和仲裁始终使用独立上下文。
+- 在 Claude Code 和 Codex 中，`judge` 按配置请求模型和思考强度，最多等待 30 分钟。宿主把报告交回开发阶段，自动修复、验证并复审，不再单独询问是否评审。宿主的权限要求和更短的超时限制仍然生效。未配置模型时，使用宿主的独立评审代理。
 
 所选 CLI 按自身权限访问项目。项目设置优先于全局设置，两者都保存在仓库外的 `~/.aipilot/` 下。详见[配置与交接](../skills/workflow-orchestrator/references/agent-routing.md)。
 

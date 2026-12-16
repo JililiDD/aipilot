@@ -243,7 +243,7 @@ A preference without evidence is not a trigger. Below the trigger, note the idea
 
 1. Append the challenge to the Execution Record. Name the recorded choice, the contradicted premise or the new candidate, the evidence, and the proposed candidate. Also name the cost of switching now, such as tasks to redo.
 2. Until the challenge ends, do not continue the tasks that depend on the choice. Continue the other tasks.
-3. Run the arbiter in a clean-context sub-agent. Give it the challenge and the work-item, with read access to the code. Do not give it this conversation.
+3. Run `arbiter` through Judge handoff in `../workflow-orchestrator/references/agent-routing.md`. Give it the challenge and the work-item, with read access to the code. Do not give it this conversation.
 4. If the arbiter reports no viable candidate, apply the zero-candidate rule instead. Otherwise, act on the ruling:
    - **Keep**: continue with the recorded choice. If you have new evidence against the ruling, you may answer once. The arbiter then rules a second time on that evidence only.
    - **Switch**: outside a Goal Wrap, ask the user (constitution §7). Lead with the arbiter's ruling. Give both sides' reasons. Under a Goal Wrap, do not ask. When the Switch goes ahead, route to `dev-plan-builder` to apply it to the Plan.
@@ -265,9 +265,11 @@ Reviews are machine gates, not user stops (constitution §5). `code-reviewer` ru
 - after every task, at per-task granularity;
 - always, as a final full work-item review before merge-back. This review covers cross-story coherence and Exit Criteria evidence.
 
-Implementation never runs in sub-agents. Sub-agents are clean-context judges only: the reviewer, and the arbiter of an Approach Challenge. Use the reviewer only when its report is returned to the main agent and can be inspected as review evidence. This use needs no separate confirmation inside the loop. Log the delegation and its review scope.
+Follow Judge handoff in `../workflow-orchestrator/references/agent-routing.md` even on direct invocation. In a routed CLI, return the judge request to the host. Otherwise, use the `aipilot` server's `judge` tool for `code-reviewer` when available. Never choose a model or start a native Agent instead. Give the work-item, scope, anchor and evidence. Pass the Git ref as `anchor` and the authorized paths as `files`.
 
-Spawn-only delegation without returned output is not enough. If no inspectable clean-context report is available, run the review as the main agent, and record `clean-context result unavailable`.
+Do not ask whether to review. Wait for the report in this turn. Log the route and review scope. Handle the verdict in the Required Loop: fix blocking findings, reverify and repeat the review automatically. Use the verdict only when the report is returned to the main agent for inspection. Spawn-only delegation without returned output is not enough.
+
+Implementation never runs in sub-agents. Sub-agents are clean-context judges only when the route calls for one. Stop on a routing or execution error. Only if an unconfigured host cannot return an inspectable fresh report, review here and record `clean-context result unavailable`.
 
 ## Diagnosis Discipline
 

@@ -70,16 +70,20 @@ async function main(args) {
     const role = parseRole(name);
     let write = false;
     let session;
+    let anchor;
+    const files = [];
     while (flags.length) {
       const flag = flags.shift();
       if (flag === '--write' && !write) write = true;
       else if (flag === '--session' && session === undefined && flags.length) session = flags.shift();
+      else if (role === 'code-reviewer' && flag === '--anchor' && anchor === undefined && flags.length) anchor = flags.shift();
+      else if (role === 'code-reviewer' && flag === '--file' && flags.length) files.push(flags.shift());
       else throw new Error('Invalid stage command.');
     }
     if (global || role === 'default') throw new Error('Invalid stage command.');
     const assignment = resolveAssignment(config, role);
     if (!assignment || assignment.model !== expected) throw new Error('Route changed or belongs to the host. Recheck status.');
-    return runStage(role, assignment, readFileSync(0, 'utf8'), write, hostSession(session));
+    return runStage(role, assignment, readFileSync(0, 'utf8'), write, hostSession(session), { anchor, files: files.length ? files : undefined });
   }
   if (command !== 'simple' && command !== 'advanced' && command !== 'inherit') {
     throw new Error('Use [--global] simple|advanced [role=agent/model@effort ...], inherit, status or models.');

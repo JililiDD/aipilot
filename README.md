@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Release 2.10.0" src="https://img.shields.io/badge/release-2.10.0-12B5EA">
+  <img alt="Release 2.10.1" src="https://img.shields.io/badge/release-2.10.1-12B5EA">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-0B1537">
   <img alt="Claude Code, Codex, and Grok Build" src="https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex%20%7C%20Grok-F7B32B">
 </p>
@@ -41,7 +41,7 @@ codex plugin add aipilot@aipilot
 ### Grok Build
 
 ```bash
-grok plugin install JililiDD/aipilot@v2.10.0 --trust
+grok plugin install JililiDD/aipilot@v2.10.1 --trust
 ```
 
 ### Pi (optional, 1.10+)
@@ -77,6 +77,7 @@ Available models come from signed-in CLI catalogs, not a fixed list. Claude Code
 - Claude Code without the mod uses a fork for same-provider switches.
 - A fork inherits prior conversation, but only its report and file changes return to the parent. The experimental `codex-session` interface switches models between turns in a separate controller-owned thread, not your open terminal session.
 - Another provider or a missing session ID gets only a scoped handoff. Reviews and arbitration always start fresh.
+- In Claude Code and Codex, `judge` requests the configured model and effort and waits up to 30 minutes. The host returns the report to the builder for fixes, verification and another review without a separate review prompt. Host permissions and shorter host timeouts still apply. Without a configured model, the host uses a fresh judge.
 
 The CLI may access project files under its own permissions. Project settings override global settings and stay under `~/.aipilot/`, outside the checkout. See [configuration and handoffs](skills/workflow-orchestrator/references/agent-routing.md).
 

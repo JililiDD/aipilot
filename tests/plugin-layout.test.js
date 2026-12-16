@@ -404,8 +404,23 @@ test('an expanded skill skips only its own duplicate read, never the inputs of a
     }
   }
   const reviewer = read('skills/code-reviewer/SKILL.md');
-  assert.ok(reviewer.includes('Compute the diff from the anchor yourself.'));
+  assert.ok(reviewer.includes("Use the router's Git evidence when supplied."));
+  assert.ok(reviewer.includes('Without router evidence in a Git project, compute the diff from the anchor yourself.'));
   assert.ok(reviewer.includes('The target work-item: read all of its sections.'));
+});
+
+test('direct and routed builders use the automatic judge gate rather than choosing a sub-agent', () => {
+  for (const name of ['workflow-orchestrator', 'dev-builder', 'dev-plan-builder']) {
+    const skill = read(`skills/${name}/SKILL.md`);
+    assert.match(skill, /Judge handoff.*agent-routing\.md/);
+    assert.doesNotMatch(skill, /in a clean-context sub-agent/);
+  }
+  const routing = read('skills/workflow-orchestrator/references/agent-routing.md');
+  assert.match(routing, /AIPilot judge request:.*not a user question/);
+  assert.match(routing, /sends the report back to the requesting stage/);
+  assert.match(routing, /mcp__aipilot__judge/);
+  assert.match(routing, /Wait for the report in this turn/);
+  assert.match(read('skills/dev-builder/SKILL.md'), /Do not ask whether to review/);
 });
 
 test('measured skills batch their required reads to save turns', () => {

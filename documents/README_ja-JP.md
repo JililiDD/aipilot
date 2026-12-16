@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Release 2.10.0" src="https://img.shields.io/badge/release-2.10.0-12B5EA">
+  <img alt="Release 2.10.1" src="https://img.shields.io/badge/release-2.10.1-12B5EA">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-0B1537">
   <img alt="Claude Code, Codex, and Grok Build" src="https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex%20%7C%20Grok-F7B32B">
 </p>
@@ -41,7 +41,7 @@ codex plugin add aipilot@aipilot
 ### Grok Build
 
 ```bash
-grok plugin install JililiDD/aipilot@v2.10.0 --trust
+grok plugin install JililiDD/aipilot@v2.10.1 --trust
 ```
 
 ## エージェントとモデルの選択（任意）
@@ -55,6 +55,8 @@ Claude Code では `/aipilot-config`、Codex では `$aipilot-config` を入力�
 フォームとルーターには Node.js 18 以上が必要です。サポート中の LTS 版を推奨します。ホストが同梱の MCP サーバーを標準入出力で起動します。ブラウザーや待ち受けポートは不要です。起動の依頼と結果の表示にはモデルの利用枠を消費する場合があります。プロジェクト設定は全体設定より優先され、どちらも `~/.aipilot/` に保存されます。
 
 Claude Code のルーティングモジュールが有効なら、ステージ宣言後の次のリクエストから同じセッション内でモデルを切り替えます。思考レベルは元のままの場合があります。実験機能（既定ではオフ）として、`$aipilot-config` で **Codex TUI model switch** をオンにすると、Codex のターミナル UI では `stage` ツールが同じスレッド内でモデルを切り替えます。現在のターンは `AIPilot →` の行で終わり、AIPilot がステージのモデルで次のターンを 1 回開始して、以降の既定モデルを元に戻します。中断、別メッセージの送信や予約、設定変更があれば切り替えを取り消し、再試行しません。これは Codex の実験的な共有 App Server インターフェースを使います。それ以外の対話型 Codex は、モデルと明示した思考レベルの一致を確認できれば現在のスレッドを使います。それ以外は同じプロバイダーでスレッド ID があれば分岐し、親には報告とファイル変更だけが戻ります。別のプロバイダーには必要な作業内容と文書だけを渡します。レビューと裁定は常に独立したコンテキストで行います。`codex-session` は外部コントローラー専用の実験的な機能です。
+
+Claude Code と Codex の `judge` は、設定したモデルと思考レベルを指定し、最大 30 分待ちます。ホストは結果を実装担当に返します。レビューのたびに確認を求めず、修正、検証、再レビューを繰り返します。ホストの権限設定と、より短いタイムアウトは引き続き有効です。モデルが未設定の場合は、ホストの独立したエージェントが審査します。
 
 ## 単一エントリポイントの使用
 

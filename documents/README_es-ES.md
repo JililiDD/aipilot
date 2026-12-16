@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Release 2.10.0" src="https://img.shields.io/badge/release-2.10.0-12B5EA">
+  <img alt="Release 2.10.1" src="https://img.shields.io/badge/release-2.10.1-12B5EA">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-0B1537">
   <img alt="Claude Code, Codex, and Grok Build" src="https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex%20%7C%20Grok-F7B32B">
 </p>
@@ -41,7 +41,7 @@ codex plugin add aipilot@aipilot
 ### Grok Build
 
 ```bash
-grok plugin install JililiDD/aipilot@v2.10.0 --trust
+grok plugin install JililiDD/aipilot@v2.10.1 --trust
 ```
 
 ## Elección de agentes y modelos (opcional)
@@ -55,6 +55,8 @@ Escriba `/aipilot-config` en Claude Code o `$aipilot-config` en Codex. Compruebe
 El formulario y el enrutador requieren Node.js 18 o posterior. Se recomienda una versión LTS con soporte vigente. El anfitrión inicia el servidor MCP incluido mediante la entrada y salida estándar, sin navegador ni puertos de escucha. Abrir el formulario y mostrar el resultado puede consumir cuota del modelo. La configuración del proyecto tiene prioridad sobre la global. Ambas se guardan en `~/.aipilot/`.
 
 Con el módulo de enrutamiento activo, Claude Code cambia de modelo en la misma sesión desde la siguiente petición tras declarar la fase. Puede conservar el nivel de razonamiento original. Como función experimental, desactivada por defecto, active **Codex TUI model switch** en `$aipilot-config`. Así, en la interfaz de terminal de Codex, la herramienta `stage` cambia de modelo en el mismo hilo. El turno actual termina con una línea `AIPilot →`. Después, AIPilot inicia un turno con el modelo de la fase y restaura el modelo predeterminado para los siguientes. Si interrumpe, envía o pone en cola otro mensaje, o cambia la configuración, AIPilot cancela el cambio sin reintentarlo. Usa la interfaz experimental del servidor compartido de Codex. En otros casos, Codex interactivo mantiene el hilo si puede verificar el modelo y el nivel solicitado. En caso contrario, con el mismo proveedor y un identificador de hilo, crea una bifurcación. Solo vuelven el informe y los cambios en archivos. Otros proveedores reciben únicamente la tarea y los documentos necesarios. La revisión y el arbitraje siempre usan contextos independientes. La interfaz experimental `codex-session` es solo para controladores externos.
+
+En Claude Code y Codex, `judge` solicita el modelo y el nivel de razonamiento configurados y espera hasta 30 minutos. El anfitrión devuelve el informe al agente de desarrollo para corregir, verificar y repetir la revisión sin pedir otra confirmación. Se respetan los permisos y los plazos más cortos del anfitrión. Sin modelo configurado, el anfitrión usa un agente independiente.
 
 ## Uso de un único punto de entrada
 

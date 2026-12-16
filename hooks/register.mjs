@@ -13,7 +13,7 @@ export function register(on) {
     if (enabled) {
       await $.tool.register({
         name: 'stage',
-        description: 'Enter one authorized AIPilot main stage. Call alone before work, including when continuing a stage in a new turn. Never for reviews or arbitration.',
+        description: 'Enter one authorized AIPilot main stage. Call alone before work, including when continuing a stage in a new turn. Never for reviews or arbitration. Use the AIPilot judge tool instead.',
         inputSchema: {
           type: 'object', properties: { stage: { type: 'string', enum: stages } },
           required: ['stage'], additionalProperties: false,

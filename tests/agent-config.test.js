@@ -1,9 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { spawnSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync, readFileSync, symlinkSync, renameSync } = require('node:fs');
 const { tmpdir } = require('node:os');
-const { join, resolve } = require('node:path');
+const { delimiter, join, resolve } = require('node:path');
 
 const router = resolve(__dirname, '../skills/workflow-orchestrator/scripts/aipilot-config.mjs');
 
@@ -380,6 +380,7 @@ test('a same-provider main stage forks the Codex host thread; judges and other h
   // A fork still carries the stage, its skill and the write scope, not only the inherited conversation.
   assert.match(forked.input, /AIPilot single-stage handoff: dev-builder\./);
   assert.match(forked.input, /dev-builder\/SKILL\.md/);
+  assert.match(forked.input, /AIPilot judge request:.*anchor/);
   assert.match(forked.input, /Write only within the authorized scope/);
   assert.ok(forked.input.includes('feature.md'));
   for (const [cmd, env] of [
@@ -427,6 +428,56 @@ test('a Codex host hands a Claude stage only a document handoff', t => {
   assert.ok(report.args.includes('--no-session-persistence'));
   assert.ok(!report.args.includes('--resume') && !report.args.includes(thread));
   assert.doesNotMatch(report.input, /fork of the parent/);
+});
+
+function reviewProject(t) {
+  const { cli, run, project, home } = fixture(t);
+  fakeClaude(cli);
+  run('simple default=claude/planning@high');
+  const git = (...args) => execFileSync('git', args, { cwd: project, encoding: 'utf8' });
+  git('init', '-q');
+  const write = (name, value) => writeFileSync(join(project, name), value);
+  write('main.js', 'original\n');
+  write('private', 'old\n');
+  git('add', '.');
+  git('-c', 'user.name=fixture', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'start');
+  const env = { PATH: join(home, 'bin') + delimiter + process.env.PATH, GIT_EXTERNAL_DIFF: 'should-never-run' };
+  const review = (flags, fail = false, role = 'code-reviewer') => {
+    const output = run(`run ${role} claude/planning ${flags}`, { input: 'Review sample.md', env, fail });
+    return fail ? output : JSON.parse(output.split('\n')[1]).input;
+  };
+  return { review, write, git };
+}
+
+test('review evidence covers staged and unstaged edits and lists only authorized untracked paths', t => {
+  const { review, write, git } = reviewProject(t);
+  write('main.js', 'staged\n');
+  git('add', 'main.js');
+  write('main.js', 'staged\nunstaged\n');
+  write('private', 'unrelated\n');
+  write('new.js', 'untracked contents\n');
+  const input = review('--anchor HEAD --file main.js --file new.js');
+  assert.ok(input.includes(git('rev-parse', 'HEAD').trim()));
+  assert.match(input, /new\.js[\s\S]*-original\n\+staged\n\+unstaged/);
+  assert.doesNotMatch(input, /unrelated|untracked contents/);
+  assert.match(review('--anchor HEAD'), /unrelated/);
+});
+
+test('large review patches become a bounded summary, never a partial patch', t => {
+  const { review, write } = reviewProject(t);
+  write('main.js', 'line\n'.repeat(20000));
+  const input = review('--anchor HEAD');
+  assert.match(input, /Diff too large.*\n main\.js/);
+  assert.doesNotMatch(input, /\+line/);
+});
+
+test('review flags reject non-review roles, unsafe paths and invalid refs', t => {
+  const { review } = reviewProject(t);
+  for (const role of ['dev-builder', 'arbiter']) assert.match(review('--anchor HEAD', true, role), /Invalid stage/);
+  for (const flags of ['--anchor --ext-diff', '--anchor --output=x', '--anchor missing', '--anchor HEAD --file ../outside',
+    '--anchor HEAD --file /tmp', '--anchor HEAD --anchor HEAD', '--file main.js']) {
+    assert.match(review(flags, true), /anchor|stage|paths/i, flags);
+  }
 });
 
 test('a routed stage uses stdin and model flags; judges never accept write requests', t => {

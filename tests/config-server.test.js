@@ -19,12 +19,21 @@ function fixture(t) {
   const cli = (name, source) => writeFileSync(join(bin, name), `#!${process.execPath}\nconst args = process.argv.slice(2);\n${source}`, { mode: 0o700 });
   cli('claude', `
     if (args[0] === 'auth') console.log(JSON.stringify({ loggedIn: true }));
-    else {
+    else if (args.includes('--model')) {
+      const fs = require('node:fs');
+      const input = fs.readFileSync(0, 'utf8');
+      if (input.includes('wait for cancellation')) {
+        fs.writeFileSync('child.pid', String(process.pid));
+        setTimeout(() => process.exit(1), 10000);
+      } else if (!input.includes('empty report')) {
+        console.log(JSON.stringify({ args, input, cwd: process.cwd(), nested: process.env.AIPILOT_ROUTED_STAGE }));
+      }
+    } else {
       const init = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
       console.log(JSON.stringify({ type: 'control_response', response: { request_id: init.request_id,
         response: { models: [{ value: 'opus', supportedEffortLevels: ['low', 'high'] }, { value: 'sonnet' }] } } }));
     }`);
-  cli('codex', `console.error('Logged in using ChatGPT');`);
+  cli('codex', `if (args[0] === 'login') console.error('Logged in using ChatGPT'); else console.log(JSON.stringify(args));`);
   writeFileSync(join(home, '.codex/models_cache.json'), JSON.stringify({ models: [
     { slug: 'coder', visibility: 'list', supported_reasoning_levels: [{ effort: 'medium' }] },
   ] }));
@@ -65,7 +74,12 @@ function client(t, { home, bin }, { elicitation = { form: {}, url: {} }, answer 
     const reply = await call('tools/call', { name: 'configure', arguments: args, _meta: { progressToken } });
     return { text: reply.result.content[0].text, isError: !!reply.result.isError };
   };
-  return { call, tool, forms, ready, events };
+  const judge = async (args, progressToken) => {
+    await ready;
+    const reply = await call('tools/call', { name: 'judge', arguments: args, _meta: { progressToken } });
+    return { text: reply.result.content[0].text, isError: !!reply.result.isError };
+  };
+  return { call, tool, judge, forms, ready, events, cancel: () => write({ method: 'notifications/cancelled', params: { requestId: id } }) };
 }
 
 // Answer by field name, whatever ordering prefix the server added.
@@ -81,12 +95,14 @@ function pick(values) {
 
 const read = path => JSON.parse(readFileSync(path, 'utf8'));
 
-test('the server lists one configure tool and rejects unknown methods', async t => {
+test('the server offers settings and independent judges and rejects unknown methods', async t => {
   const env = fixture(t);
   const { call, ready } = client(t, env);
   await ready;
   const { result } = await call('tools/list', {});
-  assert.deepEqual(result.tools.map(tool => tool.name), ['configure']);
+  assert.deepEqual(result.tools.map(tool => tool.name), ['configure', 'judge']);
+  assert.equal(result.tools[1].annotations.readOnlyHint, true);
+  assert.equal(result.tools[1].annotations.openWorldHint, true);
   assert.deepEqual(result.tools[0].inputSchema.required, ['projectDir']);
   assert.equal((await call('server/discover', {})).error.code, -32601);
 });
@@ -98,13 +114,87 @@ test('only the Codex server offers the stage tool, never inside a routed CLI', a
     await ready;
     return (await call('tools/list', {})).result.tools.map(tool => tool.name);
   };
-  assert.deepEqual(await names({ args: ['--codex'] }), ['configure', 'stage']);
-  assert.deepEqual(await names({}), ['configure']);
+  assert.deepEqual(await names({ args: ['--codex'] }), ['configure', 'judge', 'stage']);
+  assert.deepEqual(await names({}), ['configure', 'judge']);
   assert.deepEqual(await names({ args: ['--codex'], env: { AIPILOT_ROUTED_STAGE: '1' } }), ['configure']);
   const { call, ready } = client(t, env, { args: ['--codex'] });
   await ready;
   const reply = await call('tools/call', { name: 'stage', arguments: { stage: 'dev-builder' } });
   assert.match(reply.result.content[0].text, /No shared Codex TUI control/);
+});
+
+function review(t) {
+  const env = fixture(t);
+  mkdirSync(join(env.home, '.aipilot/projects'), { recursive: true });
+  const args = { role: 'code-reviewer', projectDir: env.project, handoff: 'Review feature.md, task 1, files: main.js' };
+  const configure = (thinking = 'high') => writeFileSync(env.paths.project, JSON.stringify({
+    mode: 'advanced', judges: { 'code-reviewer': { model: 'claude/opus', thinking } },
+  }));
+  return { env, args, configure };
+}
+
+test('judge uses the effective project route on every call, never the parent thread', async t => {
+  const { env, args, configure } = review(t);
+  const { judge, events } = client(t, env, { args: ['--codex'] });
+  assert.match((await judge(args)).text, /fresh judge.*without asking/i);
+  writeFileSync(env.paths.global, JSON.stringify({ default: { model: 'codex/coder', thinking: 'medium' } }));
+  for (const effort of ['high', 'low']) {
+    configure(effort);
+    const result = await judge(args, 0);
+    assert.equal(result.isError, false, result.text);
+    assert.ok(result.text.startsWith(`[AIPilot judge: code-reviewer · claude/opus@${effort}`));
+    assert.match(result.text, /document handoff/);
+    const child = JSON.parse(result.text.split('\n').find(line => line.startsWith('{')));
+    assert.equal(child.cwd, realpathSync(env.project));
+    assert.equal(child.nested, '1');
+    assert.ok(child.input.includes(args.handoff));
+    assert.deepEqual(child.args.slice(0, 2), ['--model', 'opus']);
+    assert.equal(child.args[child.args.indexOf('--effort') + 1], effort);
+    assert.ok(child.args.includes('Read,Grep,Glob') && !child.args.includes('--resume'));
+    assert.match(result.text, /reverify.*judge/i);
+  }
+  assert.deepEqual(events.map(event => event.params.progressToken), [0, 0]);
+  const arbitration = await judge({ ...args, role: 'arbiter' });
+  assert.match(arbitration.text, /codex\/coder@medium/);
+  assert.deepEqual(JSON.parse(arbitration.text.split('\n').find(line => line.startsWith('["'))),
+    ['exec', '--ephemeral', '--sandbox', 'read-only', '--model', 'coder', '-c', 'model_reasoning_effort="medium"', '-']);
+  assert.equal(events.length, 2);
+});
+
+test('judge rejects nested calls, invalid inputs and route failures without fallback', async t => {
+  const { env, args, configure } = review(t);
+  configure();
+  const { judge } = client(t, env);
+  const nested = client(t, env, { env: { AIPILOT_ROUTED_STAGE: '1' } });
+  assert.equal((await nested.judge(args)).isError, true);
+  for (const change of [{ role: 'dev-builder' }, { projectDir: '.' }, { projectDir: join(env.home, 'missing') },
+    { handoff: ' ' }, { handoff: 'x'.repeat(64001) }, { model: 'codex/coder' }, { write: true },
+    { anchor: '--output=x' }, { role: 'arbiter', anchor: 'HEAD' }, { handoff: 'empty report' }]) {
+    const result = await judge({ ...args, ...change });
+    assert.equal(result.isError, true, result.text);
+  }
+  configure('max');
+  const failure = await judge(args);
+  assert.equal(failure.isError, true);
+  assert.match(failure.text, /unavailable.*Stop/);
+});
+
+test('cancelling judge terminates the running CLI and leaves the server responsive', async t => {
+  const { env, args, configure } = review(t);
+  configure();
+  const { judge, cancel, call } = client(t, env);
+  const result = judge({ ...args, handoff: 'wait for cancellation' });
+  const path = join(env.project, 'child.pid');
+  for (let i = 0; i < 150 && !existsSync(path); i++) await new Promise(resolve => setTimeout(resolve, 20));
+  const pid = Number(readFileSync(path, 'utf8'));
+  cancel();
+  assert.equal((await result).isError, true);
+  assert.deepEqual((await call('ping', {})).result, {});
+  for (let i = 0; i < 50; i++) {
+    try { process.kill(pid, 0); } catch (error) { assert.equal(error.code, 'ESRCH'); return; }
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  assert.fail('Judge survived cancellation');
 });
 
 test('only Codex shows the experimental TUI switch, which is off until the user turns it on', async t => {

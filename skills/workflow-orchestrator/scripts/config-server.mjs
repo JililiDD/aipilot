@@ -1,14 +1,16 @@
-// Local MCP server behind /aipilot-config on hosts without a plugin UI. The user chooses every value in the
-// host's form; the model only opens it and passes the working directory. Only JSON-RPC goes to stdout.
+// Local MCP server for settings, judges and Codex stages. Only JSON-RPC goes to stdout.
 import { statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { createInterface } from 'node:readline';
 import { configPaths, loadConfig, readConfig, saveConfig, status } from './agent-config.mjs';
-import { discover } from './agent-cli.mjs';
+import { discover, judgeTimeout } from './agent-cli.mjs';
+import { judgeTool, runJudge } from './judge.mjs';
 import { codexStages, codexStageTool } from './codex-stage.mjs';
 
-const codex = process.argv[2] === '--codex' && !process.env.AIPILOT_ROUTED_STAGE ? codexStages() : undefined;
+const outerHost = !process.env.AIPILOT_ROUTED_STAGE;
+const codex = process.argv[2] === '--codex' && outerHost ? codexStages() : undefined;
 const stageCalls = new Map();
+const judgeCalls = new Map();
 /** @import { Form } from './config-form.mjs' */
 import { applyChoices, basicsForm, effectiveMode, parseBasics, parseStages, parseThinking, selectedModels, stagesForm, thinkingForm } from './config-form.mjs';
 
@@ -173,6 +175,37 @@ const tool = {
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
 };
 
+const tools = [tool, ...(outerHost ? [judgeTool] : []), ...(codex ? [codexStageTool] : [])];
+
+/** @param {number | string} id @param {any} params */
+async function judge(id, params) {
+  const controller = new AbortController();
+  judgeCalls.set(id, controller);
+  const deadline = setTimeout(() => controller.abort(), judgeTimeout);
+  const progressToken = params._meta?.progressToken;
+  let heartbeat;
+  if (typeof progressToken === 'number' || typeof progressToken === 'string') {
+    let progress = 0;
+    const notify = () => send({ method: 'notifications/progress', params: {
+      progressToken, progress: progress++, message: 'Waiting for the independent AIPilot judge…',
+    } });
+    notify();
+    heartbeat = setInterval(notify, 30_000);
+  }
+  try {
+    const report = await runJudge(params.arguments, project(params.arguments?.projectDir), controller.signal);
+    controller.signal.throwIfAborted();
+    return text(report);
+  } catch (error) {
+    const reason = controller.signal.aborted ? 'Judge cancelled or timed out.' : error instanceof Error ? error.message : 'Judge failed.';
+    return text(`${reason} Stop. Do not substitute another model or self-review.`, true);
+  } finally {
+    clearTimeout(deadline);
+    clearInterval(heartbeat);
+    judgeCalls.delete(id);
+  }
+}
+
 /** @param {Message} message */
 async function handle(message) {
   if (message.id !== undefined && !message.method) {
@@ -181,6 +214,7 @@ async function handle(message) {
     return resolve?.(message);
   }
   if (message.method === 'notifications/cancelled') {
+    judgeCalls.get(message.params?.requestId)?.abort();
     const callId = stageCalls.get(message.params?.requestId);
     if (callId) codex?.cancel(callId);
     return;
@@ -197,9 +231,10 @@ async function handle(message) {
       } });
     }
     if (message.method === 'ping') return send({ id: message.id, result: {} });
-    if (message.method === 'tools/list') return send({ id: message.id, result: { tools: codex ? [tool, codexStageTool] : [tool] } });
+    if (message.method === 'tools/list') return send({ id: message.id, result: { tools } });
     if (message.method === 'tools/call') {
       const params = message.params;
+      if (outerHost && params?.name === 'judge') return send({ id: message.id, result: await judge(message.id, params) });
       if (codex && params?.name === 'stage') {
         stageCalls.set(message.id, params._meta?.callId);
         try {
@@ -219,7 +254,10 @@ async function handle(message) {
   }
 }
 
-createInterface({ input: process.stdin }).on('close', () => codex?.close()).on('line', line => {
+createInterface({ input: process.stdin }).on('close', () => {
+  for (const controller of judgeCalls.values()) controller.abort();
+  codex?.close();
+}).on('line', line => {
   let message;
   try {
     message = JSON.parse(line);

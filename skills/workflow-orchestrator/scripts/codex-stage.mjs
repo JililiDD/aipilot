@@ -8,7 +8,7 @@ import { openCodex } from './codex-rpc.mjs';
 
 export const codexStageTool = {
   name: 'stage', title: 'Enter an AIPilot stage in this Codex thread',
-  description: 'Only for an authorized AIPilot main stage. Call alone before work. May switch this turn or automatically start one follow-up turn in this thread. Never for reviews or arbitration.',
+  description: 'Only for an authorized AIPilot main stage. Call alone before work. May switch this turn or automatically start one follow-up turn in this thread. Never for reviews or arbitration. Use the AIPilot judge tool instead.',
   inputSchema: { type: 'object', properties: { stage: { type: 'string', enum: stages } },
     required: ['stage'], additionalProperties: false },
 };

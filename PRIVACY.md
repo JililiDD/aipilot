@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Effective date: October 17, 2026
+Effective date: December 16, 2026
 
 AIPilot is a local plugin with an optional Pi extension. The plugin does not operate a hosted
 service, create user accounts, use analytics, include advertising, or transmit
@@ -53,13 +53,17 @@ or send this lookup data to a model or remote service.
 For CLI handoffs to the same provider, the router can fork the host session,
 so that CLI receives and stores the parent conversation in its session history.
 Other providers and independent judges receive only the scoped handoff.
+For a Git review with an anchor, the router includes tracked changes and
+untracked file names. Large changes use a summary. Restrict paths to the
+review scope: without a path list, this covers the entire project directory.
 Each CLI can read project files and process or retain data under its own
 permissions, settings and provider terms. A planning mode is not a sandbox.
 
 ## Network access and third parties
 
-The plugin defines one local stdio MCP server, `aipilot`, for the settings
-form. Hosts start it on your machine. The host model supplies the working
+The plugin defines one local stdio MCP server, `aipilot`, for settings,
+Codex stages and independent judges. The `judge` tool can invoke the configured
+CLI and send the handoff to its provider, consuming model quota. Hosts start it on your machine. The host model supplies the working
 directory, shown in the form. The server checks the directory and reads or
 writes AIPilot settings. It queries installed CLIs for login status and models
 and can read the Codex model catalog. Opening the tool and reporting the result

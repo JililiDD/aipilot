@@ -6,6 +6,10 @@ import { fileURLToPath } from 'node:url';
 /** @import { Assignment, Role, Stage } from './agent-config.mjs' */
 import { judges, levels, stages } from './agent-config.mjs';
 import { matchesCodexTurn } from './codex-turn.mjs';
+import { reviewDiff } from './review-diff.mjs';
+
+export const judgeTimeout = 1_800_000;
+export const maxHandoff = 64_000;
 
 const agents = /** @type {const} */ (['claude', 'codex', 'grok', 'agy', 'gemini']);
 /** @typedef {typeof agents[number]} Agent */
@@ -30,14 +34,15 @@ export function hostSession(claudeSession) {
 /**
  * @param {Agent} agent
  * @param {string[]} args
+ * @param {{cwd?: string, signal?: AbortSignal, timeout?: number}} [options]
  * @returns {Promise<string>}
  */
-function invoke(agent, args, input = '', execution = false) {
+function invoke(agent, args, input = '', execution = false, options = {}) {
   return new Promise((resolve, reject) => {
     const child = execFile(agent, args, {
-      cwd: execution ? process.cwd() : homedir(), encoding: 'utf8', shell: false,
+      cwd: execution ? options.cwd ?? process.cwd() : homedir(), encoding: 'utf8', shell: false, signal: options.signal,
       env: execution ? { ...process.env, AIPILOT_ROUTED_STAGE: '1' } : process.env,
-      maxBuffer: 8 * 1024 * 1024, timeout: execution ? 900_000 : 12_000, windowsHide: true,
+      maxBuffer: 8 * 1024 * 1024, timeout: options.timeout ?? (execution ? 900_000 : 12_000), windowsHide: true,
     }, (error, stdout, stderr) => {
       if (error) return reject(new Error(`${agent} ${execution ? 'execution' : 'discovery'} failed (${error.code ?? 'timeout'}).`));
       resolve((agent === 'codex' && args[0] === 'login' ? stdout + stderr : stdout).trim());
@@ -61,13 +66,15 @@ function entry(agent, id, efforts = []) {
 
 /**
  * @param {Agent} agent
+ * @param {AbortSignal} [signal]
  * @returns {Promise<Entry[]>}
  */
-async function catalog(agent, native = false) {
+async function catalog(agent, native = false, signal) {
+  const probe = (args, input = '') => invoke(agent, args, input, false, { signal });
   if (agent === 'claude') {
-    if (JSON.parse(await invoke(agent, ['auth', 'status', '--json'])).loggedIn !== true) return [];
+    if (JSON.parse(await probe(['auth', 'status', '--json'])).loggedIn !== true) return [];
     const request = { type: 'control_request', request_id: 'aipilot-models', request: { subtype: 'initialize' } };
-    const output = await invoke(agent, ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json',
+    const output = await probe(['-p', '--input-format', 'stream-json', '--output-format', 'stream-json',
       '--verbose', '--no-session-persistence', '--strict-mcp-config', '--setting-sources', 'user', '--tools', ''],
     JSON.stringify(request) + '\n');
     for (const line of output.split('\n')) {
@@ -84,29 +91,29 @@ async function catalog(agent, native = false) {
     return [];
   }
   if (agent === 'codex') {
-    if (!/^Logged in\b/m.test(await invoke(agent, ['login', 'status']))) return [];
+    if (!/^Logged in\b/m.test(await probe(['login', 'status']))) return [];
     const home = process.env.CODEX_HOME || join(homedir(), '.codex');
     const data = JSON.parse(readFileSync(join(home, 'models_cache.json'), 'utf8'));
     return data.models.flatMap((m) =>
       m.visibility === 'list' ? entry(agent, m.slug, m.supported_reasoning_levels?.map(item => item.effort)) : []);
   }
   if (agent === 'grok') {
-    const output = await invoke(agent, ['models']);
+    const output = await probe(['models']);
     if (!/you are logged in/i.test(output)) return [];
     return output.split('\n').flatMap(line => entry(agent, /^\s*[*-]\s+(\S+)/.exec(line)?.[1]));
   }
   if (agent === 'agy') {
     // The catalog alone does not establish that the user has signed in.
-    await invoke(agent, ['login', '--status']);
-    const output = await invoke(agent, ['models']);
+    await probe(['login', '--status']);
+    const output = await probe(['models']);
     return output.split('\n').flatMap(line => entry(agent, /^(\S+)\t.+/.exec(line)?.[1]));
   }
   // Some Gemini releases list a public catalog even after a failed login. Do not infer access from it.
-  const help = await invoke(agent, ['--help']);
+  const help = await probe(['--help']);
   if (!help.includes('--list-models') || !/gemini auth\s/.test(help)) return [];
-  if (!/\bstatus\b/.test(await invoke(agent, ['auth', '--help']))) return [];
-  if (!/^Logged in\b/im.test(await invoke(agent, ['auth', 'status']))) return [];
-  const models = JSON.parse(await invoke(agent, ['--list-models', '--output-format', 'json']));
+  if (!/\bstatus\b/.test(await probe(['auth', '--help']))) return [];
+  if (!/^Logged in\b/im.test(await probe(['auth', 'status']))) return [];
+  const models = JSON.parse(await probe(['--list-models', '--output-format', 'json']));
   return models.flatMap((m) => entry(agent, m.modelId));
 }
 
@@ -115,11 +122,12 @@ export async function discover() {
   return catalogs.flat();
 }
 
-/** @param {Assignment} assignment */
-export async function validate(assignment, native = false) {
+/** @param {Assignment} assignment @param {AbortSignal} [signal] */
+export async function validate(assignment, native = false, signal) {
   const agent = agents.find(name => assignment.model.startsWith(`${name}/`));
   if (!agent) throw new Error('Unknown CLI agent.');
-  const models = await catalog(agent, native).catch(() => []);
+  const models = await catalog(agent, native, signal).catch(() => []);
+  signal?.throwIfAborted();
   const selected = models.find(item => item.model === assignment.model);
   if (!selected || (assignment.thinking && !selected.thinking.includes(assignment.thinking))) {
     throw new Error(`${assignment.model} or its effort is unavailable. Check login and run models again.`);
@@ -156,7 +164,7 @@ export function stageRoute(role, assignment, host, claudeStep = false) {
  */
 function stagePrompt(role, task, write, fork = false) {
   if (process.env.AIPILOT_ROUTED_STAGE) throw new Error('Nested stage routing is disabled.');
-  if (!task.trim() || task.length > 64_000) throw new Error('Supply a bounded handoff on stdin (1–64000 characters).');
+  if (!task.trim() || task.length > maxHandoff) throw new Error('Supply a bounded handoff on stdin (1–64000 characters).');
   if (write && (judges.some(name => name === role) || role === 'release-builder')) {
     throw new Error(`${role} must be read-only.`);
   }
@@ -167,7 +175,11 @@ function stagePrompt(role, task, write, fork = false) {
     `AIPilot single-stage handoff: ${role}${role === 'arbiter' ? ' (Arbitration Mode)' : ''}.`,
     `Read and follow ${skillPath}. Do not route again, delegate, change configuration, or enter another stage.`,
     write ? 'Write only within the authorized scope below.' : 'Read only. Return findings or proposed changes. Do not write files.',
-    'Return questions, approval gates and judge requests to the host. Never answer for the user.', task,
+    'Return questions and approval gates to the host. Never answer for the user.',
+    ...(role === 'dev-builder' || role === 'dev-plan-builder' ? [
+      'At a judge gate, end the report with “AIPilot judge request:” and the role, work-item, scope, anchor or challenge, files and evidence.',
+      'The host will return the result to you. Do not ask for review approval, self-review in place of the judge or start a judge here.',
+    ] : []), task,
   ].join('\n');
 }
 
@@ -265,15 +277,24 @@ export async function* codexTurns(lines, resolve, allowWrite) {
  * @param {string} task
  * @param {boolean} write
  * @param {HostSession} [host]
+ * @param {{cwd?: string, signal?: AbortSignal, anchor?: string, files?: string[]}} [options]
  */
-export async function runStage(role, assignment, task, write, host) {
+export async function runStage(role, assignment, task, write, host, options = {}) {
   const { context } = stageRoute(role, assignment, host);
   const fork = context === 'forked host session' ? host.id : undefined;
-  const prompt = stagePrompt(role, task, write, !!fork);
+  let prompt = stagePrompt(role, task, write, !!fork);
+  const { cwd = process.cwd(), signal, anchor, files } = options;
+  const timeout = judges.some(name => name === role) ? judgeTimeout : 900_000;
+  if (anchor !== undefined || files !== undefined) {
+    if (role !== 'code-reviewer' || anchor === undefined) throw new Error('Only code-reviewer accepts review paths with an anchor.');
+    prompt += '\n\n' + await reviewDiff({ cwd, anchor, files, signal });
+  }
   if (context === 'current host') throw new Error('Stage belongs to the current host. No work ran. Recheck resolve.');
-  const { agent, id } = await validate(assignment);
+  signal?.throwIfAborted();
+  const { agent, id } = await validate(assignment, false, signal);
   const effort = assignment.thinking;
   const args = agent === 'codex' ? codexArgs(id, effort, write, 'handoff', fork) : ['--model', id];
+  const execute = (input) => invoke(agent, args, input + '\n', true, { cwd, signal, timeout });
   if (agent === 'codex') {
     args.push('-');
   } else if (agent === 'claude') {
@@ -290,7 +311,7 @@ export async function runStage(role, assignment, task, write, host) {
     if (!write) args.push('--mode', 'plan');
     args.push('--disable-slash-commands', '--input-format', 'stream-json', '--output-format', 'stream-json');
     const input = JSON.stringify({ event: 'user', message: { content: prompt } });
-    const stream = await invoke(agent, args, input + '\n', true);
+    const stream = await execute(input);
     for (const line of stream.split('\n')) {
       let event;
       try { event = JSON.parse(line); } catch { throw new Error('Invalid Antigravity event.'); }
@@ -306,7 +327,7 @@ export async function runStage(role, assignment, task, write, host) {
     if (!write) args.push('--approval-mode', 'plan');
     args.push('-p', 'Follow the AIPilot handoff on stdin.');
   }
-  const report = await invoke(agent, args, prompt + '\n', true);
+  const report = await execute(prompt);
   if (!report) throw new Error(`${agent} returned no report. Check the workspace before retrying.`);
   return `[AIPilot context: ${context}]\n${report}`;
 }

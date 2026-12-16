@@ -47,7 +47,7 @@ Then the input selects the planning mode:
   - With a verification dependency, select **Roadmap Mode**. For an existing standalone work-item, use Escalation below to preserve its content.
   - Without one, select **Breakdown Mode**. If the source is the master spec, derive one work-item by steps 1–4 of Phase work-item derivation. Omit the phase number, phase slug prefix and roadmap steps (§4).
   - For a phase already on the roadmap, check only that phase's scope. If it needs a split, update the existing map instead of creating another.
-- An Approach Challenge from `dev-builder` selects **Arbitration Mode**. So does an approach pre-check from Breakdown Mode. It always runs in a clean-context sub-agent.
+- An Approach Challenge from `dev-builder` selects **Arbitration Mode**. So does an approach pre-check from Breakdown Mode. Use the independent `arbiter` route in Judge handoff (`../workflow-orchestrator/references/agent-routing.md`).
 - If the user explicitly requests a new `architecture.md`, select **Architecture Baseline Mode** without asking again. For a question about the architecture while the file does not exist, ask per `planning-rules.md` User request. A yes there, or in Missing baseline, also selects Architecture Baseline Mode. Under a Goal Wrap, `references/goal-wrap.md` gives the yes. A no ends the request.
 
 **On ambiguity, default to Breakdown.** Recheck the dependency as the tasks become clear.
@@ -93,7 +93,7 @@ Fill the **Plan section** of the target work-item. Follow `references/plan-secti
 
 ## Arbitration Mode
 
-Rule on one Approach Challenge from `dev-builder`, or pre-check one recorded choice from Breakdown Mode. Run in a clean-context sub-agent. Judge only the work-item, the code, and the challenge when one exists. Change no project file. Never ask, route, record or run another arbiter. Use only the Explore, Gate, Rank and Evidence steps of `dev-builder`'s Approach Decision Discipline. Return the ruling to the main agent.
+Rule on one Approach Challenge from `dev-builder`, or pre-check one recorded choice from Breakdown Mode. You are the independent arbiter. Judge only the work-item, the code, and the challenge when one exists. Change no project file. Never ask, route, record or run another arbiter. Use only the Explore, Gate, Rank and Evidence steps of `dev-builder`'s Approach Decision Discipline. Return the ruling to the main agent.
 
 If no candidate passes the gates, return the failed gates to the main agent instead of a ruling. The main agent follows `dev-builder`'s zero-candidate rule. Never rule Keep or Switch for an invalid candidate. With one survivor, skip ranking, not the evidence check. Treat that candidate as the winner.
 
@@ -151,7 +151,7 @@ Both are normal outcomes, not failures.
 - An approach choice can shape the Plan, for example which layer to change or which library or pattern to use. When it does, choose it by `dev-builder`'s Approach Decision Discipline. Each `[plan]` line in the Requirement's Deferred Choices is such a choice. Its constraints are gates that every candidate must pass. Record the choice, the dropped candidates, and the premises of the choice in the Plan's Approach Decisions. A premise is a checkable claim that the choice relies on.
 - Do not reopen a settled choice without new evidence. If you skip a comparison because the way is obvious, give one line in the stage report explaining why no alternative is viable. Still record every `[plan]` choice. Skipping a comparison never waives the gates, evidence or a required user decision.
 - **Premise status**: check each premise while you plan, when a probe that leaves project files untouched can check it. Mark it `[verified]`, with the probe and its result. Mark each other premise `[unverified]`, and give it a task that checks it. Place that task before the tasks that depend on the choice. A premise that fails while you plan drops its candidate, so choose again.
-- **Approach pre-check**: run one when an approach choice is hard to reverse or binds future work-items. Run it before the stage report, in Arbitration Mode, in a clean-context sub-agent. Give the sub-agent the work-item, with read access to the code. Do not give it this conversation. Failed gates are a result, not an unavailable pre-check. If no candidate survives, apply `dev-builder`'s zero-candidate rule. Otherwise, act on the ruling:
+- **Approach pre-check**: run one when an approach choice is hard to reverse or binds future work-items. Before the stage report, follow Judge handoff in `../workflow-orchestrator/references/agent-routing.md` for `arbiter` in Arbitration Mode. Give the arbiter the work-item, with read access to the code. Do not give it this conversation. Failed gates are a result, not an unavailable pre-check. If no candidate survives, apply `dev-builder`'s zero-candidate rule. Otherwise, act on the ruling:
   - **Keep**: record `Pre-check: Keep` under the choice.
   - **Switch**: apply the ruling to the Plan, and record it under the choice.
   - **Escalate**: ask the user (constitution §7), with both sides' reasons.

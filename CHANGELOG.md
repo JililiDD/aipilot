@@ -3,6 +3,21 @@
 All notable changes to AIPilot are documented here. Releases follow Semantic
 Versioning.
 
+## [2.10.1] - 2026-12-16
+
+### Added
+
+- Claude Code and Codex share a `judge` tool for independent code reviews and arbitration. It requests the configured model and effort and waits up to 30 minutes.
+
+### Changed
+
+- The host handles judge requests from routed builders and returns findings for automatic fixes, verification and re-review. Existing decision gates still apply.
+
+### Fixed
+
+- Review instructions no longer direct builders straight to a native sub-agent, bypassing judge settings.
+- The router can supply scoped Git changes to read-only reviewers without granting shell access. Use `--anchor` and optional `--file` paths with `router run code-reviewer`.
+
 ## [2.10.0] - 2026-12-16
 
 ### Added
@@ -443,6 +458,7 @@ Versioning.
 - Claude Code, Codex, and Grok Build installation support.
 - Deterministic browser-review rendering with vendored offline dependencies.
 
+[2.10.1]: https://github.com/JililiDD/aipilot/compare/v2.10.0...v2.10.1
 [2.10.0]: https://github.com/JililiDD/aipilot/compare/v2.9.1...v2.10.0
 [2.9.1]: https://github.com/JililiDD/aipilot/compare/v2.9.0...v2.9.1
 [2.9.0]: https://github.com/JililiDD/aipilot/compare/v2.8.0...v2.9.0
@@ -479,3 +495,4 @@ RELEASE 2.8.0 — 2026-11-16T22:13:20
 RELEASE 2.9.0 — 2026-12-15T11:05:25
 RELEASE 2.9.1 — 2026-12-15T12:09:38
 RELEASE 2.10.0 — 2026-12-16T08:24:16
+RELEASE 2.10.1 — 2026-12-16T21:20:00
