@@ -11,10 +11,23 @@ function rollout(thread: string) {
   if (!isAbsolute(home) || thread[14] !== '7') return;
   const date = new Date(parseInt(thread.replaceAll('-', '').slice(0, 12), 16));
   const pad = (n: number) => String(n).padStart(2, '0');
-  const folder = join(home, 'sessions', String(date.getFullYear()), pad(date.getMonth() + 1), pad(date.getDate()));
-  const matches = readdirSync(folder, { withFileTypes: true }).filter(file => file.isFile() &&
-    file.name.startsWith('rollout-') && file.name.endsWith(`-${thread}.jsonl`));
-  if (matches.length === 1) return join(folder, matches[0].name);
+  // The writer may have used a different timezone. Never guess between duplicate matches.
+  const matches: string[] = [];
+  for (const offset of [0, -1, 1]) {
+    const day = new Date(date);
+    day.setDate(day.getDate() + offset);
+    const folder = join(home, 'sessions', String(day.getFullYear()), pad(day.getMonth() + 1), pad(day.getDate()));
+    try {
+      for (const file of readdirSync(folder, { withFileTypes: true })) {
+        if (file.isFile() && file.name.startsWith('rollout-') && file.name.endsWith(`-${thread}.jsonl`)) {
+          matches.push(join(folder, file.name));
+        }
+      }
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+  if (matches.length === 1) return matches[0];
 }
 
 function readRange(fd: number, offset: number, size: number) {
@@ -47,7 +60,7 @@ function matchesTurn(fd: number, thread: string, call: string, assignment: Assig
     } else if (type === 'turn_context') {
       if (!found || turn || !payload.turn_id || payload.turn_id !== payload.root_turn_id ||
           `codex/${payload.model}` !== assignment.model || (assignment.thinking && payload.effort !== assignment.thinking) ||
-          realpathSync(payload.cwd) !== process.cwd()) return false;
+          !isAbsolute(payload.cwd) || realpathSync(payload.cwd) !== realpathSync(process.cwd())) return false;
       turn = payload.turn_id;
     } else if (type === 'event_msg') {
       if (payload.type === 'task_started') return !!turn && turn === payload.turn_id;

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
-const { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync, readFileSync } = require('node:fs');
+const { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync, readFileSync, symlinkSync, renameSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
 
@@ -218,7 +218,7 @@ test('a failed or inconsistent Codex turn terminates the stream without retrying
   }
 });
 
-function interactiveCodex(t) {
+function interactiveCodex(t, dayOffset = 0) {
   const { run, home, project, other } = fixture(t);
   mkdirSync(join(home, '.aipilot'));
   writeFileSync(join(home, '.aipilot/agents.json'), JSON.stringify({
@@ -229,7 +229,9 @@ function interactiveCodex(t) {
     },
   }));
   const env = { CODEX_HOME: join(home, 'account'), CODEX_THREAD_ID: thread, CODEX_SESSION_ID: thread, CODEX_TOOL_CALL_ID: 'call_active' };
+  if (process.env.TZ) env.TZ = process.env.TZ;
   const date = new Date(0x01a27a8b9448);
+  date.setDate(date.getDate() + dayOffset);
   const parts = [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(n => String(n).padStart(2, '0'));
   const folder = join(env.CODEX_HOME, 'sessions', ...parts);
   mkdirSync(folder, { recursive: true });
@@ -243,6 +245,27 @@ function interactiveCodex(t) {
   const route = (role = 'dev-builder', changes = {}) => JSON.parse(run(`resolve ${role}`, { env: { ...env, ...changes } })).context;
   return { env, file, meta, start, context, call, other, save, route, run };
 }
+
+test('interactive Codex checks adjacent creation dates without searching arbitrary history', t => {
+  for (const day of [-1, 1, 2]) {
+    const { meta, start, context, call, save, route } = interactiveCodex(t, day);
+    save(meta, start, context, call);
+    assert.equal(route(), day === 2 ? 'forked host session' : 'current host', `offset ${day}`);
+  }
+});
+
+test('a symlink and its real project share a Codex route, but another project cannot claim it', t => {
+  const { meta, start, context, call, save, route, other, env, run } = interactiveCodex(t);
+  const alias = join(other, 'link');
+  symlinkSync(context.payload.cwd, alias, 'dir');
+  save(meta, start, context, call);
+  assert.equal(JSON.parse(run('resolve dev-builder', { env, cwd: alias })).context, 'current host');
+  save(meta, start, { ...context, payload: { ...context.payload, cwd: alias } }, call);
+  assert.equal(route(), 'current host');
+  renameSync(alias, `${alias}.old`);
+  symlinkSync(other, alias, 'dir');
+  assert.equal(route(), 'forked host session');
+});
 
 test('a verified interactive Codex call skips the fork only when model and any requested effort match', t => {
   const { env, meta, start, context, call, save, route, run } = interactiveCodex(t);
