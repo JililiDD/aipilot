@@ -111,8 +111,8 @@ export function basicsForm(input) {
     // Only Codex can use it, so other hosts never show it.
     ...(input.codex ? [['codexTui', choice('Codex TUI model switch (experimental)', [
       [KEEP, `Keep: ${effective.codexTuiSwitch ? 'on' : 'off'}`],
-      ['on', 'On: switch models in this thread'],
-      ['off', 'Off: fork when the model differs'],
+      ['on', 'On: switch models in the same session'],
+      ['off', 'Off: fork the session when the model changes'],
       [UNSET, 'Not set: use the global setting (default off)'],
     ], KEEP)]] : []),
   ]);
