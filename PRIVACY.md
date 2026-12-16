@@ -34,8 +34,9 @@ subsequent main requests within the current turn, without copying the transcript
 A controller running `codex-session` creates a Codex thread and resumes that same
 thread between completed turns. Codex retains its history under its own settings.
 
-In the Codex terminal UI, the `stage` tool connects to Codex's own local
-control socket under `CODEX_HOME`. It uses the thread and turn identifiers that
+In Codex, the `stage` tool compares the model details that Codex attaches to
+the call with your settings. Only if you turn on the experimental Codex TUI
+switch does it connect to Codex's own local control socket under `CODEX_HOME`. It uses the thread and turn identifiers that
 Codex attaches to the tool call. It reads the current thread's status, latest
 turn summary, queue length, model catalog and settings. It never reads or sends
 other threads. To switch models, it starts one turn with a fixed routing notice

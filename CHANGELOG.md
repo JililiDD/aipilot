@@ -10,7 +10,8 @@ Versioning.
 - `/aipilot-config` opens a settings form in hosts that support MCP forms. The model only opens the form and passes the working directory. The user chooses scope, mode, the main agent, per-stage models and supported thinking levels. Nothing is saved until the last step. In Codex, type `$aipilot-config`.
 - A local stdio MCP server, `aipilot`, backs the form. Claude Code, Codex and Grok load it from the plugin.
 - Claude Code can switch the main model on the next request after an AIPilot stage declaration, within the same turn and session. Subagents are excluded. The override ends with the turn.
-- In the Codex terminal UI, the `stage` tool switches models within the same thread. With Codex's step model switching enabled, it changes the current turn. Otherwise it ends the turn with an `AIPilot →` line and starts one follow-up turn on the stage model, then restores the user's defaults. Interruption, new or queued user input, or a settings change cancels the switch without retrying.
+- Codex has an AIPilot `stage` tool. It keeps the thread when the active model and any requested effort match, using model details that Codex attaches to the call. Otherwise it routes to a fork or a document handoff.
+- Experimental, off by default: turn on **Codex TUI model switch** in `$aipilot-config` to switch models within the same thread in the Codex terminal UI. With Codex's step model switching enabled, it changes the current turn. Otherwise it ends the turn with an `AIPilot →` line and starts one follow-up turn on the stage model, then restores the user's defaults. Interruption, new or queued user input, or a settings change cancels the switch without retrying.
 - Experimental `codex-session` lets external controllers switch models between completed turns of a thread they start. It rejects caller-supplied thread IDs and stops on malformed, incomplete or failed turns. Check for partial writes before retrying.
 
 ### Changed
