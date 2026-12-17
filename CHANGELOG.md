@@ -3,6 +3,18 @@
 All notable changes to AIPilot are documented here. Releases follow Semantic
 Versioning.
 
+## [2.10.2] - 2026-12-16
+
+### Changed
+
+- With the Claude Code mod enabled, `/aipilot-config` opens the existing MCP form without a model turn. Codex keeps its existing command and form.
+- The settings form shows a cached model catalog when available. It refreshes the catalog on open and checks changed assignments against the fresh list before saving.
+- Settings pages use short step titles. The thinking page includes eligible kept models and preselects saved effort levels, so changing effort does not require reselecting a model.
+
+### Fixed
+
+- Catalog caches are isolated by CLI account directories and executable search path. The Claude Code command falls back to the skill when it cannot reach the tool before dispatch, without replaying an uncertain request.
+
 ## [2.10.1] - 2026-12-16
 
 ### Added
@@ -458,6 +470,7 @@ Versioning.
 - Claude Code, Codex, and Grok Build installation support.
 - Deterministic browser-review rendering with vendored offline dependencies.
 
+[2.10.2]: https://github.com/JililiDD/aipilot/compare/v2.10.1...v2.10.2
 [2.10.1]: https://github.com/JililiDD/aipilot/compare/v2.10.0...v2.10.1
 [2.10.0]: https://github.com/JililiDD/aipilot/compare/v2.9.1...v2.10.0
 [2.9.1]: https://github.com/JililiDD/aipilot/compare/v2.9.0...v2.9.1
@@ -496,3 +509,4 @@ RELEASE 2.9.0 — 2026-12-15T11:05:25
 RELEASE 2.9.1 — 2026-12-15T12:09:38
 RELEASE 2.10.0 — 2026-12-16T08:24:16
 RELEASE 2.10.1 — 2026-12-16T21:20:00
+RELEASE 2.10.2 — 2026-12-16T21:57:37
