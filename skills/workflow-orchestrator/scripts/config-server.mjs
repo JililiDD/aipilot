@@ -57,7 +57,7 @@ async function ask(form) {
   return action === 'accept' || action === 'decline' ? reply.result : { action: 'cancel' };
 }
 
-// The server starts in the plugin directory, so the model supplies the project directory. Unverified paths fall back to global.
+// The server starts in the plugin directory, so the caller supplies the project directory. Unverified paths fall back to global.
 /** @param {unknown} dir */
 function project(dir) {
   if (typeof dir !== 'string' || !isAbsolute(dir)) return undefined;

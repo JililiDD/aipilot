@@ -461,7 +461,7 @@ test('an invalid choice is asked again with the reason, and a global follow-glob
   const flow = [pick({ scope: 'global', mode: 'inherit', main: 'keep' }), pick({ scope: 'global', mode: 'simple', main: 'unset' })];
   const { tool, forms } = client(t, env, { answer: (form, index) => flow[index](form) });
   assert.match((await tool({ projectDir: env.project })).text, /Saved global/);
-  assert.match(forms[1].message, /Only a project can follow the global mode/);
+  assert.match(forms[1].message, /^Step 1 · Choosing mode\.\n⚠ Only a project can follow the global mode/);
   assert.deepEqual(read(env.paths.global), { mode: 'simple' });
 });
 

@@ -63,8 +63,8 @@ permissions, settings and provider terms. A planning mode is not a sandbox.
 
 The plugin defines one local stdio MCP server, `aipilot`, for settings,
 Codex stages and independent judges. The `judge` tool can invoke the configured
-CLI and send the handoff to its provider, consuming model quota. Hosts start it on your machine. The host model supplies the working
-directory, shown in the form. The server checks the directory and reads or
+CLI and send the handoff to its provider, consuming model quota. Hosts start it on your machine. The host model, or the Claude Code mod for
+`/aipilot-config`, supplies the working directory, shown in the form. The server checks the directory and reads or
 writes AIPilot settings. It queries installed CLIs for login status and models
 and can read the Codex model catalog. Opening the tool and reporting the result
 can use model quota. The server has no network endpoint of its own. The plugin defines no connector, account
