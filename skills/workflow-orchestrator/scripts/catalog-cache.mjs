@@ -8,12 +8,12 @@ import { agents, modelId } from './agent-cli.mjs';
 
 /** @typedef {{ model: string; thinking: string[] }} CatalogEntry */
 
-// The file name carries the format version and the CLI account directories, so the file holds only models.
-// Codex and Claude Code read their accounts from these directories, so another value means another catalog.
-export function resolveCatalogPath() {
-  const homes = [process.env.CODEX_HOME ?? '', process.env.CLAUDE_CONFIG_DIR ?? ''];
-  const environmentHash = createHash('sha256').update(JSON.stringify(homes)).digest('hex').slice(0, 16);
-  return join(homedir(), '.aipilot', `catalog-v1-${environmentHash}.json`);
+// A different search path can select different CLI executables under the same account directories.
+export function resolveCatalogPath(home = homedir(), environment = process.env) {
+  const { CODEX_HOME, CLAUDE_CONFIG_DIR, PATH, PATHEXT } = environment;
+  const cliEnvironment = [CODEX_HOME, CLAUDE_CONFIG_DIR, PATH, PATHEXT];
+  const environmentHash = createHash('sha256').update(JSON.stringify(cliEnvironment)).digest('hex').slice(0, 16);
+  return join(home, '.aipilot', `catalog-v1-${environmentHash}.json`);
 }
 
 /** @param {unknown} entry */

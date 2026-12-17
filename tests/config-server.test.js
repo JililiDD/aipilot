@@ -221,8 +221,10 @@ test('only Codex shows the experimental TUI switch, which is off until the user 
   }
 });
 
-// As catalog-cache.mjs names it for a server started without CODEX_HOME or CLAUDE_CONFIG_DIR.
-const resolveCachePath = home => join(home, '.aipilot', `catalog-v1-${createHash('sha256').update(JSON.stringify(['', ''])).digest('hex').slice(0, 16)}.json`);
+async function resolveCachePath({ home, bin }) {
+  const cache = await import('../skills/workflow-orchestrator/scripts/catalog-cache.mjs');
+  return cache.resolveCatalogPath(home, { PATH: bin });
+}
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function waitFor(check) {
@@ -235,8 +237,9 @@ test('discovery announces progress before the form only when the caller provides
   const { tool, events } = client(t, env);
   const args = { projectDir: env.project };
   await tool({ ...args, action: 'status' }, 'not-editing');
+  const cachePath = await resolveCachePath(env);
   for (const token of [0, 'discovery']) {
-    rmSync(resolveCachePath(env.home), { force: true });
+    rmSync(cachePath, { force: true });
     await tool(args, token);
     assert.equal(events[0].method, 'notifications/progress');
     assert.equal(events[0].params.progressToken, token);
@@ -246,7 +249,7 @@ test('discovery announces progress before the form only when the caller provides
     events.length = 0;
   }
   for (const token of [undefined, null, {}]) {
-    rmSync(resolveCachePath(env.home), { force: true });
+    rmSync(cachePath, { force: true });
     await tool(args, token);
   }
   await tool(args, 'cached');
@@ -272,13 +275,14 @@ test('the first form uses the cached catalog while discovery runs', async t => {
 
 test('a finished discovery replaces the cache with only model IDs and levels', async t => {
   const env = await createCachedFixture(t);
-  assert.deepEqual(read(resolveCachePath(env.home)).models, [
+  const cachePath = await resolveCachePath(env);
+  assert.deepEqual(read(cachePath).models, [
     { model: 'claude/opus', thinking: ['low', 'high'] }, { model: 'claude/sonnet', thinking: [] },
     { model: 'codex/coder', thinking: ['medium'] },
   ]);
   writeFileSync(join(env.home, 'claude-models.json'), JSON.stringify([{ value: 'fable', supportedEffortLevels: ['max'] }]));
   await client(t, env).tool({ projectDir: env.project });
-  await waitFor(() => read(resolveCachePath(env.home)).models[0].model === 'claude/fable');
+  await waitFor(() => read(cachePath).models[0].model === 'claude/fable');
 });
 
 test('the thinking page uses the refreshed catalog once discovery finishes', async t => {
@@ -313,12 +317,22 @@ test('the form waits for discovery when the cache is unusable or empty', async t
   const env = fixture(t);
   for (const content of ['not json', JSON.stringify({ models: [] })]) {
     mkdirSync(join(env.home, '.aipilot'), { recursive: true });
-    writeFileSync(resolveCachePath(env.home), content);
+    writeFileSync(await resolveCachePath(env), content);
     const { tool, forms, events } = client(t, env);
     await tool({ projectDir: env.project }, 'progress');
     assert.equal(events[0].method, 'notifications/progress', content);
     assert.deepEqual(forms[0].requestedSchema.properties['03_main'].enum.slice(2), ['claude/opus', 'claude/sonnet', 'codex/coder']);
   }
+});
+
+test('the first form does not use a cache from another CLI search path', async t => {
+  const env = await createCachedFixture(t);
+  const differentBin = join(env.home, 'other-bin');
+  mkdirSync(differentBin);
+  const { tool, forms, events } = client(t, { ...env, bin: differentBin });
+  await tool({ projectDir: env.project }, 'refresh');
+  assert.equal(events[0].method, 'notifications/progress');
+  assert.deepEqual(forms[0].requestedSchema.properties['03_main'].enum, ['keep', 'unset']);
 });
 
 function setUpKeptModels(t) {

@@ -205,6 +205,22 @@ test('the settings command passes through to the skill inside a routed CLI', asy
   assert.deepEqual(routedApp.mcpCalls, []);
 });
 
+test('the settings command falls back if MCP loses the tool before dispatch', async () => {
+  const app = await host({ callResult: () => {
+    const error = new Error('aipilot: $.mcp.call: no connected MCP tool "configure" on a server named "plugin:aipilot:aipilot"');
+    error.name = 'HooksError';
+    throw error;
+  } });
+  assert.equal(await app.runSettings(), app.skillResult);
+  assert.equal(app.mcpCalls.length, 1);
+});
+
+test('a connection closed after dispatch does not repeat the settings command', async () => {
+  const app = await host({ callResult: () => ({ content: [{ type: 'text', text: 'Connection closed' }], isError: true }) });
+  assert.deepEqual(await app.runSettings('advanced'), { text: 'Connection closed' });
+  assert.equal(app.mcpCalls.length, 1);
+});
+
 test('a failed settings call reports that the settings did not finish', async () => {
   const app = await host({ callResult: () => { throw new Error('private detail'); } });
   assert.deepEqual(await app.runSettings(), { text: 'AIPilot settings did not finish. Check /mcp, then run /aipilot-config again.' });

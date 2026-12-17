@@ -89,8 +89,8 @@ Project filenames use a hash of the absolute project path. In Pi, remove
 Outside Pi, the settings form keeps the last model catalog in a
 `~/.aipilot/catalog-v1-*.json` file, so it opens without waiting for the CLIs.
 The file holds only model IDs and supported thinking levels. Its name carries a
-format version and a short hash of the `CODEX_HOME` and `CLAUDE_CONFIG_DIR`
-settings. Each form refreshes it. Delete it at any time; the next form then
+format version and a short hash of the CLI account directories and executable
+search path. Each form refreshes it. Delete it at any time; the next form then
 queries the CLIs first.
 
 ## Changes

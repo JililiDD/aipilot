@@ -87,8 +87,15 @@ export function register(on) {
     const connection = await $.mcp.connect('aipilot').catch(() => undefined);
     if (!connection?.isConnected) return next(e);
     const projectDir = await $.session.cwd();
-    const result = await $.mcp.call(connection.server, 'configure', { projectDir, ...request });
-    return { text: result.content.map(block => block.text ?? '').join('\n') };
+    try {
+      const result = await $.mcp.call(connection.server, 'configure', { projectDir, ...request });
+      return { text: result.content.map(block => block.text ?? '').join('\n') };
+    } catch (error) {
+      // Claude raises this lookup error before dispatch. A failed or uncertain dispatch must not be repeated.
+      const missingTool = `$.mcp.call: no connected MCP tool "configure" on a server named ${JSON.stringify(connection.server)}`;
+      if (error?.name === 'HooksError' && (error.message === missingTool || error.message === `aipilot: ${missingTool}`)) return next(e);
+      throw error;
+    }
   }).catch(() => ({ text: 'AIPilot settings did not finish. Check /mcp, then run /aipilot-config again.' }));
 
   on('turn.step', async function* ($, e, next) {
