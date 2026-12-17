@@ -1,5 +1,16 @@
-// Claude Code runs this file in its mod runtime, not Node. Only the bundled router reads configuration.
+// Claude Code runs this file in its mod runtime, not Node. Only the bundled router and MCP server read configuration.
 const stages = ['workflow-orchestrator', 'product-spec-builder', 'design-spec-builder', 'dev-plan-builder', 'dev-builder', 'release-builder'];
+const settingsCommand = 'aipilot:aipilot-config';
+const settingsUsage = 'Use /aipilot-config [simple|advanced|status] [--global].';
+
+/** @param {string} args */
+function parseSettingsArgs(args) {
+  const words = args.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const actions = words.filter(word => ['simple', 'advanced', 'status'].includes(word));
+  const isGlobal = words.includes('--global');
+  if (actions.length > 1 || words.length !== actions.length + Number(isGlobal)) return undefined;
+  return { action: actions[0] ?? 'edit', ...(isGlobal ? { scope: 'global' } : {}) };
+}
 
 export function register(on) {
   // Never persist a model override in the user's settings or carry it to an unrelated prompt.
@@ -67,6 +78,18 @@ export function register(on) {
       active.pending = false;
     }
   }).catch(() => ({ deny: 'AIPilot stage lookup failed. Stop; do not retry with another route.' }));
+
+  // The skill would spend a model turn only to call this tool, so the mod calls it directly.
+  on('command.run', { command: settingsCommand }, async ($, e, next) => {
+    if (!enabled) return next(e);
+    const request = parseSettingsArgs(e.args);
+    if (!request) return { text: settingsUsage };
+    const connection = await $.mcp.connect('aipilot').catch(() => undefined);
+    if (!connection?.isConnected) return next(e);
+    const projectDir = await $.session.cwd();
+    const result = await $.mcp.call(connection.server, 'configure', { projectDir, ...request });
+    return { text: result.content.map(block => block.text ?? '').join('\n') };
+  }).catch(() => ({ text: 'AIPilot settings did not finish. Check /mcp, then run /aipilot-config again.' }));
 
   on('turn.step', async function* ($, e, next) {
     if (!enabled || e.agentId) return yield* next(e);

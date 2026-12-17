@@ -46,7 +46,7 @@ grok plugin install JililiDD/aipilot@v2.10.1 --trust
 
 ## Elección de agentes y modelos (opcional)
 
-Escriba `/aipilot-config` en Claude Code o `$aipilot-config` en Codex. Compruebe la ruta del proyecto en el formulario y elija el ámbito del cambio. Los modelos proceden de las CLI con sesión iniciada. La última página permite cambiar el nivel de razonamiento de cada modelo que el ámbito conserva o elige, a partir del nivel guardado. No se guarda nada hasta la confirmación final.
+Escriba `/aipilot-config` en Claude Code o `$aipilot-config` en Codex. Con el módulo de enrutamiento activo, Claude Code abre el formulario directamente, sin un turno del modelo. Compruebe la ruta del proyecto en el formulario y elija el ámbito del cambio. Los modelos proceden de las CLI con sesión iniciada. La última página permite cambiar el nivel de razonamiento de cada modelo que el ámbito conserva o elige, a partir del nivel guardado. No se guarda nada hasta la confirmación final.
 
 - `simple`: usa el anfitrión actual o el agente principal elegido, sin borrar los ajustes por fase.
 - `advanced`: activa los ajustes por fase. Las fases sin modelo propio heredan el principal.

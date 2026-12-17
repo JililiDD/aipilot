@@ -6,12 +6,22 @@ import { stages } from '../skills/workflow-orchestrator/scripts/config-core.mjs'
 const native = { context: 'native step', model: 'claude/sonnet', thinking: 'low' };
 const base = { turnId: 'one', model: 'haiku', effort: 'medium', messageCount: 5 };
 
-async function host({ nested = false, lookup = () => native } = {}) {
+async function host({ nested = false, lookup = () => native, connect = async () => ({ isConnected: true, server: 'plugin:aipilot:aipilot' }), callResult } = {}) {
   const hooks = {};
+  const catchHandlers = {};
   const status = [];
   const tools = [];
   const calls = [];
+  const mcpCalls = [];
   const $ = {
+    mcp: {
+      connect,
+      call: async (...args) => {
+        mcpCalls.push(args);
+        return callResult ? callResult() : { content: [{ type: 'text', text: 'Saved project AIPilot settings.' }], isError: false };
+      },
+    },
+    session: { cwd: async () => '/project with spaces' },
     plugin: { root: '/plugin with spaces' },
     env: { get: key => nested && key === 'AIPILOT_ROUTED_STAGE' ? '1' : undefined },
     ui: { status: line => status.push(line) },
@@ -24,8 +34,9 @@ async function host({ nested = false, lookup = () => native } = {}) {
   };
   register((name, ...args) => {
     if (name === 'tool.call') assert.deepEqual(args[0], { tool: 'mcp__aipilot__stage' });
+    if (name === 'command.run') assert.deepEqual(args[0], { command: 'aipilot:aipilot-config' });
     hooks[name] = args.at(-1);
-    return { catch() {} };
+    return { catch(handler) { catchHandlers[name] = handler; } };
   });
   const start = () => hooks['session.start']($, {}, e => e);
   await start();
@@ -36,7 +47,17 @@ async function host({ nested = false, lookup = () => native } = {}) {
   };
   const enter = (stage = 'dev-builder', agentId) => hooks['tool.call']($, { stage, agentId });
   const finish = event => hooks['turn.complete']($, { turnId: base.turnId, ...event }, e => e);
-  return { calls, status, tools, start, step, enter, finish };
+  const skillResult = { text: 'skill ran' };
+  // A failing hook gets the reply of its registered catch handler, as the mod runtime does.
+  const runSettings = async (args = '') => {
+    const e = { command: 'aipilot:aipilot-config', args };
+    try {
+      return await hooks['command.run']($, e, () => skillResult);
+    } catch {
+      return catchHandlers['command.run']($, e, () => skillResult);
+    }
+  };
+  return { calls, mcpCalls, skillResult, status, tools, start, step, enter, finish, runSettings };
 }
 
 test('Claude rewrites the next and later steps in place until the next declaration', async () => {
@@ -142,4 +163,49 @@ test('cross-provider and host routes drop the native override; errors never laun
   assert.equal(await app.step(), base);
   assert.match((await app.enter('release-builder')).deny, /Stop/);
   assert.ok(app.calls.every(args => args[2] === 'resolve'));
+});
+
+test('the settings command opens the form through the aipilot server without the skill', async () => {
+  const app = await host();
+  assert.deepEqual(await app.runSettings(), { text: 'Saved project AIPilot settings.' });
+  assert.deepEqual(app.mcpCalls, [['plugin:aipilot:aipilot', 'configure', { projectDir: '/project with spaces', action: 'edit' }]]);
+});
+
+test('the settings command passes the same shortcuts as the skill', async () => {
+  const app = await host();
+  for (const args of ['simple', ' advanced  --global ', '--global status', 'Simple']) await app.runSettings(args);
+  assert.deepEqual(app.mcpCalls.map(call => call[2]), [
+    { projectDir: '/project with spaces', action: 'simple' },
+    { projectDir: '/project with spaces', action: 'advanced', scope: 'global' },
+    { projectDir: '/project with spaces', action: 'status', scope: 'global' },
+    { projectDir: '/project with spaces', action: 'simple' },
+  ]);
+});
+
+test('the settings command shows the usage for unknown or repeated words', async () => {
+  const app = await host();
+  for (const args of ['simple advanced', 'everything', '--global --global', 'status; rm -rf /']) {
+    assert.deepEqual(await app.runSettings(args), { text: 'Use /aipilot-config [simple|advanced|status] [--global].' }, args);
+  }
+  assert.deepEqual(app.mcpCalls, []);
+});
+
+test('the settings command falls back to the skill when the aipilot server is unreachable', async () => {
+  const failingConnects = [async () => ({ isConnected: false, reason: 'failed', message: 'down' }), async () => { throw new Error('gone'); }];
+  for (const connect of failingConnects) {
+    const app = await host({ connect });
+    assert.equal(await app.runSettings(), app.skillResult);
+    assert.deepEqual(app.mcpCalls, []);
+  }
+});
+
+test('the settings command passes through to the skill inside a routed CLI', async () => {
+  const routedApp = await host({ nested: true });
+  assert.equal(await routedApp.runSettings(), routedApp.skillResult);
+  assert.deepEqual(routedApp.mcpCalls, []);
+});
+
+test('a failed settings call reports that the settings did not finish', async () => {
+  const app = await host({ callResult: () => { throw new Error('private detail'); } });
+  assert.deepEqual(await app.runSettings(), { text: 'AIPilot settings did not finish. Check /mcp, then run /aipilot-config again.' });
 });
