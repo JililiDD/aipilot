@@ -43,10 +43,18 @@ export function loadConfig(paths) {
  * @param {Config} config
  */
 export function saveConfig(path, config) {
+  writePrivateJson(path, config);
+}
+
+/**
+ * @param {string} path
+ * @param {unknown} value
+ */
+export function writePrivateJson(path, value) {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const tempPath = `${path}.${randomUUID()}.tmp`;
   try {
-    writeFileSync(tempPath, JSON.stringify(config, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
+    writeFileSync(tempPath, JSON.stringify(value, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
     renameSync(tempPath, path);
   } finally {
     rmSync(tempPath, { force: true });

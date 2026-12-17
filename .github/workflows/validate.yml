@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - name: Check the plain JavaScript router and settings server
-        run: node --test tests/agent-config.test.js tests/config-server.test.js tests/claude-stage.test.mjs tests/codex-stage.test.mjs
+        run: node --test tests/agent-config.test.js tests/catalog-cache.test.mjs tests/config-server.test.js tests/claude-stage.test.mjs tests/codex-stage.test.mjs
 
   validate:
     runs-on: ubuntu-latest

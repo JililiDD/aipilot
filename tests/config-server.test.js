@@ -29,9 +29,15 @@ function fixture(t) {
         console.log(JSON.stringify({ args, input, cwd: process.cwd(), nested: process.env.AIPILOT_ROUTED_STAGE }));
       }
     } else {
-      const init = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
-      console.log(JSON.stringify({ type: 'control_response', response: { request_id: init.request_id,
-        response: { models: [{ value: 'opus', supportedEffortLevels: ['low', 'high'] }, { value: 'sonnet' }] } } }));
+      // A test can change the Claude catalog and slow its discovery through files in the home directory.
+      const fs = require('node:fs');
+      const resolveHomeFile = name => require('node:path').join(process.env.HOME, name);
+      const init = JSON.parse(fs.readFileSync(0, 'utf8'));
+      const models = fs.existsSync(resolveHomeFile('claude-models.json')) ? JSON.parse(fs.readFileSync(resolveHomeFile('claude-models.json'), 'utf8'))
+        : [{ value: 'opus', supportedEffortLevels: ['low', 'high'] }, { value: 'sonnet' }];
+      const delay = fs.existsSync(resolveHomeFile('discovery-delay')) ? Number(fs.readFileSync(resolveHomeFile('discovery-delay'), 'utf8')) : 0;
+      setTimeout(() => console.log(JSON.stringify({ type: 'control_response', response: { request_id: init.request_id,
+        response: { models } } })), delay);
     }`);
   cli('codex', `if (args[0] === 'login') console.error('Logged in using ChatGPT'); else console.log(JSON.stringify(args));`);
   writeFileSync(join(home, '.codex/models_cache.json'), JSON.stringify({ models: [
@@ -57,8 +63,8 @@ function client(t, { home, bin }, { elicitation = { form: {}, url: {} }, answer 
     const message = JSON.parse(line);
     if (message.method) events.push(message);
     if (message.method === 'elicitation/create') {
-      forms.push(message.params);
-      return write({ id: message.id, result: answer(message.params, forms.length - 1) });
+      forms.push({ ...message.params, shownAt: Date.now() });
+      return Promise.resolve(answer(message.params, forms.length - 1)).then(result => write({ id: message.id, result }));
     }
     waiting.get(message.id)?.(message);
   });
@@ -215,12 +221,22 @@ test('only Codex shows the experimental TUI switch, which is off until the user 
   }
 });
 
+// As catalog-cache.mjs names it for a server started without CODEX_HOME or CLAUDE_CONFIG_DIR.
+const resolveCachePath = home => join(home, '.aipilot', `catalog-v1-${createHash('sha256').update(JSON.stringify(['', ''])).digest('hex').slice(0, 16)}.json`);
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function waitFor(check) {
+  for (let i = 0; i < 100 && !check(); i++) await wait(50);
+  assert.ok(check(), 'condition not reached');
+}
+
 test('discovery announces progress before the form only when the caller provides a progress token', async t => {
   const env = fixture(t);
   const { tool, events } = client(t, env);
   const args = { projectDir: env.project };
   await tool({ ...args, action: 'status' }, 'not-editing');
   for (const token of [0, 'discovery']) {
+    rmSync(resolveCachePath(env.home), { force: true });
     await tool(args, token);
     assert.equal(events[0].method, 'notifications/progress');
     assert.equal(events[0].params.progressToken, token);
@@ -229,21 +245,134 @@ test('discovery announces progress before the form only when the caller provides
     assert.equal(events.at(-1).method, 'elicitation/create');
     events.length = 0;
   }
-  for (const token of [undefined, null, {}]) await tool(args, token);
-  assert.deepEqual(events.map(event => event.method), Array(3).fill('elicitation/create'));
+  for (const token of [undefined, null, {}]) {
+    rmSync(resolveCachePath(env.home), { force: true });
+    await tool(args, token);
+  }
+  await tool(args, 'cached');
+  assert.deepEqual(events.map(event => event.method), Array(4).fill('elicitation/create'));
 });
 
-test('reselecting an existing model edits only its thinking level', async t => {
+function createCachedFixture(t) {
+  const env = fixture(t);
+  return client(t, env).tool({ projectDir: env.project }).then(() => env);
+}
+
+test('the first form uses the cached catalog while discovery runs', async t => {
+  const env = await createCachedFixture(t);
+  writeFileSync(join(env.home, 'claude-models.json'), JSON.stringify([{ value: 'fable', supportedEffortLevels: ['max'] }]));
+  writeFileSync(join(env.home, 'discovery-delay'), '2000');
+  const { tool, forms, ready } = client(t, env);
+  await ready;
+  const started = Date.now();
+  await tool({ projectDir: env.project });
+  assert.ok(forms[0].shownAt - started < 500, `first form took ${forms[0].shownAt - started} ms`);
+  assert.ok(forms[0].requestedSchema.properties['03_main'].enum.includes('claude/opus'));
+});
+
+test('a finished discovery replaces the cache with only model IDs and levels', async t => {
+  const env = await createCachedFixture(t);
+  assert.deepEqual(read(resolveCachePath(env.home)).models, [
+    { model: 'claude/opus', thinking: ['low', 'high'] }, { model: 'claude/sonnet', thinking: [] },
+    { model: 'codex/coder', thinking: ['medium'] },
+  ]);
+  writeFileSync(join(env.home, 'claude-models.json'), JSON.stringify([{ value: 'fable', supportedEffortLevels: ['max'] }]));
+  await client(t, env).tool({ projectDir: env.project });
+  await waitFor(() => read(resolveCachePath(env.home)).models[0].model === 'claude/fable');
+});
+
+test('the thinking page uses the refreshed catalog once discovery finishes', async t => {
+  const env = await createCachedFixture(t);
+  writeFileSync(join(env.home, 'claude-models.json'), JSON.stringify([{ value: 'opus', supportedEffortLevels: ['low', 'high', 'max'] }]));
+  writeFileSync(join(env.home, 'discovery-delay'), '300');
+  const flow = [
+    async form => { await wait(900); return pick({ scope: 'project', mode: 'simple', main: 'claude/opus' })(form); },
+    pick({ default: 'max' }),
+  ];
+  const { tool, forms } = client(t, env, { answer: (form, index) => flow[index](form) });
+  assert.equal((await tool({ projectDir: env.project })).isError, false);
+  assert.deepEqual(forms[1].requestedSchema.properties['01_default'].enum, ['default', 'low', 'high', 'max']);
+  assert.deepEqual(read(env.paths.project).default, { model: 'claude/opus', thinking: 'max' });
+});
+
+test('saving refuses a choice that the refreshed catalog no longer lists', async t => {
+  const env = await createCachedFixture(t);
+  writeFileSync(join(env.home, 'claude-models.json'), JSON.stringify([{ value: 'sonnet' }]));
+  writeFileSync(join(env.home, 'discovery-delay'), '600');
+  const flow = [pick({ scope: 'project', mode: 'simple', main: 'claude/opus' }), pick({ default: 'high' })];
+  const { tool } = client(t, env, { answer: (form, index) => flow[index](form) });
+  const started = Date.now();
+  const result = await tool({ projectDir: env.project });
+  assert.ok(Date.now() - started >= 600, 'the save did not wait for discovery');
+  assert.equal(result.isError, true);
+  assert.match(result.text, /unchanged: Main agent: claude\/opus · high is no longer available/);
+  assert.equal(existsSync(env.paths.project), false);
+});
+
+test('the form waits for discovery when the cache is unusable or empty', async t => {
+  const env = fixture(t);
+  for (const content of ['not json', JSON.stringify({ models: [] })]) {
+    mkdirSync(join(env.home, '.aipilot'), { recursive: true });
+    writeFileSync(resolveCachePath(env.home), content);
+    const { tool, forms, events } = client(t, env);
+    await tool({ projectDir: env.project }, 'progress');
+    assert.equal(events[0].method, 'notifications/progress', content);
+    assert.deepEqual(forms[0].requestedSchema.properties['03_main'].enum.slice(2), ['claude/opus', 'claude/sonnet', 'codex/coder']);
+  }
+});
+
+function setUpKeptModels(t) {
   const env = fixture(t);
   mkdirSync(join(env.home, '.aipilot/projects'), { recursive: true });
   const model = { model: 'claude/opus', thinking: 'high' };
-  const saved = { mode: 'advanced', default: model, stages: { 'dev-builder': model } };
+  // The fixture lists opus with low and high, so the release stage keeps a level that the catalog omits.
+  const saved = {
+    mode: 'advanced', default: model,
+    stages: { 'dev-builder': model, 'release-builder': { model: 'claude/opus', thinking: 'max' } },
+    judges: { 'code-reviewer': { model: 'claude/sonnet' } },
+  };
   writeFileSync(env.paths.project, JSON.stringify(saved));
-  const flow = [pick({}), pick({ 'dev-builder': model.model }), pick({ 'dev-builder': 'low' })];
-  const { tool, forms } = client(t, env, { answer: (form, index) => flow[index](form) });
-  await tool({ projectDir: env.project });
-  for (const form of forms.slice(0, 2)) assert.match(form.message, /select.*again.*thinking/i);
-  assert.deepEqual(read(env.paths.project), { ...saved, stages: { 'dev-builder': { ...model, thinking: 'low' } } });
+  const run = async thinking => {
+    const flow = [pick({}), pick({}), pick(thinking)];
+    const { tool, forms } = client(t, env, { answer: (form, index) => flow[index](form) });
+    assert.equal((await tool({ projectDir: env.project })).isError, false);
+    return forms;
+  };
+  return { env, model, saved, run };
+}
+
+test('each settings page opens with its step title', async t => {
+  const { run } = setUpKeptModels(t);
+  const forms = await run({});
+  assert.deepEqual(forms.map(form => form.message.split('\n')[0]), [
+    'Step 1 · Choosing mode.', 'Step 2 · Stage models. Thinking levels are set on the next page.', 'Last step · Thinking levels.',
+  ]);
+  assert.equal(forms[1].message, 'Step 2 · Stage models. Thinking levels are set on the next page.');
+  assert.equal(forms[2].message, 'Last step · Thinking levels.');
+});
+
+test('the thinking page offers each kept model with levels, starting from its saved level', async t => {
+  const { run } = setUpKeptModels(t);
+  const fields = (await run({}))[2].requestedSchema.properties;
+  // Inherited roles and models without levels stay off the page.
+  assert.deepEqual(Object.keys(fields), ['01_default', '02_dev-builder', '03_release-builder']);
+  assert.deepEqual(Object.values(fields).map(field => field.default), ['high', 'high', 'max']);
+  assert.deepEqual(fields['03_release-builder'].enum, ['default', 'low', 'high', 'max']);
+  assert.equal(fields['03_release-builder'].enumNames.at(-1), 'max (saved)');
+});
+
+test('an unchanged thinking page keeps every saved assignment', async t => {
+  const { env, saved, run } = setUpKeptModels(t);
+  await run({});
+  assert.deepEqual(read(env.paths.project), saved);
+});
+
+test('a kept model saves the level chosen on the thinking page', async t => {
+  const { env, model, saved, run } = setUpKeptModels(t);
+  await run({ 'dev-builder': 'low' });
+  assert.deepEqual(read(env.paths.project).stages['dev-builder'], { ...model, thinking: 'low' });
+  await run({ 'dev-builder': 'default' });
+  assert.deepEqual(read(env.paths.project), { ...saved, stages: { ...saved.stages, 'dev-builder': { model: 'claude/opus' } } });
 });
 
 test('the user chooses scope, mode, main agent, stage models and supported thinking levels in order', async t => {
@@ -282,7 +411,8 @@ test('simple mode skips stage forms and keeps dormant overrides; keep leaves val
   writeFileSync(env.paths.project, JSON.stringify(saved));
   const { tool, forms } = client(t, env, { answer: pick({ scope: 'project', mode: 'simple', main: 'keep' }) });
   assert.match((await tool({ projectDir: env.project })).text, /AIPilot · simple/);
-  assert.equal(forms.length, 1);
+  assert.deepEqual(forms.map(form => Object.keys(form.requestedSchema.properties)), [['01_scope', '02_mode', '03_main'], ['01_default']]);
+  assert.equal(forms[1].message, 'Last step · Thinking levels.');
   assert.deepEqual(read(env.paths.project), { ...saved, mode: 'simple' });
 });
 
@@ -296,7 +426,7 @@ test('cancel or decline at any step saves nothing', async t => {
     ];
     const { tool } = client(t, env, { answer: (form, index) => index === step ? { action } : flow[index](form) });
     assert.equal((await tool({ projectDir: env.project })).text, 'AIPilot settings unchanged.');
-    assert.equal(existsSync(join(env.home, '.aipilot')), false);
+    assert.equal(existsSync(env.paths.global) || existsSync(env.paths.project), false);
   }
 });
 
@@ -343,6 +473,15 @@ test('without a verified project only global settings are offered', async t => {
     assert.deepEqual(forms.at(-1).requestedSchema.properties['01_scope'].enum, ['global']);
   }
   assert.ok(!existsSync(join(env.home, '.aipilot/projects')));
+  assert.equal(forms[0].message, 'Step 1 · Choosing mode.\nNo project was detected, so only global settings are available.');
+});
+
+test('without signed-in CLIs the first page says how to get models', async t => {
+  const env = fixture(t);
+  for (const name of ['claude', 'codex']) rmSync(join(env.bin, name));
+  const { tool, forms } = client(t, env);
+  await tool({ projectDir: env.project });
+  assert.equal(forms[0].message, `Step 1 · Choosing mode.\nProject: ${env.project}\nNo signed-in CLI models were found. Sign in to a CLI to choose its models.`);
 });
 
 test('status and shortcuts need no form, and hosts without forms are told where to configure', async t => {

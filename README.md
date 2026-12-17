@@ -63,9 +63,9 @@ To try a local checkout without installing it, run `pi -e /absolute/path/to/aipi
 | `/aipilot-config advanced` | Restore per-stage choices, including reviewer and arbiter. |
 | `/aipilot-config status` | Show effective settings without changing them. |
 
-**Claude Code:** type `/aipilot-config`. **Codex:** use `$aipilot-config` instead, including for shortcuts. Check the project path shown in the form. To change only the thinking level, select the same model again. Cancel before the final confirmation to keep your settings.
+**Claude Code:** type `/aipilot-config`. **Codex:** use `$aipilot-config` instead, including for shortcuts. Check the project path shown in the form. The last page sets the thinking level of every model that the chosen scope keeps or newly sets, starting from the saved level. Cancel before the final confirmation to keep your settings.
 
-The host starts the bundled `aipilot` MCP server locally over standard input and output. No browser, network port or separate terminal is needed. The server and router need Node.js 18+ on `PATH`; use a supported LTS version. Opening the form and showing the result can use model quota. The server handles the choices, validation and saving without asking a model between pages.
+The host starts the bundled `aipilot` MCP server locally over standard input and output. No browser, network port or separate terminal is needed. The server and router need Node.js 18+ on `PATH`; use a supported LTS version. Opening the form and showing the result can use model quota. The server handles the choices, validation and saving without asking a model between pages. After the first use, the form shows the last known models at once and refreshes them in the background. Saving checks new choices against the refreshed list.
 
 Available models come from signed-in CLI catalogs, not a fixed list. Claude Code, Codex, Grok and Antigravity (`agy`) use their own credentials. Gemini CLI needs a verifiable login status. Catalogs can be stale and do not guarantee quota. Hosts without the form tool, such as Antigravity, use choices presented by the workflow orchestrator.
 

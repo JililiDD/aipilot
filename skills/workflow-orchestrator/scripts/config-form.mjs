@@ -1,6 +1,6 @@
 // Settings forms for hosts that can show a structured form but no plugin UI. Pure: the caller owns IO.
 /** @import { Assignment, Config, Level, Mode, Role } from './config-core.mjs' */
-import { describe, getAssignment, judges, levels, merge, modeOf, setAssignment, stages } from './config-core.mjs';
+import { describe, getAssignment, judges, levels, merge, modeOf, roles, setAssignment, stages } from './config-core.mjs';
 
 /** @typedef {{ model: string; thinking: readonly string[] }} CatalogEntry */
 /** @typedef {{ type: 'string'; title: string; enum: string[]; enumNames: string[]; default?: string }} Choice */
@@ -13,7 +13,6 @@ const KEEP = 'keep';
 const UNSET = 'unset';
 const INHERIT = 'inherit';
 const DEFAULT = 'default';
-const thinkingHint = 'Select a model again to change its thinking level, if supported.';
 const editable = /** @type {const} */ ([...stages, ...judges]);
 /** @type {Record<Role, string>} */
 const labels = {
@@ -87,12 +86,10 @@ const models = catalog =>
 export function basicsForm(input) {
   const effective = merge(input.global, input.local ?? {});
   const lines = [
+    'Step 1 · Choosing mode.',
     input.error ? `⚠ ${input.error}` : '',
-    'AIPilot settings. Nothing is saved until the last step.',
     input.project ? `Project: ${input.project}` : 'No project was detected, so only global settings are available.',
-    input.catalog.length ? thinkingHint : 'No signed-in CLI models were found. Sign in to a CLI to choose its models.',
-    `Effective now: ${modeOf(effective)}, main agent ${describe(effective.default)}.`,
-    input.project ? `Project main agent: ${input.local?.default ? describe(input.local.default) : 'Not set'}. Global main agent: ${describe(input.global.default)}.` : '',
+    input.catalog.length ? '' : 'No signed-in CLI models were found. Sign in to a CLI to choose its models.',
   ].filter(Boolean);
   /** @type {[string, string][]} */
   const scopes = input.project ? [['project', 'This project'], ['global', 'All projects']] : [['global', 'All projects']];
@@ -152,7 +149,7 @@ export function effectiveMode(basics, global) {
  * @returns {Form}
  */
 export function stagesForm(draft, catalog, inherited) {
-  const message = `Choose a model for each stage. Inherit removes the override for this scope.\n${thinkingHint}`;
+  const message = 'Step 2 · Stage models. Thinking levels are set on the next page.';
   return form(message, editable.map(role => {
     const current = getAssignment(draft, role);
     const fallback = getAssignment(inherited, role);
@@ -180,38 +177,66 @@ export function parseStages(content, catalog) {
   return { choices };
 }
 
-// Ask for thinking only for newly chosen models, and only offer the levels each model supports.
+// A role is asked only when the shown catalog lists levels for its model. A saved level of the
+// same model stays offered even if that catalog omits it, so a stale catalog cannot drop it.
 /**
- * @param {Partial<Record<Role, string>>} choices
+ * @param {Role} role
+ * @param {string} model
  * @param {readonly CatalogEntry[]} catalog
- * @returns {Form | undefined}
+ * @param {Config} draft
  */
-export function thinkingForm(choices, catalog) {
-  /** @type {[string, Choice][]} */
-  const fields = [];
-  for (const [role, model] of Object.entries(choices)) {
-    const supported = catalog.find(entry => entry.model === model)?.thinking.filter(level => levels.some(item => item === level));
-    if (!supported?.length) continue;
-    /** @type {[string, string][]} */
-    const options = supported.map(level => [level, level]);
-    options.unshift([DEFAULT, 'CLI default']);
-    fields.push([role, choice(`${labels[role]} thinking · ${modelName(model)}`, options, DEFAULT)]);
-  }
-  return fields.length ? form('Choose a thinking level for each newly selected model.', fields) : undefined;
+function findThinkingChoice(role, model, catalog, draft) {
+  const supportedLevels = catalog.find(entry => entry.model === model)?.thinking.filter(level => levels.some(item => item === level)) ?? [];
+  if (!supportedLevels.length) return undefined;
+  const savedAssignment = getAssignment(draft, role);
+  const unlistedLevel = savedAssignment?.model === model && savedAssignment.thinking &&
+    !supportedLevels.includes(savedAssignment.thinking) ? savedAssignment.thinking : undefined;
+  const offeredLevels = unlistedLevel ? [...supportedLevels, unlistedLevel] : supportedLevels;
+  return { offeredLevels, unlistedLevel, preselectedLevel: savedAssignment?.thinking };
 }
 
+// Offer the levels the catalog lists, plus the saved level of a kept model. Start from the saved level.
+/**
+ * @param {Partial<Record<Role, string>>} modelsByRole
+ * @param {readonly CatalogEntry[]} catalog
+ * @param {Config} draft
+ * @returns {Form | undefined}
+ */
+export function thinkingForm(modelsByRole, catalog, draft) {
+  /** @type {[string, Choice][]} */
+  const fields = [];
+  for (const [role, model] of Object.entries(modelsByRole)) {
+    const thinkingChoice = findThinkingChoice(/** @type {Role} */ (role), model, catalog, draft);
+    if (!thinkingChoice) continue;
+    const { offeredLevels, unlistedLevel, preselectedLevel } = thinkingChoice;
+    /** @type {[string, string][]} */
+    const options = offeredLevels.map(level => [level, level === unlistedLevel ? `${level} (saved)` : level]);
+    options.unshift([DEFAULT, 'CLI default']);
+    const defaultLevel = preselectedLevel && offeredLevels.includes(preselectedLevel) ? preselectedLevel : DEFAULT;
+    fields.push([role, choice(`${labels[role]} thinking · ${modelName(model)}`, options, defaultLevel)]);
+  }
+  return fields.length ? form('Last step · Thinking levels.', fields) : undefined;
+}
+
+// Every asked role gets an entry. An undefined level means the CLI default.
 /**
  * @param {unknown} content
- * @param {Partial<Record<Role, string>>} choices
+ * @param {Partial<Record<Role, string>>} modelsByRole
  * @param {readonly CatalogEntry[]} catalog
+ * @param {Config} draft
+ * @returns {{ thinking?: Partial<Record<Role, Level | undefined>>, error?: string }}
  */
-export function parseThinking(content, choices, catalog) {
+export function parseThinking(content, modelsByRole, catalog, draft) {
   const value = answers(content);
+  /** @type {Partial<Record<Role, Level | undefined>>} */
   const thinking = {};
-  for (const [role, model] of Object.entries(choices)) {
-    const supported = catalog.find(entry => entry.model === model)?.thinking ?? [];
-    if (!supported.length) continue;
-    if (value[role] === DEFAULT) continue;
+  for (const [role, model] of Object.entries(modelsByRole)) {
+    const supported = findThinkingChoice(/** @type {Role} */ (role), model, catalog, draft)?.offeredLevels;
+    if (!supported) continue;
+    if (value[role] === DEFAULT) {
+      thinking[role] = undefined;
+      continue;
+    }
     const level = levels.find(item => item === value[role] && supported.includes(item));
     if (!level) return { error: 'Choose a supported thinking level for every model.' };
     thinking[role] = level;
@@ -219,34 +244,62 @@ export function parseThinking(content, choices, catalog) {
   return { thinking };
 }
 
-// Newly chosen models: the main agent and stages that picked a model rather than keep or inherit.
+// Each visible role that keeps or newly sets a model in this scope. Inherited roles have no level here.
 /**
+ * @param {Config} draft
  * @param {string} main
  * @param {Partial<Record<Role, string>>} stageChoices
  */
-export function selectedModels(main, stageChoices) {
-  const selected = {};
-  if (main !== KEEP && main !== UNSET) selected.default = main;
-  for (const [role, value] of Object.entries(stageChoices)) {
-    if (value !== KEEP && value !== INHERIT) selected[role] = value;
+export function collectThinkingModels(draft, main, stageChoices) {
+  /** @type {Partial<Record<Role, string>>} */
+  const modelsByRole = {};
+  /** @type {(role: Role, value: string) => void} */
+  const add = (role, value) => {
+    if (value === UNSET || value === INHERIT) return;
+    const model = value === KEEP ? getAssignment(draft, role)?.model : value;
+    if (model) modelsByRole[role] = model;
+  };
+  add('default', main);
+  for (const [role, value] of Object.entries(stageChoices)) add(/** @type {Role} */ (role), value);
+  return modelsByRole;
+}
+
+// The first changed assignment that the catalog no longer offers, so nothing unavailable is saved.
+/**
+ * @param {Config} savedConfig
+ * @param {Config} nextConfig
+ * @param {readonly CatalogEntry[]} catalog
+ */
+export function findUnavailableChoice(savedConfig, nextConfig, catalog) {
+  for (const role of roles) {
+    const assignment = getAssignment(nextConfig, role);
+    const previousAssignment = getAssignment(savedConfig, role);
+    if (!assignment || (assignment.model === previousAssignment?.model && assignment.thinking === previousAssignment?.thinking)) continue;
+    const entry = catalog.find(item => item.model === assignment.model);
+    if (!entry || (assignment.thinking && !entry.thinking.includes(assignment.thinking))) return `${labels[role]}: ${describe(assignment)}`;
   }
-  return selected;
+  return undefined;
 }
 
 /**
  * @param {Config} draft
- * @param {{ basics: Basics; stages: Partial<Record<Role, string>>; thinking: Partial<Record<Role, Level>>; }} input
+ * @param {{ basics: Basics; stages: Partial<Record<Role, string>>; thinking: Partial<Record<Role, Level | undefined>>; }} input
  * @returns {Config}
  */
 export function applyChoices(draft, input) {
   const next = structuredClone(draft);
   next.mode = input.basics.mode;
+  /** @type {(role: Role, value: string) => void} */
   const assign = (role, value) => {
-    if (value === KEEP) return;
     if (value === UNSET || value === INHERIT) return setAssignment(next, role);
-    const assignment = { model: value };
-    if (input.thinking[role]) assignment.thinking = input.thinking[role];
-    setAssignment(next, role, assignment);
+    const currentAssignment = getAssignment(next, role);
+    const model = value === KEEP ? currentAssignment?.model : value;
+    if (!model) return;
+    // A model kept without a thinking question keeps its saved level.
+    const asked = Object.hasOwn(input.thinking, role);
+    if (!asked && currentAssignment?.model === model) return;
+    const thinking = asked ? input.thinking[role] : undefined;
+    setAssignment(next, role, thinking ? { model, thinking } : { model });
   };
   assign('default', input.basics.main);
   const tui = input.basics.codexTui;

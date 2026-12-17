@@ -11,10 +11,10 @@ import { reviewDiff } from './review-diff.mjs';
 export const judgeTimeout = 1_800_000;
 export const maxHandoff = 64_000;
 
-const agents = /** @type {const} */ (['claude', 'codex', 'grok', 'agy', 'gemini']);
+export const agents = /** @type {const} */ (['claude', 'codex', 'grok', 'agy', 'gemini']);
 /** @typedef {typeof agents[number]} Agent */
 /** @typedef {{ model: string; thinking: string[]; nativeModel?: string }} Entry */
-const modelId = /^[a-zA-Z0-9][a-zA-Z0-9._:+/-]{0,199}$/;
+export const modelId = /^[a-zA-Z0-9][a-zA-Z0-9._:+/-]{0,199}$/;
 const sessionId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** @typedef {{ agent: Agent; id: string }} HostSession */
 

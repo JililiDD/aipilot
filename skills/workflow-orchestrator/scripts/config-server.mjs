@@ -4,6 +4,7 @@ import { isAbsolute } from 'node:path';
 import { createInterface } from 'node:readline';
 import { configPaths, loadConfig, readConfig, saveConfig, status } from './agent-config.mjs';
 import { discover, judgeTimeout } from './agent-cli.mjs';
+import { readCatalog, writeCatalog } from './catalog-cache.mjs';
 import { judgeTool, runJudge } from './judge.mjs';
 import { codexStages, codexStageTool } from './codex-stage.mjs';
 
@@ -12,7 +13,7 @@ const codex = process.argv[2] === '--codex' && outerHost ? codexStages() : undef
 const stageCalls = new Map();
 const judgeCalls = new Map();
 /** @import { Form } from './config-form.mjs' */
-import { applyChoices, basicsForm, effectiveMode, parseBasics, parseStages, parseThinking, selectedModels, stagesForm, thinkingForm } from './config-form.mjs';
+import { applyChoices, basicsForm, collectThinkingModels, effectiveMode, findUnavailableChoice, parseBasics, parseStages, parseThinking, stagesForm, thinkingForm } from './config-form.mjs';
 
 /** @typedef {{ jsonrpc?: string; id?: number | string; method?: string; params?: any; result?: any; error?: any }} Message */
 /** @typedef {{ action: 'accept' | 'decline' | 'cancel'; content?: unknown }} Answer */
@@ -78,17 +79,31 @@ async function edit(dir, progressToken) {
   const paths = configPaths(dir);
   const global = readConfig(paths.global);
   const local = paths.project ? readConfig(paths.project) : undefined;
-  if (typeof progressToken === 'string' || typeof progressToken === 'number') {
+  // An empty catalog may predate a sign-in, so the form waits for discovery instead.
+  const cachedCatalog = readCatalog();
+  const hasCachedModels = !!cachedCatalog?.length;
+  if (!hasCachedModels && (typeof progressToken === 'string' || typeof progressToken === 'number')) {
     send({ method: 'notifications/progress', params: {
       progressToken, progress: 0, message: 'Checking signed-in CLIs for available models…',
     } });
   }
-  const catalog = await discover();
+  const refresh = discover().then(models => {
+    try {
+      writeCatalog(models);
+    } catch {
+      // A cache that cannot be written only makes the next form wait for discovery.
+    }
+    return models;
+  });
+  // Each page parses its answer against the catalog it showed. The save checks the fresh one.
+  let latestCatalog = hasCachedModels ? cachedCatalog : await refresh;
+  void refresh.then(models => { latestCatalog = models; });
   const cancelled = text('AIPilot settings unchanged.');
 
   let basics;
   let error;
   for (let attempt = 0; attempt < maxAttempts && !basics; attempt++) {
+    const catalog = latestCatalog;
     const answer = await ask(basicsForm({ project: dir, global, local, catalog, error, codex: !!codex }));
     if (answer.action !== 'accept') return cancelled;
     ({ basics, error } = parseBasics(answer.content, { project: dir, catalog, codex: !!codex }));
@@ -99,6 +114,7 @@ async function edit(dir, progressToken) {
   const draft = basics.scope === 'global' ? global : local ?? {};
   let stages = {};
   if (effectiveMode(basics, global) === 'advanced') {
+    const catalog = latestCatalog;
     const answer = await ask(stagesForm(draft, catalog, basics.scope === 'project' ? global : {}));
     if (answer.action !== 'accept') return cancelled;
     const parsed = parseStages(answer.content, catalog);
@@ -106,18 +122,24 @@ async function edit(dir, progressToken) {
     stages = parsed.choices;
   }
 
-  const selected = selectedModels(basics.main, stages);
+  const modelsByRole = collectThinkingModels(draft, basics.main, stages);
   let thinking = {};
-  const levels = thinkingForm(selected, catalog);
+  const catalog = latestCatalog;
+  const levels = thinkingForm(modelsByRole, catalog, draft);
   if (levels) {
     const answer = await ask(levels);
     if (answer.action !== 'accept') return cancelled;
-    const parsed = parseThinking(answer.content, selected, catalog);
+    const parsed = parseThinking(answer.content, modelsByRole, catalog, draft);
     if (parsed.error) return text(`AIPilot settings unchanged: ${parsed.error}`, true);
     thinking = parsed.thinking;
   }
 
-  saveConfig(target, applyChoices(draft, { basics, stages, thinking }));
+  const nextConfig = applyChoices(draft, { basics, stages, thinking });
+  const unavailableChoice = findUnavailableChoice(draft, nextConfig, await refresh);
+  if (unavailableChoice) {
+    return text(`AIPilot settings unchanged: ${unavailableChoice} is no longer available. Open the settings again.`, true);
+  }
+  saveConfig(target, nextConfig);
   const scope = basics.scope === 'global' ? 'global' : 'project';
   return text(`Saved ${scope} AIPilot settings.\n${status(loadConfig(paths))}`);
 }
