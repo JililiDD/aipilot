@@ -3,6 +3,16 @@
 All notable changes to AIPilot are documented here. Releases follow Semantic
 Versioning.
 
+## [2.11.0] - 2026-12-19
+
+### Added
+
+- Select **Manual** in `/aipilot-config` or use `/aipilot-config manual` to switch models with the host’s own controls, such as Claude Code’s `/model`. AIPilot stops routing models automatically, but keeps saved assignments, independent reviews, and approval gates.
+
+### Changed
+
+- The mode picker explains all three choices: **Manual** uses the host’s controls, **Simple** uses one main model for the workflow, and **Advanced** lets you choose a model for each stage.
+
 ## [2.10.2] - 2026-12-16
 
 ### Changed
@@ -470,6 +480,7 @@ Versioning.
 - Claude Code, Codex, and Grok Build installation support.
 - Deterministic browser-review rendering with vendored offline dependencies.
 
+[2.11.0]: https://github.com/JililiDD/aipilot/compare/v2.10.2...v2.11.0
 [2.10.2]: https://github.com/JililiDD/aipilot/compare/v2.10.1...v2.10.2
 [2.10.1]: https://github.com/JililiDD/aipilot/compare/v2.10.0...v2.10.1
 [2.10.0]: https://github.com/JililiDD/aipilot/compare/v2.9.1...v2.10.0
@@ -510,3 +521,4 @@ RELEASE 2.9.1 — 2026-12-15T12:09:38
 RELEASE 2.10.0 — 2026-12-16T08:24:16
 RELEASE 2.10.1 — 2026-12-16T21:20:00
 RELEASE 2.10.2 — 2026-12-16T21:57:37
+RELEASE 2.11.0 — 2026-12-19T20:20:25
