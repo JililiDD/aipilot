@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import type { ExtensionContext, ModelRouteRequest } from '@earendil-works/pi-coding-agent';
 
-import { judges, resolveAssignment, stages, type Config, type Stage } from '../../skills/workflow-orchestrator/scripts/agent-config.mjs';
+import { judges, modeOf, resolveAssignment, stages, type Config, type Stage } from '../../skills/workflow-orchestrator/scripts/agent-config.mjs';
 export type StageState = { stage: Stage; workItem?: string; explicit: boolean };
 
 export function modelName(model: { provider: string; id: string }) {
@@ -52,13 +52,14 @@ function detectHandoff(request: ModelRouteRequest<StageState>, cwd: string, skil
 }
 
 export function route(request: ModelRouteRequest<StageState>, ctx: ExtensionContext, config: Config, skillsRoot: string) {
+  if (modeOf(config) === 'manual') throw new Error('AIPilot is in Manual mode. Use /model to select a Pi model.');
   if (request.reason === 'retry' && request.failed) {
     return { model: request.failed.model, thinkingLevel: request.failed.thinkingLevel ?? request.thinkingLevel };
   }
-  if (!config.default) throw new Error('Set a default model in /aipilot-config before using aipilot/auto.');
   const state = request.reason === 'direct' ? undefined : detectHandoff(request, ctx.cwd, skillsRoot);
   const stage = state?.stage ?? 'workflow-orchestrator';
-  const assignment = resolveAssignment(config, request.reason === 'direct' ? 'default' : stage) ?? config.default;
+  const assignment = resolveAssignment(config, request.reason === 'direct' ? 'default' : stage);
+  if (!assignment || !config.default) throw new Error('Set a default model in /aipilot-config before using aipilot/auto.');
   return {
     model: requireModel(ctx, assignment.model),
     thinkingLevel: assignment.thinking ?? request.thinkingLevel,
@@ -70,7 +71,7 @@ export function configureJudge(input: Record<string, unknown>, ctx: ExtensionCon
   if (input.agent !== 'reviewer' || input.action || input.workflow || typeof input.task !== 'string') return;
   const task = input.task;
   const judge = judges.find(name => task.startsWith(`[aipilot:${name}]`));
-  if (!judge) return;
+  if (!judge || modeOf(config) === 'manual') return;
   const assignment = resolveAssignment(config, judge);
   if (!assignment) throw new Error('Set a default model in /aipilot-config.');
   requireModel(ctx, assignment.model);

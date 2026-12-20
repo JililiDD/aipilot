@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 /** @import { Assignment } from './agent-config.mjs' */
-import { configPaths, levels, loadConfig, modeOf, readConfig, resolveAssignment, roles, saveConfig, setAssignment, status } from './agent-config.mjs';
+import { configPaths, isMode, levels, loadConfig, modeOf, readConfig, resolveAssignment, roles, saveConfig, setAssignment, status } from './agent-config.mjs';
 import { codexTurns, discover, hostSession, runStage, stageRoute, validate } from './agent-cli.mjs';
 
 const paths = configPaths(process.cwd());
@@ -85,9 +85,10 @@ async function main(args) {
     if (!assignment || assignment.model !== expected) throw new Error('Route changed or belongs to the host. Recheck status.');
     return runStage(role, assignment, readFileSync(0, 'utf8'), write, hostSession(session), { anchor, files: files.length ? files : undefined });
   }
-  if (command !== 'simple' && command !== 'advanced' && command !== 'inherit') {
-    throw new Error('Use [--global] simple|advanced [role=agent/model@effort ...], inherit, status or models.');
+  if (!isMode(command) && command !== 'inherit') {
+    throw new Error('Use [--global] manual, [--global] simple|advanced [role=agent/model@effort ...], inherit, status or models.');
   }
+  if (command === 'manual' && params.length) throw new Error('Manual mode takes no model assignments.');
   const draft = readConfig(target);
   if (command === 'inherit') {
     if (global || params.length) throw new Error('Only a project can inherit global mode.');

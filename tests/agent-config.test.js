@@ -86,6 +86,25 @@ test('project switches preserve all advanced overrides without affecting other p
   assert.match(run('advanced dev-builder=inherit'), /dev-builder: Inherit main/);
 });
 
+test('Manual ignores saved models and effort without probe access and can be inherited', t => {
+  const { cli, run, other } = fixture(t);
+  fakeClaude(cli);
+  run('--global advanced default=claude/planning@high');
+  run('advanced dev-builder=claude/planning@high arbiter=claude/planning');
+  const verified = JSON.parse(run('resolve dev-builder --claude-step'));
+  const env = { LOGGED_OUT: '1' };
+  assert.match(run('manual', { env }), /AIPilot · manual[\s\S]*assignments are inactive/);
+  assert.deepEqual(JSON.parse(run(`resolve dev-builder --claude-step ${verified.cacheKey}`, { env })), { context: 'current host' });
+  assert.deepEqual(JSON.parse(run('resolve arbiter', { env })), { context: 'fresh judge' });
+  assert.match(run('run dev-builder claude/planning', { fail: true }), /Route changed or belongs to the host/);
+  assert.match(run('manual default=inherit', { fail: true }), /takes no model assignments/);
+  assert.match(run('status', { cwd: other }), /AIPilot · advanced/);
+  assert.match(run('advanced', { env }), /dev-builder: claude\/planning · high[\s\S]*arbiter: claude\/planning/);
+  run('--global manual', { env });
+  assert.match(run('inherit'), /AIPilot · manual/);
+  assert.match(run('simple'), /Main agent: claude\/planning · high/);
+});
+
 test('a project can inherit the global mode without discarding dormant overrides', t => {
   const { cli, run } = fixture(t);
   fakeClaude(cli);

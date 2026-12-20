@@ -1,7 +1,7 @@
 ---
 name: aipilot-config
-description: Open AIPilot's settings to choose the main agent and per-stage models. Use only when the user invokes aipilot-config. Shortcuts are simple, advanced and status.
-argument-hint: "[simple|advanced|status] [--global]"
+description: Open AIPilot's settings to choose manual, simple or advanced model routing. Use only when the user invokes aipilot-config. Shortcuts are manual, simple, advanced and status.
+argument-hint: "[manual|simple|advanced|status] [--global]"
 disable-model-invocation: true
 ---
 
@@ -11,7 +11,7 @@ The user configures AIPilot in a form. Never choose, suggest or save settings yo
 
 1. Call the `configure` tool of the `aipilot` MCP server once. Do nothing else first.
    - `projectDir`: the absolute path of the current working directory.
-   - `action`: `simple`, `advanced` or `status` when the user typed it, otherwise `edit`.
+   - `action`: `manual`, `simple`, `advanced` or `status` when the user typed it, otherwise `edit`.
    - `scope`: `global` only when the user typed `--global`.
 2. Show the tool's result as it is, then stop. Do not start the AIPilot workflow.
 

@@ -1,12 +1,12 @@
 // Claude Code runs this file in its mod runtime, not Node. Only the bundled router and MCP server read configuration.
 const stages = ['workflow-orchestrator', 'product-spec-builder', 'design-spec-builder', 'dev-plan-builder', 'dev-builder', 'release-builder'];
 const settingsCommand = 'aipilot:aipilot-config';
-const settingsUsage = 'Use /aipilot-config [simple|advanced|status] [--global].';
+const settingsUsage = 'Use /aipilot-config [manual|simple|advanced|status] [--global].';
 
 /** @param {string} args */
 function parseSettingsArgs(args) {
   const words = args.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const actions = words.filter(word => ['simple', 'advanced', 'status'].includes(word));
+  const actions = words.filter(word => ['manual', 'simple', 'advanced', 'status'].includes(word));
   const isGlobal = words.includes('--global');
   if (actions.length > 1 || words.length !== actions.length + Number(isGlobal)) return undefined;
   return { action: actions[0] ?? 'edit', ...(isGlobal ? { scope: 'global' } : {}) };

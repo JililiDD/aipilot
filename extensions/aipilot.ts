@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { getSupportedThinkingLevels, StringEnum } from '@earendil-works/pi-ai';
 import { CONFIG_DIR_NAME, getAgentDir, type ExtensionAPI, type ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
-import { levels, modeOf, stages, type Config } from '../skills/workflow-orchestrator/scripts/agent-config.mjs';
+import { describeMode, levels, modeOf, modes, stages, type Config } from '../skills/workflow-orchestrator/scripts/agent-config.mjs';
 import { editConfig, loadConfig, quickConfig } from './lib/config.ts';
 import { configureJudge, requireModel, route, type StageState } from './lib/routing.ts';
 
@@ -34,9 +34,12 @@ export default function aipilot(pi: ExtensionAPI) {
   }
 
   pi.registerCommand('aipilot-config', {
-    description: 'Choose a main agent or per-stage models (simple, advanced, status)',
+    description: 'Choose manual, simple or advanced model routing, or show status',
     getArgumentCompletions(prefix) {
-      return ['simple', 'advanced', 'status'].filter(value => value.startsWith(prefix)).map(value => ({ value, label: value }));
+      return [
+        ...modes.map(value => ({ value, label: describeMode(value) })),
+        { value: 'status', label: 'status' },
+      ].filter(({ value }) => value.startsWith(prefix));
     },
     async handler(args, ctx) {
       if (!ctx.hasUI) throw new Error('/aipilot-config requires interactive Pi.');
@@ -46,16 +49,20 @@ export default function aipilot(pi: ExtensionAPI) {
         const result = args.trim() ? quickConfig(ctx, paths, args.trim()) : await editConfig(ctx, paths, getSupportedThinkingLevels);
         if (!result) return;
         routingConfig = undefined;
-        if (!result.activate) return;
-        const config = getConfig(ctx);
+        const config = loadConfig(paths);
         const mode = modeOf(config);
+        if (mode === 'manual' && isAuto(ctx)) {
+          ctx.ui.notify('AIPilot · manual active. Use /model to leave aipilot/auto and choose a Pi model.', 'info');
+          return;
+        }
+        if (!result.activate) return;
         if (mode === 'simple') {
           if (config.default) {
             const main = requireModel(ctx, config.default.model);
             if (!await pi.setModel(main)) throw new Error(`Could not select ${config.default.model}.`);
             if (config.default.thinking) pi.setThinkingLevel(config.default.thinking);
           }
-        } else {
+        } else if (mode === 'advanced') {
           const auto = ctx.modelRegistry.find('aipilot', 'auto');
           if (!auto || !await pi.setModel(auto)) throw new Error('Could not select aipilot/auto.');
         }

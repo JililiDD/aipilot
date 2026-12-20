@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { configPaths, loadConfig, resolveAssignment, stages } from './agent-config.mjs';
+import { configPaths, loadConfig, modeOf, resolveAssignment, stages } from './agent-config.mjs';
 import { stageRoute } from './agent-cli.mjs';
 import { openCodex } from './codex-rpc.mjs';
 
@@ -17,7 +17,10 @@ const fallback = 'No shared Codex TUI control here. Follow agent-routing.md: use
 const stop = 'AIPilot stopped. Check the Codex thread, model, queue and approvals. Do not retry or fork automatically.';
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const settings = (cwd, stage) => resolveAssignment(loadConfig(configPaths(cwd)), stage);
-const optedIn = cwd => loadConfig(configPaths(cwd)).codexTuiSwitch === true;
+const optedIn = cwd => {
+  const config = loadConfig(configPaths(cwd));
+  return modeOf(config) !== 'manual' && config.codexTuiSwitch === true;
+};
 const sameModel = (assignment, ctx) => assignment.model === `codex/${ctx.model}` &&
   (!assignment.thinking || assignment.thinking === ctx.effort);
 

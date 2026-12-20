@@ -54,11 +54,12 @@ pi install git:github.com/JililiDD/aipilot
 
 ## 选择 Agent 和模型（可选）
 
-**不需要安装 Pi。** 默认使用简单模式，沿用当前宿主和模型。高级模式可以单独指定每个阶段。例如把主模型设为 Opus，只把 `dev-builder` 改为 Neon，需求和设计就会沿用 Opus。两种模式都保留独立评审和原有确认步骤。
+**不需要安装 Pi。** 手动模式（Manual）下，用宿主自带的模型选择功能，例如 Claude Code 的 `/model`；AIPilot 不会按配置自动切换模型。简单模式（Simple）用一个主模型跑完整套流程，未指定时沿用当前宿主。高级模式（Advanced）可为每个阶段单独指定模型，未指定的阶段沿用主模型。三种模式都保留独立评审和原有确认步骤。
 
 | 命令 | 用途 |
 |---|---|
-| `/aipilot-config` | 选择当前项目或全局配置，设置主 Agent、各阶段模型和可用的思考级别。 |
+| `/aipilot-config` | 选择模式、配置范围和需要的模型。 |
+| `/aipilot-config manual` | 关闭自动模型切换，保留已保存的模型配置。 |
 | `/aipilot-config simple` | 只使用一个主 Agent，不删除高级配置。 |
 | `/aipilot-config advanced` | 恢复各阶段的配置，包括评审和仲裁。 |
 | `/aipilot-config status` | 查看生效的配置，不修改设置。 |
@@ -81,7 +82,7 @@ pi install git:github.com/JililiDD/aipilot
 
 所选 CLI 按自身权限访问项目。项目设置优先于全局设置，两者都保存在仓库外的 `~/.aipilot/` 下。详见[配置与交接](../skills/workflow-orchestrator/references/agent-routing.md)。
 
-**使用 Pi 时**，原生菜单列出 Pi 本地可用的模型，常用模型排在前面。选择 `Save and use` 立即生效。高级模式通过 `aipilot/auto` 在同一会话内切换模型。安装 `pi-subagents` 后，带 AIPilot 标记的评审和仲裁使用独立上下文。切换服务商时，新服务商可能收到历史对话、代码和工具输出。
+**使用 Pi 时**，原生菜单列出 Pi 本地可用的模型，常用模型排在前面。选择 `Save and use` 立即生效。进入手动模式时，如果当前模型仍是 `aipilot/auto`，请用 Pi 的 `/model` 选择其他模型。高级模式通过 `aipilot/auto` 在同一会话内切换模型。安装 `pi-subagents` 后，带 AIPilot 标记的评审和仲裁使用独立上下文。切换服务商时，新服务商可能收到历史对话、代码和工具输出。
 
 Pi 使用单独的 `~/.pi/agent/aipilot.json` 和受信任项目的 `.pi/aipilot.json`。手动改文件后执行 `/reload`。快捷切换默认作用于项目，在 Pi 中可追加 `--global` 切换全局模式。
 

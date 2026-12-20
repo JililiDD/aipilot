@@ -165,6 +165,21 @@ test('cross-provider and host routes drop the native override; errors never laun
   assert.ok(app.calls.every(args => args[2] === 'resolve'));
 });
 
+test('a current-host route clears a previously configured Claude model and effort', async () => {
+  const cacheKey = 'b'.repeat(64);
+  let manual = false;
+  const app = await host({ lookup: () => manual ? { context: 'current host' } : { ...native, cacheKey } });
+  await app.step();
+  await app.enter();
+  assert.deepEqual(await app.step(), { ...base, model: 'sonnet', effort: 'low' });
+  manual = true;
+  assert.match((await app.enter()).result, /current host/);
+  assert.equal(app.calls.at(-1)[5], cacheKey);
+  const selected = { ...base, model: 'opus', effort: 'high' };
+  assert.equal(await app.step(selected), selected);
+  assert.equal(app.status.at(-1), undefined);
+});
+
 test('the settings command opens the form through the aipilot server without the skill', async () => {
   const app = await host();
   assert.deepEqual(await app.runSettings(), { text: 'Saved project AIPilot settings.' });
@@ -173,8 +188,9 @@ test('the settings command opens the form through the aipilot server without the
 
 test('the settings command passes the same shortcuts as the skill', async () => {
   const app = await host();
-  for (const args of ['simple', ' advanced  --global ', '--global status', 'Simple']) await app.runSettings(args);
+  for (const args of ['manual', 'simple', ' advanced  --global ', '--global status', 'Simple']) await app.runSettings(args);
   assert.deepEqual(app.mcpCalls.map(call => call[2]), [
+    { projectDir: '/project with spaces', action: 'manual' },
     { projectDir: '/project with spaces', action: 'simple' },
     { projectDir: '/project with spaces', action: 'advanced', scope: 'global' },
     { projectDir: '/project with spaces', action: 'status', scope: 'global' },
@@ -185,7 +201,7 @@ test('the settings command passes the same shortcuts as the skill', async () => 
 test('the settings command shows the usage for unknown or repeated words', async () => {
   const app = await host();
   for (const args of ['simple advanced', 'everything', '--global --global', 'status; rm -rf /']) {
-    assert.deepEqual(await app.runSettings(args), { text: 'Use /aipilot-config [simple|advanced|status] [--global].' }, args);
+    assert.deepEqual(await app.runSettings(args), { text: 'Use /aipilot-config [manual|simple|advanced|status] [--global].' }, args);
   }
   assert.deepEqual(app.mcpCalls, []);
 });

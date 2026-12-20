@@ -8,12 +8,15 @@ Configuration does not start a workflow or change its approvals. In Pi, use the 
 
 The user chooses settings. If the `configure` tool of the `aipilot` MCP server is available, follow `../../aipilot-config/SKILL.md` and stop. Otherwise use the steps below.
 
-For an exact `simple`, `advanced` or `status` shortcut, run `router simple`, `router advanced` or `router status` and show the result. Do not run discovery. A switch changes only the routing mode. Prefix a switch with `--global` only for an explicit global request.
+For an exact `manual`, `simple`, `advanced` or `status` shortcut, run the matching router command and show the result. Do not run discovery. A switch changes only the routing mode. Prefix a switch with `--global` only for an explicit global request.
 
 With no shortcut, use the host's picker or numbered choices in chat. Do not pass user prose to the shell.
 
-1. Run `router models`. Show the current routing mode and main agent. Offer **Simple** (one main agent) and **Advanced** (per-stage overrides).
-2. Offer **Project** (default) or **Global**. A project setting overrides its global counterpart.
+1. Run `router models`. Show the current routing mode and, unless it is Manual, the main agent. Offer these choices with one line of explanation each:
+   - **Manual**: Switch models yourself using the host's controls.
+   - **Simple**: Use one main model for the entire workflow.
+   - **Advanced**: Set a different model for each stage.
+2. Offer **Project** (default) or **Global**. A project setting overrides its global counterpart. For Manual, skip model choices, confirm the scope and save with `router [--global] manual`. It keeps existing assignments inactive until routing is re-enabled.
 3. Offer the current host or a main CLI. Group the returned models by CLI. Offer only listed IDs and thinking levels. An empty list still permits the current host.
 4. In Advanced, show each returned role except `default`. Offer **Inherit**, **Keep** or a listed model. Do not require a choice for every role.
 5. Preview the changes. Explain that selected CLIs receive task details and may access project files. Offer **Save** or **Cancel**. Write nothing on cancellation.

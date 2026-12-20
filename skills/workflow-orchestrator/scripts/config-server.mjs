@@ -2,7 +2,8 @@
 import { statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { createInterface } from 'node:readline';
-import { configPaths, loadConfig, readConfig, saveConfig, status } from './agent-config.mjs';
+import { configPaths, isMode, loadConfig, modes, readConfig, saveConfig, status } from './agent-config.mjs';
+/** @import { Config, Mode } from './agent-config.mjs' */
 import { discover, judgeTimeout } from './agent-cli.mjs';
 import { readCatalog, writeCatalog } from './catalog-cache.mjs';
 import { judgeTool, runJudge } from './judge.mjs';
@@ -110,10 +111,19 @@ async function edit(dir, progressToken) {
   }
   if (!basics) return text(`AIPilot settings unchanged: ${error}`, true);
 
-  const target = basics.scope === 'global' ? paths.global : paths.project;
-  const draft = basics.scope === 'global' ? global : local ?? {};
+  const scope = basics.scope;
+  const target = scope === 'global' ? paths.global : paths.project;
+  const draft = scope === 'global' ? global : local ?? {};
+  /** @param {Config} next */
+  const save = next => {
+    saveConfig(target, next);
+    return text(`Saved ${scope} AIPilot settings.\n${status(loadConfig(paths))}`);
+  };
+  const mode = effectiveMode(basics, global);
+  if (mode === 'manual') return save({ ...draft, mode: basics.mode });
+
   let stages = {};
-  if (effectiveMode(basics, global) === 'advanced') {
+  if (mode === 'advanced') {
     const catalog = latestCatalog;
     const answer = await ask(stagesForm(draft, catalog, basics.scope === 'project' ? global : {}));
     if (answer.action !== 'accept') return cancelled;
@@ -139,13 +149,11 @@ async function edit(dir, progressToken) {
   if (unavailableChoice) {
     return text(`AIPilot settings unchanged: ${unavailableChoice} is no longer available. Open the settings again.`, true);
   }
-  saveConfig(target, nextConfig);
-  const scope = basics.scope === 'global' ? 'global' : 'project';
-  return text(`Saved ${scope} AIPilot settings.\n${status(loadConfig(paths))}`);
+  return save(nextConfig);
 }
 
 /**
- * @param {'simple' | 'advanced'} action
+ * @param {Mode} action
  * @param {string | undefined} dir
  * @param {unknown} scope
  */
@@ -173,7 +181,7 @@ async function call(name, args, progressToken) {
     const note = dir ? '' : '\nNo project directory was verified, so this shows global settings.';
     return text(status(loadConfig(configPaths(dir))) + note);
   }
-  if (action === 'simple' || action === 'advanced') return shortcut(action, dir, args?.scope);
+  if (isMode(action)) return shortcut(action, dir, args?.scope);
   if (action === 'edit') return edit(dir, progressToken);
   return text(`Unknown action: ${action}`, true);
 }
@@ -181,15 +189,15 @@ async function call(name, args, progressToken) {
 const tool = {
   name: 'configure',
   title: 'AIPilot settings',
-  description: 'Open the AIPilot settings form, where the user chooses the main agent and the model for each stage. '
+  description: 'Open the AIPilot settings form, where the user chooses a model routing mode and any model assignments. '
     + 'Call it only when the user asks to configure AIPilot, and never choose settings for the user. '
     + 'Pass projectDir as the absolute path of the current working directory.',
   inputSchema: {
     type: 'object',
     properties: {
       projectDir: { type: 'string', description: 'Absolute path of the current working directory' },
-      action: { type: 'string', enum: ['edit', 'status', 'simple', 'advanced'], description: 'edit opens the form. The others are the shortcuts that the user typed.' },
-      scope: { type: 'string', enum: ['project', 'global'], description: 'Only for simple and advanced. Defaults to project.' },
+      action: { type: 'string', enum: ['edit', 'status', ...modes], description: 'edit opens the form. The others are the shortcuts that the user typed.' },
+      scope: { type: 'string', enum: ['project', 'global'], description: 'Scope for a mode shortcut. Defaults to project.' },
     },
     required: ['projectDir'],
     additionalProperties: false,

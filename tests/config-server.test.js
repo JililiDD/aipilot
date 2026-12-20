@@ -430,6 +430,41 @@ test('simple mode skips stage forms and keeps dormant overrides; keep leaves val
   assert.deepEqual(read(env.paths.project), { ...saved, mode: 'simple' });
 });
 
+test('Manual explains all three modes and saves only the mode, including when inherited', async t => {
+  const env = fixture(t);
+  mkdirSync(join(env.home, '.aipilot/projects'), { recursive: true });
+  const saved = {
+    mode: 'advanced', default: { model: 'claude/opus', thinking: 'high' },
+    stages: { 'dev-builder': { model: 'codex/coder' } },
+    judges: { arbiter: { model: 'claude/sonnet' } }, codexTuiSwitch: true,
+  };
+  writeFileSync(env.paths.project, JSON.stringify(saved));
+  for (const mode of ['manual', 'inherit']) {
+    if (mode === 'inherit') writeFileSync(env.paths.global, JSON.stringify({ mode: 'manual' }));
+    const { tool, forms, judge } = client(t, env, { args: ['--codex'], answer: (form, index) => {
+      assert.equal(index, 0, 'Manual must not open a thinking or stage page');
+      return pick({ mode, main: 'unset', codexTui: 'off' })(form);
+    } });
+    const result = await tool({ projectDir: env.project });
+    assert.equal(result.isError, false, result.text);
+    assert.match(result.text, /AIPilot · manual/);
+    assert.doesNotMatch(result.text, /claude\/opus|same-thread switching: on/);
+    assert.deepEqual(read(env.paths.project), { ...saved, mode });
+    assert.equal(forms[0].requestedSchema.properties['02_mode'].default, mode === 'manual' ? 'advanced' : 'manual');
+    assert.deepEqual(forms[0].requestedSchema.properties['02_mode'].enum, ['manual', 'simple', 'advanced', 'inherit']);
+    for (const [label, explanation] of [
+      ['Manual', /Switch models yourself/], ['Simple', /one main model for the entire workflow/], ['Advanced', /model for each stage/],
+    ]) {
+      assert.match(forms[0].message.split('\n').find(line => line.startsWith(`${label}:`)), explanation);
+    }
+    assert.match((await judge({ role: 'arbiter', projectDir: env.project, handoff: 'Check the approach.' })).text, /fresh judge/);
+    if (mode === 'inherit') {
+      await tool({ projectDir: env.project, action: 'advanced' });
+      assert.deepEqual(read(env.paths.project), saved);
+    }
+  }
+});
+
 test('cancel or decline at any step saves nothing', async t => {
   for (const [step, action] of [[0, 'cancel'], [1, 'decline'], [2, 'cancel']]) {
     const env = fixture(t);
@@ -487,7 +522,7 @@ test('without a verified project only global settings are offered', async t => {
     assert.deepEqual(forms.at(-1).requestedSchema.properties['01_scope'].enum, ['global']);
   }
   assert.ok(!existsSync(join(env.home, '.aipilot/projects')));
-  assert.equal(forms[0].message, 'Step 1 · Choosing mode.\nNo project was detected, so only global settings are available.');
+  assert.equal(forms[0].message.split('\n')[1], 'No project was detected, so only global settings are available.');
 });
 
 test('without signed-in CLIs the first page says how to get models', async t => {
@@ -495,13 +530,15 @@ test('without signed-in CLIs the first page says how to get models', async t => 
   for (const name of ['claude', 'codex']) rmSync(join(env.bin, name));
   const { tool, forms } = client(t, env);
   await tool({ projectDir: env.project });
-  assert.equal(forms[0].message, `Step 1 · Choosing mode.\nProject: ${env.project}\nNo signed-in CLI models were found. Sign in to a CLI to choose its models.`);
+  assert.equal(forms[0].message.split('\n').at(-1), 'No signed-in CLI models were found. Sign in to a CLI to choose its models.');
 });
 
 test('status and shortcuts need no form, and hosts without forms are told where to configure', async t => {
   const env = fixture(t);
   const { tool, forms } = client(t, env, { elicitation: null });
   assert.match((await tool({ projectDir: env.project, action: 'status' })).text, /AIPilot · simple[\s\S]*Current host/);
+  assert.match((await tool({ projectDir: env.project, action: 'manual' })).text, /Saved project[\s\S]*AIPilot · manual/);
+  assert.deepEqual(read(env.paths.project), { mode: 'manual' });
   assert.match((await tool({ projectDir: env.project, action: 'advanced' })).text, /Saved project[\s\S]*AIPilot · advanced/);
   assert.match((await tool({ projectDir: env.project, action: 'simple', scope: 'global' })).text, /Saved global/);
   assert.deepEqual(read(env.paths.project), { mode: 'advanced' });

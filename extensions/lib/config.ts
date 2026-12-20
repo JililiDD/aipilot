@@ -1,7 +1,7 @@
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 import {
-  describe, getAssignment, levels, loadConfig, merge, modeOf, readConfig, roles, saveConfig,
-  setAssignment, status, type Config, type Mode, type Paths, type Role,
+  describe, describeMode, getAssignment, isMode, levels, loadConfig, merge, modeOf, modes, readConfig, roles,
+  saveConfig, setAssignment, status, type Config, type Paths, type Role,
 } from '../../skills/workflow-orchestrator/scripts/agent-config.mjs';
 import { availableModels, modelName, requireModel } from './routing.ts';
 
@@ -19,9 +19,12 @@ function save(ctx: ExtensionContext, paths: Paths, project: boolean, draft: Conf
   const path = project ? paths.project : paths.global;
   if (!path) throw new Error('Run /trust before editing project settings.');
   const inherited = project ? readConfig(paths.global) : {};
-  useCurrentMain(ctx, merge(inherited, draft), draft);
-  const main = draft.default ?? inherited.default;
-  if (main) requireModel(ctx, main.model);
+  const effective = merge(inherited, draft);
+  if (modeOf(effective) !== 'manual') {
+    useCurrentMain(ctx, effective, draft);
+    const main = draft.default ?? inherited.default;
+    if (main) requireModel(ctx, main.model);
+  }
   saveConfig(path, draft);
   ctx.ui.notify(`Saved ${path}`, 'info');
 }
@@ -33,8 +36,8 @@ export function quickConfig(ctx: ExtensionContext, paths: Paths, args: string) {
     return;
   }
   const [mode, scope, ...extra] = args.split(/\s+/);
-  if ((mode !== 'simple' && mode !== 'advanced') || (scope && scope !== '--global') || extra.length) {
-    throw new Error('Use /aipilot-config [simple|advanced [--global]|status].');
+  if (!isMode(mode) || (scope && scope !== '--global') || extra.length) {
+    throw new Error('Use /aipilot-config [manual|simple|advanced|status] [--global].');
   }
   const project = !!paths.project && !scope;
   if (!project && !scope) throw new Error('Use --global or trust the project first.');
@@ -55,14 +58,13 @@ export async function editConfig(
   if (!path) throw new Error('Run /trust before editing project settings.');
   const inherited = project ? readConfig(paths.global) : {};
   const draft = readConfig(path);
-  const models = availableModels(ctx);
-  if (!models.length) throw new Error('No available models. Sign in with /login first.');
+  const modeChoices = modes.map(describeMode);
   const reset = 'Remove override';
   const activate = 'Save and use';
   while (true) {
     const effective = merge(inherited, draft);
     const mode = modeOf(effective);
-    const visible: readonly Role[] = mode === 'advanced' ? roles : ['default'];
+    const visible: readonly Role[] = mode === 'advanced' ? roles : mode === 'simple' ? ['default'] : [];
     const labels = visible.map(role => {
       const assignment = getAssignment(effective, role);
       const fromGlobal = assignment && !getAssignment(draft, role);
@@ -70,15 +72,18 @@ export async function editConfig(
       const value = !assignment && role !== 'default' ? 'Inherit main' : describe(assignment);
       return `${name}  →  ${value}${fromGlobal ? ' (global)' : ''}`;
     });
-    const nextMode: Mode = mode === 'simple' ? 'advanced' : 'simple';
-    const toggle = `Switch to ${nextMode}`;
-    const actions = [toggle, 'Save', activate];
+    const actions = ['Change mode', 'Save', activate];
     if (project && draft.mode !== 'inherit' && draft.mode) actions.push('Inherit global mode');
     const selected = await ctx.ui.select(`AIPilot · ${scope} · ${mode} · Esc discards changes`, [...labels, ...actions]);
     if (!selected) return;
-    if (selected === toggle || selected === 'Inherit global mode') {
-      if (selected === toggle) draft.mode = nextMode;
-      else draft.mode = 'inherit';
+    if (selected === 'Change mode') {
+      const choice = await ctx.ui.select('AIPilot · Mode', modeChoices);
+      const next = choice && modes[modeChoices.indexOf(choice)];
+      if (next) draft.mode = next;
+      continue;
+    }
+    if (selected === 'Inherit global mode') {
+      draft.mode = 'inherit';
       continue;
     }
     if (selected === 'Save' || selected === activate) {
@@ -87,8 +92,13 @@ export async function editConfig(
     }
     const role = visible[labels.indexOf(selected)];
     if (!role) continue;
+    const models = availableModels(ctx);
     const choices = models.map(modelName);
     if (getAssignment(draft, role)) choices.unshift(reset);
+    if (!choices.length) {
+      ctx.ui.notify('No available models. Sign in with /login first.', 'warning');
+      continue;
+    }
     const choice = await ctx.ui.select(`${role} · Available Pi models`, choices);
     if (choice === reset) {
       setAssignment(draft, role);

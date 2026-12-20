@@ -1,6 +1,6 @@
 // Settings forms for hosts that can show a structured form but no plugin UI. Pure: the caller owns IO.
 /** @import { Assignment, Config, Level, Mode, Role } from './config-core.mjs' */
-import { describe, getAssignment, judges, levels, merge, modeOf, roles, setAssignment, stages } from './config-core.mjs';
+import { describe, describeMode, getAssignment, isMode, judges, levels, merge, modeLabels, modeOf, modes, roles, setAssignment, stages } from './config-core.mjs';
 
 /** @typedef {{ model: string; thinking: readonly string[] }} CatalogEntry */
 /** @typedef {{ type: 'string'; title: string; enum: string[]; enumNames: string[]; default?: string }} Choice */
@@ -89,6 +89,7 @@ export function basicsForm(input) {
     'Step 1 · Choosing mode.',
     input.error ? `⚠ ${input.error}` : '',
     input.project ? `Project: ${input.project}` : 'No project was detected, so only global settings are available.',
+    ...modes.map(describeMode),
     input.catalog.length ? '' : 'No signed-in CLI models were found. Sign in to a CLI to choose its models.',
   ].filter(Boolean);
   /** @type {[string, string][]} */
@@ -96,11 +97,10 @@ export function basicsForm(input) {
   return form(lines.join('\n'), [
     ['scope', choice('Save settings for', scopes, scopes[0][0])],
     ['mode', choice('Mode', [
-      ['simple', 'Simple: one main agent'],
-      ['advanced', 'Advanced: models per stage'],
+      ...modes.map(mode => /** @type {[string, string]} */ ([mode, modeLabels[mode]])),
       [INHERIT, 'Follow the global mode (project only)'],
     ], modeOf(effective))],
-    ['main', choice('Main agent', [
+    ['main', choice('Main agent (Simple and Advanced)', [
       [KEEP, 'Keep the current setting'],
       [UNSET, 'Not set: use the global setting or the current host'],
       ...models(input.catalog),
@@ -125,7 +125,7 @@ export function parseBasics(content, input) {
   const scope = value.scope === 'project' && input.project ? 'project' : value.scope === 'global' ? 'global' : undefined;
   const mode = value.mode;
   const known = [KEEP, UNSET, ...input.catalog.map(entry => entry.model)];
-  if (!scope || (mode !== 'simple' && mode !== 'advanced' && mode !== INHERIT) || !known.includes(value.main)) {
+  if (!scope || (!isMode(mode) && mode !== INHERIT) || !known.includes(value.main)) {
     return { error: 'Choose a value for every field.' };
   }
   if (scope === 'global' && mode === INHERIT) return { error: 'Only a project can follow the global mode.' };

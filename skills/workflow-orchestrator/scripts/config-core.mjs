@@ -7,10 +7,19 @@ export const stages = /** @type {const} */ ([
 export const judges = /** @type {const} */ (['code-reviewer', 'arbiter']);
 export const roles = /** @type {const} */ (['default', ...stages, ...judges]);
 export const levels = /** @type {const} */ (['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
+export const modes = /** @type {const} */ (['manual', 'simple', 'advanced']);
+export const modeLabels = {
+  manual: 'Manual', simple: 'Simple', advanced: 'Advanced',
+};
+const modeDescriptions = {
+  manual: 'Switch models yourself using your host’s controls.',
+  simple: 'Use one main model for the entire workflow.',
+  advanced: 'Set a different model for each stage.',
+};
 /** @typedef {typeof stages[number]} Stage */
 /** @typedef {typeof roles[number]} Role */
 /** @typedef {typeof levels[number]} Level */
-/** @typedef {'simple' | 'advanced'} Mode */
+/** @typedef {typeof modes[number]} Mode */
 /** @typedef {{ model: string; thinking?: Level }} Assignment */
 /**
  * @typedef {object} Config
@@ -21,6 +30,16 @@ export const levels = /** @type {const} */ (['off', 'minimal', 'low', 'medium', 
  * @property {boolean} [codexTuiSwitch] Experimental same-thread switching in the Codex TUI.
  */
 /** @typedef {{ global: string; project?: string }} Paths */
+
+/** @param {unknown} value @returns {value is Mode} */
+export function isMode(value) {
+  return modes.some(mode => mode === value);
+}
+
+/** @param {Mode} mode */
+export function describeMode(mode) {
+  return `${modeLabels[mode]}: ${modeDescriptions[mode]}`;
+}
 
 /**
  * @param {Config} config
@@ -46,7 +65,9 @@ export function getAssignment(config, role) {
  * @param {Role} role
  */
 export function resolveAssignment(config, role) {
-  return modeOf(config) === 'advanced' ? getAssignment(config, role) ?? config.default : config.default;
+  const mode = modeOf(config);
+  if (mode === 'manual') return undefined;
+  return mode === 'advanced' ? getAssignment(config, role) ?? config.default : config.default;
 }
 
 /**
@@ -99,8 +120,8 @@ export function parseConfig(config) {
   if (config.codexTuiSwitch !== undefined && typeof config.codexTuiSwitch !== 'boolean') {
     throw new Error('Expected codexTuiSwitch to be true or false');
   }
-  if (config.mode !== undefined && config.mode !== 'simple' && config.mode !== 'advanced' && config.mode !== 'inherit') {
-    throw new Error('Expected simple, advanced or inherit');
+  if (config.mode !== undefined && config.mode !== 'inherit' && !isMode(config.mode)) {
+    throw new Error('Expected manual, simple, advanced or inherit');
   }
   if (config.default !== undefined) checkAssignment(config.default);
   for (const group of ['stages', 'judges']) {
@@ -135,6 +156,9 @@ export function describe(assignment) {
 /** @param {Config} config */
 export function status(config) {
   const mode = modeOf(config);
+  if (mode === 'manual') {
+    return `AIPilot · manual\n${describeMode(mode)}\nSaved model assignments are inactive. Reviews still use fresh context.`;
+  }
   const lines = [`AIPilot · ${mode}`, `Main agent: ${describe(config.default)}`];
   if (mode === 'advanced') {
     for (const role of [...stages, ...judges]) {

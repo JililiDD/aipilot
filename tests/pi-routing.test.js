@@ -89,7 +89,7 @@ test('the picker lists available physical models only, with scoped models first'
   const ui = picker('Global', 'Main agent', options => {
     assert.deepEqual(options, ['two/team/build', 'one/spec']);
     return 'one/spec';
-  }, 'Use Pi setting', 'Switch to advanced', 'dev-builder', 'two/team/build', options => {
+  }, 'Use Pi setting', 'Change mode', 'Advanced:', 'dev-builder', 'two/team/build', options => {
     assert.deepEqual(options, ['Use Pi setting', 'off', 'high']);
     return 'high';
   }, 'Save and use');
@@ -117,11 +117,49 @@ test('cancelling the picker discards unsaved changes', async t => {
   assert.equal(fs.existsSync(paths.global), false);
 });
 
-test('an empty local catalog prompts for login without saving a model', async t => {
+test('an empty local catalog prompts for login when attempting to pick a model', async t => {
   const paths = tempPaths(t);
-  const ctx = { ...context(), ui: picker('Global'), modelRegistry: { getAvailable: () => [] } };
-  await assert.rejects(editConfig(ctx, paths), /login/);
+  const ui = picker('Global', 'Main agent');
+  const messages = [];
+  ui.notify = message => messages.push(message);
+  const ctx = { ...context(), ui, modelRegistry: { getAvailable: () => [] } };
+  await editConfig(ctx, paths);
+  assert.match(messages[0], /login/);
   assert.equal(fs.existsSync(paths.global), false);
+});
+
+test('Manual is selectable without models and leaves all of the advanced choices intact', async t => {
+  const paths = tempPaths(t);
+  fs.writeFileSync(paths.global, JSON.stringify(config));
+  const ui = picker('Global', 'Change mode', options => {
+    assert.deepEqual(options.map(option => option.split(':')[0]), ['Manual', 'Simple', 'Advanced']);
+    assert.match(options[0], /host’s controls/);
+    assert.match(options[1], /entire workflow/);
+    assert.match(options[2], /each stage/);
+    return options[0];
+  }, options => {
+    assert.ok(!options.some(option => option.startsWith('Main agent') || option.startsWith('dev-builder')));
+    return 'Save and use';
+  });
+  const ctx = { ...context(), ui, modelRegistry: { getAvailable: () => [] } };
+  assert.deepEqual(await editConfig(ctx, paths), { activate: true });
+  assert.deepEqual(loadConfig(paths), { ...config, mode: 'manual' });
+  const withModels = { ...context(), ui: picker() };
+  quickConfig(withModels, paths, 'advanced --global');
+  assert.deepEqual(loadConfig(paths), { ...config, mode: 'advanced' });
+  quickConfig(ctx, paths, 'manual');
+  assert.deepEqual(loadConfig(paths), { ...config, mode: 'manual' });
+});
+
+test('Manual prevents aipilot/auto from routing or rewriting tagged judges', () => {
+  const saved = { ...config, mode: 'manual' };
+  const failed = { model: { provider: 'two', id: 'team/build' }, thinkingLevel: 'high' };
+  for (const request of [{ messages: batch(build) }, { reason: 'direct' }, { reason: 'retry', failed }]) {
+    assert.throws(() => dispatch(request, saved), /Use \/model/);
+  }
+  const input = { agent: 'reviewer', task: '[aipilot:arbiter] check' };
+  configureJudge(input, context(), saved);
+  assert.deepEqual(input, { agent: 'reviewer', task: '[aipilot:arbiter] check' });
 });
 
 test('invalid settings report their path and cannot silently change the route', t => {

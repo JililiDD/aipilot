@@ -48,6 +48,7 @@ grok plugin install JililiDD/aipilot@v2.10.2 --trust
 
 Escriba `/aipilot-config` en Claude Code o `$aipilot-config` en Codex. Con el módulo de enrutamiento activo, Claude Code abre el formulario directamente, sin un turno del modelo. Compruebe la ruta del proyecto en el formulario y elija el ámbito del cambio. Los modelos proceden de las CLI con sesión iniciada. La última página permite cambiar el nivel de razonamiento de cada modelo que el ámbito conserva o elige, a partir del nivel guardado. No se guarda nada hasta la confirmación final.
 
+- `manual`: cambia de modelo con los controles del anfitrión, como `/model` en Claude Code. AIPilot no cambia el modelo automáticamente ni borra los ajustes guardados.
 - `simple`: usa el anfitrión actual o el agente principal elegido, sin borrar los ajustes por fase.
 - `advanced`: activa los ajustes por fase. Las fases sin modelo propio heredan el principal.
 - `status`: muestra la configuración efectiva. Ejemplo: `$aipilot-config status`.

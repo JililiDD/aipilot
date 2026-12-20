@@ -54,11 +54,12 @@ To try a local checkout without installing it, run `pi -e /absolute/path/to/aipi
 
 ## Choose agents and models (optional)
 
-**Pi is not required.** Simple mode follows the current host until you choose a main agent. Advanced mode overrides individual steps. For example, choose Opus as the main model and Neon only for `dev-builder`. Other stages inherit Opus. Both modes keep independent reviews and the same approval gates.
+**Pi is not required.** In Manual mode, use the host's own model picker, such as `/model` in Claude Code. AIPilot keeps your model assignments but does not use them for routing. Simple uses one main model for the workflow, or the current host if none is set. Advanced lets you override the main model per stage. All three modes keep independent reviews and the same approval gates.
 
 | Command | Effect |
 |---|---|
-| `/aipilot-config` | Choose Project or Global, the main agent, models and available thinking levels. |
+| `/aipilot-config` | Choose a routing mode, its scope and any model assignments. |
+| `/aipilot-config manual` | Turn off automatic model routing without deleting saved assignments. |
 | `/aipilot-config simple` | Use one main agent without deleting any overrides. |
 | `/aipilot-config advanced` | Restore per-stage choices, including reviewer and arbiter. |
 | `/aipilot-config status` | Show effective settings without changing them. |
@@ -81,7 +82,7 @@ Available models come from signed-in CLI catalogs, not a fixed list. Claude Code
 
 The CLI may access project files under its own permissions. Project settings override global settings and stay under `~/.aipilot/`, outside the checkout. See [configuration and handoffs](skills/workflow-orchestrator/references/agent-routing.md).
 
-**In Pi:** the native picker uses Pi's available models, with scoped models first. Choose **Save and use** to activate the selection. Advanced mode selects `aipilot/auto` and switches models after each `aipilot_stage` call in one session. With `pi-subagents`, tagged judge calls use fresh context. Each provider may receive session history, code and tool results. Review project overrides first.
+**In Pi:** the native picker uses Pi's available models, with scoped models first. Choose **Save and use** to activate the selection. In Manual mode, use Pi's `/model` to leave `aipilot/auto` if it is still selected. Advanced mode selects `aipilot/auto` and switches models after each `aipilot_stage` call in one session. With `pi-subagents`, tagged judge calls use fresh context. Each provider may receive session history, code and tool results. Review project overrides first.
 
 Pi keeps its own settings in `~/.pi/agent/aipilot.json` and trusted projects' `.pi/aipilot.json`. Run `/reload` after manual edits. Shortcuts target the project by default. In Pi, append `--global` to switch the global mode.
 

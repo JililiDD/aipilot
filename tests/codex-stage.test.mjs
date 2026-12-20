@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, realpathSync } from 'node:fs';
+import { configPaths, saveConfig } from '../skills/workflow-orchestrator/scripts/agent-config.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { codexStages } from '../skills/workflow-orchestrator/scripts/codex-stage.mjs';
@@ -84,6 +85,24 @@ test('by default the tool routes from call metadata and never opens the control 
   assert.match(await stages.enter({ stage: 'dev-builder' }, app.meta(first, 'terra', 'high')), /Fork/);
   await assert.rejects(stages.enter({ stage: 'arbiter' }, app.meta()));
   assert.equal(opened, 0);
+});
+
+test('Manual keeps the current Codex model and never opens the control socket', async t => {
+  const home = mkdtempSync(join(tmpdir(), 'aipilot-codex-home-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const previous = process.env.HOME;
+  process.env.HOME = home;
+  t.after(() => {
+    if (previous === undefined) delete process.env.HOME;
+    else process.env.HOME = previous;
+  });
+  const app = codex(t);
+  const meta = app.meta();
+  const { global, project } = configPaths(app.state.thread.cwd);
+  saveConfig(global, { default: terra, codexTuiSwitch: true });
+  saveConfig(project, { mode: 'manual', stages: { 'dev-builder': terra } });
+  const stages = codexStages({ connect: async () => assert.fail('Manual must not open the control socket') });
+  assert.match(await stages.enter({ stage: 'dev-builder' }, meta), /same thread: dev-builder/);
 });
 
 test('turning the switch off before the follow-up turn cancels it', async t => {
