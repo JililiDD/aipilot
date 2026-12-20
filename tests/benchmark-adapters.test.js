@@ -70,7 +70,8 @@ test('Claude deduplicates messages and repeated cumulative results, with cache a
   assert.equal(metrics.messages, 1);
   assert.equal(metrics.usage.total, 25);
   assert.deepEqual(metrics.usage.raw, totals);
-  assert.doesNotMatch(JSON.stringify(metrics), /private|777/);
+  // The fallback counter must not appear as a number; commit IDs can contain the same digits.
+  assert.doesNotMatch(JSON.stringify(metrics), /private|:777(?=[,}])/);
   const resumed = await collect('claude', [claude], { resumed: true, priorModelUsage: { fixture: { ...totals, inputTokens: 4 } } });
   assert.equal(resumed.metrics.usage.total, 6);
   for (const prior of [undefined, { ...totals, inputTokens: 11 }]) {
