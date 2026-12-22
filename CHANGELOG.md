@@ -5,6 +5,8 @@ Versioning.
 
 ## [Unreleased]
 
+## [2.12.0] - 2026-12-22
+
 ### Added
 
 - `/aipilot-habits` (`$aipilot-habits` in Codex) lets AIPilot learn your personal habits from the messages that you type in Pi, Claude Code and Codex. It runs in the background, applies habits in new sessions and in AIPilot reviews, and updates or deletes a habit when you reverse it. The three hosts share one list. By default, it learns only when you use `learn`, optionally from your last messages, such as `learn 100`. Choose `auto` to let it learn by itself. In Codex, trust the `SessionStart` hook in `/hooks` first.
@@ -12,6 +14,16 @@ Versioning.
 ### Changed
 
 - A personal habit can override the plugin's defaults for code naming, code text and code layout. Project rules still come first.
+- The READMEs list Claude Code, Codex and Pi as installation options and no longer advertise Grok or Gemini. Runtime integrations are unchanged.
+
+### Fixed
+
+- Pi stays open if you replace a session during habit learning. If the run is interrupted, the next run can retry the unfinished batch.
+- Proposed new habits are checked for product-specific requirements before they are saved.
+
+### Known limitations
+
+- The second check covers new habits, not updates. Review changed habits if an update drops an important condition. A learned habit never grants authority to act.
 
 ## [2.11.0] - 2026-12-19
 
@@ -490,6 +502,7 @@ Versioning.
 - Claude Code, Codex, and Grok Build installation support.
 - Deterministic browser-review rendering with vendored offline dependencies.
 
+[2.12.0]: https://github.com/JililiDD/aipilot/compare/v2.11.0...v2.12.0
 [2.11.0]: https://github.com/JililiDD/aipilot/compare/v2.10.2...v2.11.0
 [2.10.2]: https://github.com/JililiDD/aipilot/compare/v2.10.1...v2.10.2
 [2.10.1]: https://github.com/JililiDD/aipilot/compare/v2.10.0...v2.10.1
@@ -532,3 +545,4 @@ RELEASE 2.10.0 — 2026-12-16T08:24:16
 RELEASE 2.10.1 — 2026-12-16T21:20:00
 RELEASE 2.10.2 — 2026-12-16T21:57:37
 RELEASE 2.11.0 — 2026-12-19T20:20:25
+RELEASE 2.12.0 — 2026-12-22T09:09:15

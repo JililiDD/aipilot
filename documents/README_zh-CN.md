@@ -9,9 +9,9 @@
 </p>
 
 <p align="center">
-  <img alt="Release 2.11.0" src="https://img.shields.io/badge/release-2.11.0-12B5EA">
+  <img alt="Release 2.12.0" src="https://img.shields.io/badge/release-2.12.0-12B5EA">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-0B1537">
-  <img alt="Claude Code, Codex, and Grok Build" src="https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex%20%7C%20Grok-F7B32B">
+  <img alt="Claude Code、Codex 和 Pi" src="https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex%20%7C%20Pi-F7B32B">
 </p>
 
 <p align="center">
@@ -38,16 +38,10 @@ codex plugin marketplace add JililiDD/aipilot
 codex plugin add aipilot@aipilot
 ```
 
-### Grok Build
+### Pi（1.10 及以上）
 
 ```bash
-grok plugin install JililiDD/aipilot@v2.11.0 --trust
-```
-
-### Pi（可选，1.10 及以上）
-
-```bash
-pi install git:github.com/JililiDD/aipilot
+pi install git:github.com/JililiDD/aipilot@v2.12.0
 ```
 
 安装后重启 Pi 或执行 `/reload`。也可以在目标项目中运行 `pi -e /本地路径/aipilot`，临时加载本地版本。
@@ -68,7 +62,7 @@ pi install git:github.com/JililiDD/aipilot
 
 宿主会自动启动插件自带的本地 MCP 服务 `aipilot`，通过标准输入输出通信。不用开浏览器、监听网络端口或另开终端。服务和路由脚本需要能在 `PATH` 中找到 Node.js 18+，建议使用仍受支持的 LTS 版本。打开表单和回显结果可能消耗模型额度，翻页、校验和保存由程序完成，不需要逐页询问模型。首次使用后，表单会先显示上次获取的模型列表，同时在后台刷新；保存时用刷新后的列表检查新选项。没有表单工具的宿主（如 Antigravity）由工作流编排器列出选项。
 
-模型来自本机 Claude Code、Codex、Grok、Antigravity（`agy`）等 CLI 的登录状态和模型目录，不使用写死的模型清单。普通 Gemini CLI 需要能确认登录状态。目录可能过期，不代表实时额度。
+在 Pi 以外，模型来自已登录的 CLI 模型目录，不使用写死的模型清单。Claude Code、Codex 和 Antigravity（`agy`）使用各自的登录凭据。目录可能过期，不代表实时额度。
 
 **切换模型时如何保留上下文：**
 

@@ -9,9 +9,9 @@
 </p>
 
 <p align="center">
-  <img alt="Release 2.11.0" src="https://img.shields.io/badge/release-2.11.0-12B5EA">
+  <img alt="Release 2.12.0" src="https://img.shields.io/badge/release-2.12.0-12B5EA">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-0B1537">
-  <img alt="Claude Code, Codex, and Grok Build" src="https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex%20%7C%20Grok-F7B32B">
+  <img alt="Claude Code、Codex、Pi" src="https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex%20%7C%20Pi-F7B32B">
 </p>
 
 <p align="center">
@@ -38,11 +38,13 @@ codex plugin marketplace add JililiDD/aipilot
 codex plugin add aipilot@aipilot
 ```
 
-### Grok Build
+### Pi（1.10 以降）
 
 ```bash
-grok plugin install JililiDD/aipilot@v2.11.0 --trust
+pi install git:github.com/JililiDD/aipilot@v2.12.0
 ```
+
+インストール後、Pi を再起動するか `/reload` を実行してください。
 
 ## エージェントとモデルの選択（任意）
 

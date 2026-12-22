@@ -9,9 +9,9 @@
 </p>
 
 <p align="center">
-  <img alt="Release 2.11.0" src="https://img.shields.io/badge/release-2.11.0-12B5EA">
+  <img alt="Release 2.12.0" src="https://img.shields.io/badge/release-2.12.0-12B5EA">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-0B1537">
-  <img alt="Claude Code, Codex, and Grok Build" src="https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex%20%7C%20Grok-F7B32B">
+  <img alt="Claude Code, Codex, and Pi" src="https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex%20%7C%20Pi-F7B32B">
 </p>
 
 <p align="center">
@@ -38,16 +38,10 @@ codex plugin marketplace add JililiDD/aipilot
 codex plugin add aipilot@aipilot
 ```
 
-### Grok Build
+### Pi (1.10+)
 
 ```bash
-grok plugin install JililiDD/aipilot@v2.11.0 --trust
-```
-
-### Pi (optional, 1.10+)
-
-```bash
-pi install git:github.com/JililiDD/aipilot
+pi install git:github.com/JililiDD/aipilot@v2.12.0
 ```
 
 To try a local checkout without installing it, run `pi -e /absolute/path/to/aipilot` in your project. Restart Pi or run `/reload` after installation.
@@ -68,7 +62,7 @@ To try a local checkout without installing it, run `pi -e /absolute/path/to/aipi
 
 The host starts the bundled `aipilot` MCP server locally over standard input and output. No browser, network port or separate terminal is needed. The server and router need Node.js 18+ on `PATH`; use a supported LTS version. Opening the form and showing the result can use model quota. The server handles the choices, validation and saving without asking a model between pages. After the first use, the form shows the last known models at once and refreshes them in the background. Saving checks new choices against the refreshed list.
 
-Available models come from signed-in CLI catalogs, not a fixed list. Claude Code, Codex, Grok and Antigravity (`agy`) use their own credentials. Gemini CLI needs a verifiable login status. Catalogs can be stale and do not guarantee quota. Hosts without the form tool, such as Antigravity, use choices presented by the workflow orchestrator.
+Outside Pi, available models come from signed-in CLI catalogs, not a fixed list. Claude Code, Codex and Antigravity (`agy`) use their own credentials. Catalogs can be stale and do not guarantee quota. Hosts without the form tool, such as Antigravity, use choices presented by the workflow orchestrator.
 
 **Context when switching models:**
 
