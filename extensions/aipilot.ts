@@ -130,7 +130,10 @@ export default function aipilot(pi: ExtensionAPI) {
     return ctx.model;
   }
 
-  /** The user can replace the session while learning runs. After that, `ctx` throws, so read everything from it first. */
+  /**
+   * The user can replace the session while learning runs. Pi then aborts the model call, and the batch stays unread.
+   * `ctx` throws after that, so read everything from it first.
+   */
   async function learnHabits(ctx: ExtensionContext, options: { minimum?: number; recent?: number }) {
     const { ui } = ctx;
     const notify = (message: string, type: 'info' | 'error' = 'info') => {
@@ -146,7 +149,7 @@ export default function aipilot(pi: ExtensionAPI) {
       try {
         const model = learningModel(ctx);
         ask = askModel(ctx, model);
-        if (isRequested) notify(`AIPilot is learning from your past messages with ${modelName(model)}. You can keep working.`);
+        if (isRequested) notify(`AIPilot is learning from your past messages with ${modelName(model)}. Keep working in this session. If you replace or close it, learning stops, and the next run continues.`);
       } catch (error) {
         ask = () => Promise.reject(error); // `learn` records it only if there is something to learn.
       }

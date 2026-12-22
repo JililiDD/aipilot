@@ -288,9 +288,40 @@ NEW MESSAGES, oldest first
 ${print(messages)}`;
 }
 
+/**
+ * A model that searches for habits also proposes requirements of the product that the user builds. One prompt for both
+ * tasks either lets these through or misses real habits, so a second question checks the proposals.
+ * @param {Change[]} additions
+ */
+export function reviewPrompt(additions) {
+  return `A model proposed the rules below as personal habits of one software user. An accepted rule applies to every future project of this user. Find the rules that do not belong there.
+
+A rule is a requirement of one product when it needs a feature, a content type or a workflow that most products do not have, such as AI models, agents, approval steps, videos or lessons. General wording, such as "AI apps" or "multi-step workflows", does not change that. The same goes for a rule that decides how to treat the data or objects of one product, such as which value of a tag or an order matters most.
+A rule is personal when the user would want the same in an unrelated product, such as a recipe app or a bank website. Rules about common interface elements, wording, data display, performance, code, tests and tools are personal, even if the examples come from one product.
+A collaboration rule says how an agent works with the user. It is personal in every case.
+When you are not sure, treat the rule as personal.
+
+Return only JSON: {"requirements":["id"]}
+
+RULES
+${JSON.stringify(additions.map(({ id, category, rule }) => ({ id, category, rule })))}`;
+}
+
+/** @param {Change[]} changes @param {Ask} ask */
+async function dropRequirements(changes, ask) {
+  const additions = changes.filter(({ action }) => action === 'add');
+  if (!additions.length) return changes;
+  const { requirements } = parseReply(await ask(reviewPrompt(additions)));
+  if (!Array.isArray(requirements)) throw new Error('The reply has no list of requirements.');
+  return changes.filter(({ action, id }) => action !== 'add' || !requirements.includes(id));
+}
+
+/** @param {string} reply */
+const parseReply = reply => JSON.parse(reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1));
+
 /** @param {string} reply @returns {Change[]} */
 export function parseChanges(reply) {
-  const { changes } = JSON.parse(reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1));
+  const { changes } = parseReply(reply);
   if (!Array.isArray(changes)) throw new Error('The reply has no list of changes.');
   for (const change of changes) {
     const { action, id, category, rule } = change ?? {};
@@ -399,7 +430,8 @@ export async function learn(roots, ask, { minimum = 1, recent } = {}, path = hab
       utimesSync(lockPath, new Date(), new Date());
       const batch = nextBatch(messages.slice(start));
       const earlier = lastMessages(messages.slice(0, start));
-      const changes = parseChanges(await ask(learningPrompt(loadHabits(path).habits, batch, earlier)));
+      const proposals = parseChanges(await ask(learningPrompt(loadHabits(path).habits, batch, earlier)));
+      const changes = await dropRequirements(proposals, ask);
       const { time } = batch[batch.length - 1];
       let isOff = false;
       updateHabits(store => {

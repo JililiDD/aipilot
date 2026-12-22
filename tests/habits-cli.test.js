@@ -66,7 +66,8 @@ test('the learn action reports what changed or why it failed', { skip: process.p
   assert.equal(failed.isError, true);
   assert.match(failed.text, /Learning failed: claude execution failed/);
   fs.writeFileSync(path.join(bin, 'claude'), `#!${process.execPath}
-console.log(JSON.stringify({ changes: [{ action: 'add', id: 'no-close', category: 'product', rule: 'No close button', reason: 'r' }] }));
+const isReview = require('node:fs').readFileSync(0, 'utf8').startsWith('A model proposed');
+console.log(JSON.stringify(isReview ? { requirements: [] } : { changes: [{ action: 'add', id: 'no-close', category: 'product', rule: 'No close button', reason: 'r' }] }));
 `, { mode: 0o755 });
   assert.match(callTool(run, { action: 'learn' }).text, /^Learned: No close button/);
   assert.equal(read().habits.length, 1);
@@ -96,6 +97,7 @@ test('each host learns through its own CLI, or through the configured main model
       fs.writeFileSync(path.join(bin, name), `#!${process.execPath}
 const fs = require('node:fs');
 const input = fs.readFileSync(0, 'utf8');
+if (input.startsWith('A model proposed')) { console.log('{"requirements":[]}'); process.exit(); }
 fs.writeFileSync(${JSON.stringify(path.join(home, 'call.json'))}, JSON.stringify({ call: ['${name}', ...process.argv.slice(2)].join(' '), input, routed: process.env.AIPILOT_ROUTED_STAGE }));
 console.log(JSON.stringify({ changes: [{ action: 'add', id: 'no-close', category: 'product', rule: 'No close button', reason: 'r' }] }));
 `, { mode: 0o755 });

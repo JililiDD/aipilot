@@ -23,7 +23,7 @@ function fixture(pi) {
     const messages = JSON.stringify(context.messages);
     const isLearning = messages.includes('You maintain the personal habits');
     const callsJudge = messages.includes('call-judge') && !judge;
-    const text = isLearning
+    const text = messages.includes('A model proposed') ? '{"requirements":[]}' : isLearning
       ? JSON.stringify({ changes: [{ action: 'add', id: 'synthetic', category: 'product', rule: 'Synthetic rule', reason: 'r' }] })
       : JSON.stringify({ session: messages.includes('Synthetic rule'), judge: judge?.includes('Synthetic rule') });
     const message = {
@@ -87,10 +87,13 @@ async function main() {
     send({ type: 'new_session' });
     await next(event => event.type === 'response' && event.command === 'new_session');
     while (fs.existsSync(`${file}.lock`)) await new Promise(resolve => setTimeout(resolve, 100));
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).habits, [], 'Pi aborts the learner, so nothing is half stored');
+    send({ type: 'prompt', message: '/aipilot-habits learn all' });
+    await next(event => event.method === 'notify' && /Learned: Synthetic rule/.test(event.message));
     send({ type: 'prompt', message: 'call-judge' });
     const { message } = await next(event => event.type === 'message_end' && event.message.role === 'assistant' && event.message.stopReason === 'stop');
     assert.deepEqual(JSON.parse(message.content[0].text), { session: true, judge: true });
-    console.log('Pi: learning survives a new session, and the habit reaches the session and the judge.');
+    console.log('Pi: a new session stops the learner safely, the next run learns, and the habit reaches the session and the judge.');
   } finally {
     child.kill();
     fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });

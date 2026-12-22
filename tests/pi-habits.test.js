@@ -10,6 +10,11 @@ const { isJudgeTask } = require('../extensions/lib/routing.ts');
 let habits;
 test.before(async () => { habits = await import('../skills/workflow-orchestrator/scripts/habits.mjs'); });
 
+const isReview = prompt => prompt.startsWith('A model proposed');
+/** Learns with a synthetic model that accepts every proposal in the review. */
+const learn = (sessions, ask, options, file) =>
+  habits.learn(sessions, async prompt => isReview(prompt) ? '{"requirements":[]}' : ask(prompt), options, file);
+
 const add = (id, rule = `Rule ${id}`, category = 'product') => ({ action: 'add', id, category, rule, reason: 'said so' });
 const reply = (...changes) => JSON.stringify({ changes });
 
@@ -42,7 +47,7 @@ test('nothing is read or written until the user asks to learn', async t => {
   assert.deepEqual(habits.loadHabits(file), { mode: 'manual', habits: [] });
   assert.equal(habits.describeHabits(habits.loadHabits(file)), undefined);
   assert.equal(fs.existsSync(file), false);
-  await habits.learn(sessions, async () => reply(add('fine')), {}, file);
+  await learn(sessions, async () => reply(add('fine')), {}, file);
   assert.equal(habits.loadHabits(file).mode, 'manual');
   assert.match(habits.describeHabits(habits.loadHabits(file)), /Rule fine/);
 });
@@ -86,11 +91,11 @@ test('Claude Code and Codex sessions count only when a person typed the message'
 test('a habit is learned, softly deleted when the user reverses it, and restored on request', async t => {
   const { file, sessions, say, read } = setup(t, { mode: 'auto', habits: [] });
   say(['no close button on drawers']);
-  await habits.learn(sessions, async () => reply(add('no-close')), {}, file);
+  await learn(sessions, async () => reply(add('no-close')), {}, file);
   assert.match(habits.describeHabits(read()), /\[product\] Rule no-close/);
 
   say(['put the close button back on every drawer']);
-  await habits.learn(sessions, async prompt => {
+  await learn(sessions, async prompt => {
     assert.match(prompt, /ACTIVE HABITS\n.*no-close/);
     assert.match(prompt, /put the close button back/);
     assert.doesNotMatch(prompt.split('NEW MESSAGES')[1], /no close button on drawers/, 'A learned message is not new again');
@@ -100,7 +105,7 @@ test('a habit is learned, softly deleted when the user reverses it, and restored
   assert.equal(read().habits[0].deleted, true);
 
   say(['remove the close button again']);
-  await habits.learn(sessions, async prompt => {
+  await learn(sessions, async prompt => {
     assert.match(prompt, /DELETED HABITS\n.*no-close/);
     return `Here it is:\n${reply(add('no-close', 'No close button'))}`;
   }, {}, file);
@@ -113,12 +118,12 @@ test('a failed batch changes no habit and is read again', async t => {
   say(['delete the subtitle']);
   for (const bad of ['not json', '{"changes":{}}', reply(add('fine'), { action: 'add', id: '../x', category: 'product', rule: 'x' }),
     reply(add('x', 'Rule', 'security'))]) {
-    await assert.rejects(habits.learn(sessions, async () => bad, {}, file));
+    await assert.rejects(learn(sessions, async () => bad, {}, file));
     assert.deepEqual(read().habits, []);
     assert.equal(read().learnedUntil, undefined);
     assert.ok(read().lastError);
   }
-  await habits.learn(sessions, async () => reply(add('fine')), {}, file);
+  await learn(sessions, async () => reply(add('fine')), {}, file);
   assert.equal(read().habits.length, 1);
   assert.equal(read().lastError, undefined);
 });
@@ -126,13 +131,13 @@ test('a failed batch changes no habit and is read again', async t => {
 test('few new messages, a running learner and a late opt-out write nothing', async t => {
   const { file, sessions, say, read } = setup(t, { mode: 'auto', habits: [] });
   say(['delete the subtitle']);
-  assert.deepEqual(await habits.learn(sessions, () => assert.fail('No model call'), { minimum: 2 }, file), []);
+  assert.deepEqual(await learn(sessions, () => assert.fail('No model call'), { minimum: 2 }, file), []);
   fs.writeFileSync(`${file}.lock`, String(process.pid));
-  assert.equal(await habits.learn(sessions, () => assert.fail('No model call'), {}, file), undefined);
+  assert.equal(await learn(sessions, () => assert.fail('No model call'), {}, file), undefined);
   assert.equal(habits.isLearning(file), true);
   const old = new Date(Date.now() - 3_600_000);
   fs.utimesSync(`${file}.lock`, old, old);
-  await habits.learn(sessions, async () => {
+  await learn(sessions, async () => {
     habits.updateHabits(store => { store.mode = 'off'; }, file);
     return reply(add('late'));
   }, {}, file);
@@ -157,7 +162,7 @@ test('a new batch comes with earlier messages, but not with those from the time 
   const { file, sessions, say } = setup(t, { mode: 'auto', habits: [], learnedUntil: '2026-01-03T10:00:00.000Z',
     pauses: [{ from: '2026-01-01T09:00:00.000Z', to: '2026-01-01T11:00:00.000Z' }] });
   say(['sent while off', 'keep names on one line', 'something else', 'do not wrap this name']);
-  await habits.learn(sessions, async prompt => {
+  await learn(sessions, async prompt => {
     const [earlier, recent] = prompt.split('EARLIER MESSAGES')[1].split('NEW MESSAGES');
     assert.match(earlier, /keep names on one line[\s\S]*something else/);
     assert.doesNotMatch(prompt, /sent while off/);
@@ -170,7 +175,7 @@ test('a manual run covers the chosen number of messages and leaves older unread 
   const { file, sessions, say, read } = setup(t, { mode: 'manual', habits: [] });
   say(['first message', 'second message', 'third message']);
   const recent = async (options, expected) => {
-    await habits.learn(sessions, async prompt => {
+    await learn(sessions, async prompt => {
       assert.equal(prompt.split('NEW MESSAGES')[1].match(/ message/g).length, expected);
       return reply();
     }, options, file);
@@ -179,7 +184,7 @@ test('a manual run covers the chosen number of messages and leaves older unread 
   assert.equal(read().learnedUntil, undefined);
   await recent({}, 3);
   assert.equal(read().learnedUntil, '2026-01-03T10:00:00.000Z');
-  assert.deepEqual(await habits.learn(sessions, () => assert.fail('Nothing is new'), {}, file), []);
+  assert.deepEqual(await learn(sessions, () => assert.fail('Nothing is new'), {}, file), []);
   await recent({ recent: 2 }, 2);
   await recent({ recent: habits.parseRecent('all') }, 3);
   assert.equal(read().learnedUntil, '2026-01-03T10:00:00.000Z');
@@ -233,12 +238,38 @@ test('messages sent while habits were off are never used, and older unread ones 
   say(['before the pause', 'during the pause', 'after the pause']);
   habits.updateHabits(store => { store.pauses = [{ from: '2026-01-02T00:00:00.000Z', to: '2026-01-02T23:00:00.000Z' }]; }, file);
   for (const options of [{}, { recent: 3 }]) {
-    await habits.learn(sessions, async prompt => {
+    await learn(sessions, async prompt => {
       assert.match(prompt, /before the pause[\s\S]*after the pause/);
       assert.doesNotMatch(prompt, /during the pause/);
       return reply();
     }, options, file);
   }
+});
+
+test('a proposal that is a requirement of one product is not stored', async t => {
+  const { file, sessions, say, read } = setup(t, { mode: 'manual', habits: [{ id: 'old', category: 'product', rule: 'Old', reason: '', updated: '' }] });
+  say(['show the chess clock in red', 'no close button']);
+  const update = { action: 'update', id: 'old', category: 'product', rule: 'Changed' };
+  let reviews = 0;
+  await habits.learn(sessions, async prompt => {
+    if (!isReview(prompt)) return reply(add('clock'), add('no-close'), update);
+    reviews++;
+    assert.match(prompt, /"id":"clock"[\s\S]*"id":"no-close"/);
+    assert.doesNotMatch(prompt, /Changed/);
+    return '{"requirements":["clock","old"]}';
+  }, {}, file);
+  assert.equal(reviews, 1);
+  assert.deepEqual(read().habits.map(({ id, rule }) => [id, rule]), [['old', 'Changed'], ['no-close', 'Rule no-close']]);
+});
+
+test('without a proposal there is no review, and a failed review stores nothing', async t => {
+  const { file, sessions, say, read } = setup(t, { mode: 'manual', habits: [] });
+  say(['no close button']);
+  await assert.rejects(habits.learn(sessions, async prompt => isReview(prompt) ? '{}' : reply(add('no-close')), {}, file), /no list of requirements/);
+  assert.deepEqual(read().habits, []);
+  assert.equal(read().learnedUntil, undefined);
+  await habits.learn(sessions, async prompt => isReview(prompt) ? assert.fail('Nothing to review') : reply(), {}, file);
+  assert.ok(read().learnedUntil);
 });
 
 test('a lock from a closed host does not stop learning', async t => {
@@ -247,13 +278,13 @@ test('a lock from a closed host does not stop learning', async t => {
   const { pid } = spawnSync(process.execPath, ['-e', '0']);
   fs.writeFileSync(`${file}.lock`, String(pid));
   assert.equal(habits.isLearning(file), false);
-  await habits.learn(sessions, async () => reply(add('fine')), {}, file);
+  await learn(sessions, async () => reply(add('fine')), {}, file);
   assert.equal(read().habits.length, 1);
 });
 
 test('an old error does not look like the result of a new run', async t => {
   const { file, sessions, read } = setup(t, { mode: 'manual', habits: [], lastError: 'old' });
-  await habits.learn(sessions, () => assert.fail('Nothing to learn'), {}, file);
+  await learn(sessions, () => assert.fail('Nothing to learn'), {}, file);
   assert.equal(read().lastError, undefined);
 });
 
