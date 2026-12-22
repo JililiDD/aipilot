@@ -220,11 +220,38 @@ test('the command chooses the mode, starts learning and lets the user delete a h
   await assert.rejects(run('learn many'), /number of messages/);
   await run('auto');
   assert.deepEqual(started, [80, 100, undefined, undefined]);
-  picks.push('1. [product] Rule a', 'Delete');
+  picks.push('Learned habits (1)', '1. [product] Rule a', 'Delete');
   await run('');
   assert.equal(read().habits[0].deleted, true);
   await run('off');
   assert.equal(read().mode, 'off');
+});
+
+test('the habits menu shows saved habits and starts learning only after a choice', async t => {
+  const { file, read } = setup(t, { mode: 'off', habits: [] });
+  const started = [];
+  const screens = [];
+  const picks = ['Learned habits (0)', 'Back', 'Change mode', 'Manual — learn only when asked', 'Learn now', undefined];
+  const ctx = { ui: { notify() {}, select: async (title, options) => {
+    screens.push({ title, options });
+    const pick = picks.shift();
+    if (pick !== undefined) assert.ok(options.includes(pick), `Expected ${pick} in ${options.join(', ')}`);
+    return pick;
+  } } };
+  const run = () => runHabitsCommand(ctx, '', recent => started.push(recent), file);
+  await run();
+  assert.match(screens[0].title, /off/);
+  assert.ok(!screens[0].options.includes('Learn now'));
+  assert.match(screens[1].title, /No habits yet/);
+  assert.equal(read().mode, 'manual');
+  assert.deepEqual(started, []);
+  picks.push('Learn now', 'Last 50 messages');
+  await run();
+  assert.deepEqual(started, [50]);
+  picks.push('Change mode', 'Automatic — learn now and from future messages');
+  await run();
+  assert.equal(read().mode, 'auto');
+  assert.deepEqual(started, [50, undefined]);
 });
 
 test('messages sent while habits were off are never used, and older unread ones are', async t => {

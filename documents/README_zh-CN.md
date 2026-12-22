@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Release 2.12.0" src="https://img.shields.io/badge/release-2.12.0-12B5EA">
+  <img alt="Release 2.12.1" src="https://img.shields.io/badge/release-2.12.1-12B5EA">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-0B1537">
   <img alt="Claude Code、Codex 和 Pi" src="https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex%20%7C%20Pi-F7B32B">
 </p>
@@ -41,7 +41,7 @@ codex plugin add aipilot@aipilot
 ### Pi（1.10 及以上）
 
 ```bash
-pi install git:github.com/JililiDD/aipilot@v2.12.0
+pi install git:github.com/JililiDD/aipilot@v2.12.1
 ```
 
 安装后重启 Pi 或执行 `/reload`。也可以在目标项目中运行 `pi -e /本地路径/aipilot`，临时加载本地版本。
@@ -183,10 +183,10 @@ For this project, always show API contract changes before writing the implementa
 
 ## 让 AIPilot 学习你的习惯（可选）
 
-AIPilot 可以从你在 Pi、Claude Code 和 Codex 里输入的消息中学习你的习惯，三个工具共用同一份。默认是手动模式：在你输入 `/aipilot-habits learn` 之前，AIPilot 不会读取任何消息。在 Codex 中，用 `$aipilot-habits` 代替 `/aipilot-habits`。
+AIPilot 可以从你在 Pi、Claude Code 和 Codex 里输入的消息中学习你的习惯，三个工具共用同一份。默认是手动模式：在你主动开始学习之前，AIPilot 不会读取你的消息。
 
 - **学什么**：产品应该是什么样、Agent 该怎么和你配合、代码该怎么写。
-- **手动模式（默认）**：已有习惯照常生效，只在你使用 `learn` 时学习。
+- **手动模式（默认）**：已有习惯照常生效，只在你主动开始时学习。
 - **自动模式**：在会话开始时检查，Pi 还会每 20 条消息检查一次。你的新消息满 20 条就学习。
 - **首次学习**：如果没有指定条数，会读取三个工具中所有项目已保存的会话。
 - **怎么学**：模型读取你的新消息，并参考最多 100 条更早的消息，以便发现重复的要求。之后再简短复核一次，去掉只适合某个产品的规则，然后告诉你学到、更新或删除了什么。在 Pi 和自动模式下，学习在后台进行。如果没学完就更换或关闭 Pi 会话，下次会接着学。在 Claude Code 和 Codex 中，`learn` 最多等 45 秒就回复，没学完的部分在后台继续。
@@ -194,12 +194,16 @@ AIPilot 可以从你在 Pi、Claude Code 和 Codex 里输入的消息中学习�
 - **怎么忘**：你推翻某个偏好后，AIPilot 会更新或删除对应的习惯。删除的习惯可以恢复。
 - **在哪生效**：所有新会话（无论是否使用 AIPilot 工作流）以及 AIPilot 的评审。当前要求和项目规则始终优先。习惯不能代替你的授权，也不能降低质量要求。
 
+**Pi**：输入 `/aipilot-habits` 打开菜单。通过 **Learn now** 选择学习范围、**Change mode** 切换模式，或进入 **Learned habits** 查看、删除或恢复已有习惯。需要指定非预设条数时，仍可输入 `/aipilot-habits learn 80`。
+
+**Claude Code 和 Codex**：使用下表的命令。在 Codex 中，用 `$aipilot-habits` 代替 `/aipilot-habits`。
+
 | 命令 | 作用 |
 |---|---|
-| `/aipilot-habits` | 查看每条习惯及其依据，可删除或恢复。在 Claude Code 和 Codex 中，在命令后说明是哪一条。 |
+| `/aipilot-habits` | 查看已有习惯。在命令后说明要管理哪一条。 |
 | `/aipilot-habits auto` | 立即学习，之后自动学习。 |
 | `/aipilot-habits manual` | 只在你要求时学习。这是默认模式。 |
-| `/aipilot-habits learn` | 从上次学到的位置继续，只学新消息。在 Pi 中也可以选择条数。 |
+| `/aipilot-habits learn` | 从上次学到的位置继续，只学新消息。 |
 | `/aipilot-habits learn 100` | 从最近 100 条消息中学习，用 `all` 表示全部。 |
 | `/aipilot-habits off` | 停止学习和应用，保留已有习惯。关闭期间的消息永远不会用于学习。 |
 

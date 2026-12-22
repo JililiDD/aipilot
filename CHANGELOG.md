@@ -5,6 +5,16 @@ Versioning.
 
 ## [Unreleased]
 
+## [2.12.1] - 2026-12-22
+
+### Added
+
+- In Pi, `/aipilot-habits` opens a menu to start learning, change the learning mode, or review saved habits on a separate page.
+
+### Changed
+
+- The English and Chinese READMEs present Pi's menu as the primary way to configure habit learning. Shortcut commands remain available, including custom message counts.
+
 ## [2.12.0] - 2026-12-22
 
 ### Added
@@ -502,6 +512,7 @@ Versioning.
 - Claude Code, Codex, and Grok Build installation support.
 - Deterministic browser-review rendering with vendored offline dependencies.
 
+[2.12.1]: https://github.com/JililiDD/aipilot/compare/v2.12.0...v2.12.1
 [2.12.0]: https://github.com/JililiDD/aipilot/compare/v2.11.0...v2.12.0
 [2.11.0]: https://github.com/JililiDD/aipilot/compare/v2.10.2...v2.11.0
 [2.10.2]: https://github.com/JililiDD/aipilot/compare/v2.10.1...v2.10.2
@@ -546,3 +557,4 @@ RELEASE 2.10.1 — 2026-12-16T21:20:00
 RELEASE 2.10.2 — 2026-12-16T21:57:37
 RELEASE 2.11.0 — 2026-12-19T20:20:25
 RELEASE 2.12.0 — 2026-12-22T09:09:15
+RELEASE 2.12.1 — 2026-12-22T09:47:00

@@ -41,10 +41,11 @@ async function reviewHabits(ctx: ExtensionContext, path: string) {
     const labels = habits.map((habit, index) => `${index + 1}. ${habit.deleted ? '(deleted) ' : ''}[${habit.category}] ${habit.rule}`);
     const state = describeState(store);
     if (!habits.length) {
-      ctx.ui.notify(`AIPilot habits: ${state}. Nothing learned yet.`, 'info');
+      const next = store.mode === 'off' ? 'Change mode to enable learning.' : 'Use Learn now to get started.';
+      await ctx.ui.select(`Learned habits · No habits yet. ${next}`, ['Back']);
       return;
     }
-    const picked = await ctx.ui.select(`AIPilot habits: ${state}`, labels);
+    const picked = await ctx.ui.select(`Learned habits · ${state}`, [...labels, 'Back']);
     const habit = picked ? habits[labels.indexOf(picked)] : undefined;
     if (!habit) return;
     const action = habit.deleted ? 'Restore' : 'Delete';
@@ -52,27 +53,69 @@ async function reviewHabits(ctx: ExtensionContext, path: string) {
   }
 }
 
+type LearnNow = (recent?: number) => void;
+
+async function chooseRange(ctx: ExtensionContext, learnedUntil: string | undefined, learnNow: LearnNow) {
+  const ranges = new Map<string, string | undefined>([
+    ...(learnedUntil ? [[`New messages since last time (${learnedUntil.slice(0, 10)})`, undefined] as const] : []),
+    ...['50', '100', '300'].map(count => [`Last ${count} messages`, count] as const),
+    ['All messages', 'all'],
+  ]);
+  const range = await ctx.ui.select('Learn from which messages? You can also type a number: /aipilot-habits learn 80', [...ranges.keys()]);
+  if (!range || !ranges.has(range)) return false;
+  learnNow(parseRecent(ranges.get(range)));
+  return true;
+}
+
+function changeMode(ctx: ExtensionContext, mode: Mode, path: string, learnNow: LearnNow) {
+  setMode(mode, path);
+  if (mode === 'auto') return learnNow();
+  ctx.ui.notify(mode === 'manual'
+    ? 'AIPilot habits: manual. Saved habits apply. Use Learn now to learn.'
+    : 'AIPilot habits: off. Nothing is learned or applied. Saved habits remain.', 'info');
+}
+
+const modeLabels: Record<Mode, string> = {
+  manual: 'Manual — learn only when asked',
+  auto: 'Automatic — learn now and from future messages',
+  off: 'Off — stop learning and applying habits',
+};
+
+async function habitsMenu(ctx: ExtensionContext, path: string, learnNow: LearnNow) {
+  for (;;) {
+    const store = loadHabits(path);
+    const learned = `Learned habits (${store.habits.filter(habit => !habit.deleted).length})`;
+    const choices = store.mode === 'off' ? ['Change mode', learned] : ['Learn now', 'Change mode', learned];
+    const selected = await ctx.ui.select(`AIPilot habits · ${describeState(store)}`, choices);
+    if (selected === 'Learn now' && store.mode !== 'off') {
+      if (await chooseRange(ctx, store.learnedUntil, learnNow)) return;
+    } else if (selected === 'Change mode') {
+      const labels = new Map(modes.map(mode => [modeLabels[mode] + (store.mode === mode ? ' (current)' : ''), mode] as const));
+      const choice = await ctx.ui.select('Learning mode', [...labels.keys(), 'Back']);
+      const mode = choice && labels.get(choice);
+      if (mode && mode !== store.mode) {
+        changeMode(ctx, mode, path, learnNow);
+        if (mode === 'auto') return;
+      }
+    } else if (selected === learned) {
+      await reviewHabits(ctx, path);
+    } else {
+      return;
+    }
+  }
+}
+
 /** `learnNow` gets the number of most recent messages, or nothing for new messages only. */
-export async function runHabitsCommand(ctx: ExtensionContext, args: string, learnNow: (recent?: number) => void, path = habitsPath()) {
+export async function runHabitsCommand(ctx: ExtensionContext, args: string, learnNow: LearnNow, path = habitsPath()) {
   const [action, last, ...extra] = args.trim().split(/\s+/).filter(Boolean);
-  if (!action) return reviewHabits(ctx, path);
+  if (!action) return habitsMenu(ctx, path, learnNow);
   if (action === 'learn' && !extra.length) {
     const { mode, learnedUntil } = loadHabits(path);
     if (mode === 'off') throw new Error('Habits are off. Use /aipilot-habits auto or manual first.');
     if (last) return learnNow(parseRecent(last));
-    const ranges = new Map<string, string | undefined>([
-      ...(learnedUntil ? [[`New messages since last time (${learnedUntil.slice(0, 10)})`, undefined] as [string, undefined]] : []),
-      ...['50', '100', '300'].map(count => [`Last ${count} messages`, count] as [string, string]),
-      ['All messages', 'all'],
-    ]);
-    const range = await ctx.ui.select('Learn from which messages? You can also type a number: /aipilot-habits learn 80', [...ranges.keys()]);
-    if (range) learnNow(parseRecent(ranges.get(range)));
+    await chooseRange(ctx, learnedUntil, learnNow);
     return;
   }
   if (last || !modes.includes(action as Mode)) throw new Error('Use /aipilot-habits [auto|manual|off|learn [number|all]].');
-  setMode(action as Mode, path);
-  if (action === 'auto') return learnNow();
-  ctx.ui.notify(action === 'manual'
-    ? 'AIPilot habits: manual. Saved habits apply. Use /aipilot-habits learn to learn.'
-    : 'AIPilot habits: off. Nothing is learned or applied. Saved habits remain.', 'info');
+  changeMode(ctx, action as Mode, path, learnNow);
 }

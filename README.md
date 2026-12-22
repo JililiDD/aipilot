@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Release 2.12.0" src="https://img.shields.io/badge/release-2.12.0-12B5EA">
+  <img alt="Release 2.12.1" src="https://img.shields.io/badge/release-2.12.1-12B5EA">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-0B1537">
   <img alt="Claude Code, Codex, and Pi" src="https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex%20%7C%20Pi-F7B32B">
 </p>
@@ -41,7 +41,7 @@ codex plugin add aipilot@aipilot
 ### Pi (1.10+)
 
 ```bash
-pi install git:github.com/JililiDD/aipilot@v2.12.0
+pi install git:github.com/JililiDD/aipilot@v2.12.1
 ```
 
 To try a local checkout without installing it, run `pi -e /absolute/path/to/aipilot` in your project. Restart Pi or run `/reload` after installation.
@@ -178,10 +178,10 @@ For this project, always show API contract changes before writing the implementa
 
 ## Let AIPilot learn your habits (optional)
 
-AIPilot can learn how you like to work from the messages that you type in Pi, Claude Code and Codex. The three hosts share the same habits. The default is manual mode: AIPilot reads no messages until you run `/aipilot-habits learn`. Use the commands below in Pi or Claude Code. In Codex, type `$aipilot-habits` instead of `/aipilot-habits`.
+AIPilot can learn how you like to work from the messages that you type in Pi, Claude Code and Codex. The three hosts share the same habits. Manual mode is the default: AIPilot does not read your messages until you start learning.
 
 - **What it learns:** how products should look and behave, how the agent should work with you, and how code should be written.
-- **Manual mode (default):** saved habits apply, but AIPilot learns only when you use `learn`.
+- **Manual mode (default):** saved habits apply, but AIPilot learns only when you start it.
 - **Automatic mode:** AIPilot checks when a session starts. Pi also checks every 20 prompts. With at least 20 new messages from you, it learns.
 - **First run:** unless you give a number, it reads the saved sessions of all projects in all three hosts.
 - **How it learns:** a model reads your new messages, and up to 100 earlier ones to notice repeated requests. A second, short question removes rules that fit only one product. Then AIPilot shows what it learned, updated or deleted. In Pi and in automatic mode, this runs in the background. If you replace or close the Pi session before it finishes, the next run continues. In Claude Code and Codex, `learn` reports after at most 45 seconds and finishes a longer run in the background.
@@ -189,12 +189,16 @@ AIPilot can learn how you like to work from the messages that you type in Pi, Cl
 - **How it forgets:** when you reverse a preference, AIPilot updates or deletes the habit. A deleted habit stays restorable.
 - **Where it applies:** in every new session, with or without the AIPilot workflow, and in AIPilot reviews. Your current request and the project's rules come first. A habit never authorizes an action or weakens a safeguard.
 
+**Pi:** open `/aipilot-habits`. Use **Learn now** to pick a range, **Change mode** to set how learning runs, or **Learned habits** to view, delete, or restore saved habits. For a custom number of messages, you can still type `/aipilot-habits learn 80`.
+
+**Claude Code and Codex:** use the commands below. In Codex, use `$aipilot-habits` in place of `/aipilot-habits`.
+
 | Command | Action |
 |---|---|
-| `/aipilot-habits` | See each habit and the reason for it. Delete or restore it. In Claude Code and Codex, name the habit after the command. |
+| `/aipilot-habits` | List saved habits. Name a habit after the command to manage it. |
 | `/aipilot-habits auto` | Learn now, and then by itself. |
 | `/aipilot-habits manual` | Learn only on request. This is the default. |
-| `/aipilot-habits learn` | Learn from new messages since the last time. In Pi, you can also pick a number. |
+| `/aipilot-habits learn` | Learn from new messages since the last time. |
 | `/aipilot-habits learn 100` | Learn from your last 100 messages, or from every message with `all`. |
 | `/aipilot-habits off` | Stop learning and applying habits. Saved habits remain. AIPilot never learns from messages that you send while habits are off. |
 
