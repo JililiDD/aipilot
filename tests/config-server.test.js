@@ -106,9 +106,9 @@ test('the server offers settings and independent judges and rejects unknown meth
   const { call, ready } = client(t, env);
   await ready;
   const { result } = await call('tools/list', {});
-  assert.deepEqual(result.tools.map(tool => tool.name), ['configure', 'judge']);
-  assert.equal(result.tools[1].annotations.readOnlyHint, true);
-  assert.equal(result.tools[1].annotations.openWorldHint, true);
+  assert.deepEqual(result.tools.map(tool => tool.name), ['configure', 'habits', 'judge']);
+  assert.equal(result.tools[2].annotations.readOnlyHint, true);
+  assert.equal(result.tools[2].annotations.openWorldHint, true);
   assert.deepEqual(result.tools[0].inputSchema.required, ['projectDir']);
   assert.equal((await call('server/discover', {})).error.code, -32601);
 });
@@ -120,8 +120,8 @@ test('only the Codex server offers the stage tool, never inside a routed CLI', a
     await ready;
     return (await call('tools/list', {})).result.tools.map(tool => tool.name);
   };
-  assert.deepEqual(await names({ args: ['--codex'] }), ['configure', 'judge', 'stage']);
-  assert.deepEqual(await names({}), ['configure', 'judge']);
+  assert.deepEqual(await names({ args: ['--codex'] }), ['configure', 'habits', 'judge', 'stage']);
+  assert.deepEqual(await names({}), ['configure', 'habits', 'judge']);
   assert.deepEqual(await names({ args: ['--codex'], env: { AIPILOT_ROUTED_STAGE: '1' } }), ['configure']);
   const { call, ready } = client(t, env, { args: ['--codex'] });
   await ready;

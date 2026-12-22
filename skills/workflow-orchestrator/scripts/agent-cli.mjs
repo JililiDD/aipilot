@@ -1,11 +1,12 @@
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 /** @import { Assignment, Role, Stage } from './agent-config.mjs' */
 import { judges, levels, stages } from './agent-config.mjs';
 import { matchesCodexTurn } from './codex-turn.mjs';
+import { readHabits, readJudgeHabits } from './habits.mjs';
 import { reviewDiff } from './review-diff.mjs';
 
 export const judgeTimeout = 1_800_000;
@@ -170,6 +171,8 @@ function stagePrompt(role, task, write, fork = false) {
   }
   const skill = role === 'arbiter' ? 'dev-plan-builder' : role;
   const skillPath = fileURLToPath(new URL(`../../${skill}/SKILL.md`, import.meta.url));
+  // A fork already holds the habits of its parent conversation.
+  const habits = fork ? undefined : judges.some(name => name === role) ? readJudgeHabits() : readHabits();
   return [
     ...(fork ? ['You are a fork of the parent AIPilot conversation, now running on another model. Use that context, but act only on this handoff.'] : []),
     `AIPilot single-stage handoff: ${role}${role === 'arbiter' ? ' (Arbitration Mode)' : ''}.`,
@@ -180,6 +183,7 @@ function stagePrompt(role, task, write, fork = false) {
       'At a judge gate, end the report with “AIPilot judge request:” and the role, work-item, scope, anchor or challenge, files and evidence.',
       'The host will return the result to you. Do not ask for review approval, self-review in place of the judge or start a judge here.',
     ] : []), task,
+    ...(habits ? ['', habits] : []),
   ].join('\n');
 }
 
@@ -330,4 +334,20 @@ export async function runStage(role, assignment, task, write, host, options = {}
   const report = await execute(prompt);
   if (!report) throw new Error(`${agent} returned no report. Check the workspace before retrying.`);
   return `[AIPilot context: ${context}]\n${report}`;
+}
+
+/**
+ * Asks one question in a new conversation without tools. It leaves no session that habit learning could read.
+ * @param {'claude' | 'codex'} agent
+ * @param {string | undefined} model The CLI's own default when absent.
+ * @param {string} prompt
+ */
+export function askCli(agent, model, prompt) {
+  // Without some reasoning, a model tends to report no change for a long list of messages.
+  const args = agent === 'claude'
+    ? ['-p', '--no-session-persistence', '--strict-mcp-config', '--setting-sources', '', '--tools', '', '--effort', 'low']
+    : ['exec', '--ephemeral', '--skip-git-repo-check', '--sandbox', 'read-only', '--disable', 'hooks', '-c', 'model_reasoning_effort="low"'];
+  if (model) args.push('--model', model);
+  if (agent === 'codex') args.push('-');
+  return invoke(agent, args, prompt, true, { cwd: tmpdir(), timeout: 300_000 });
 }

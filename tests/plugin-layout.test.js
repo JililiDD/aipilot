@@ -1334,7 +1334,7 @@ test('code names follow one shared naming rule, and only the project form comes 
   assert.ok(rules.includes('The language and the project decide the form of a name'));
   assert.ok(rules.includes('If an external contract or a framework fixes a name, keep that name'));
   assert.ok(rules.includes('Do not rename an existing name only to follow them'));
-  assert.ok(rules.includes('Only a naming convention in `memory/agent-guideline.md` overrides them'));
+  assert.ok(rules.includes('Only a naming convention in `memory/agent-guideline.md` or a personal habit (constitution §7) overrides them'));
   assert.ok(rules.includes('use the full class name as the head word'));
   assert.ok(rules.includes('A **type name** is the name of a class, an interface, or an enum'));
   assert.ok(rules.includes('A **test method name** states the condition and the expected result'));

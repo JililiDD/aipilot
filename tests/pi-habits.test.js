@@ -1,0 +1,238 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const { piSessionRoots, runHabitsCommand } = require('../extensions/lib/habits.ts');
+const { isJudgeTask } = require('../extensions/lib/routing.ts');
+
+let habits;
+test.before(async () => { habits = await import('../skills/workflow-orchestrator/scripts/habits.mjs'); });
+
+const add = (id, rule = `Rule ${id}`, category = 'product') => ({ action: 'add', id, category, rule, reason: 'said so' });
+const reply = (...changes) => JSON.stringify({ changes });
+
+function setup(t, store) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-habits-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'home', 'habits.json');
+  const pi = path.join(dir, 'sessions');
+  const sessions = { pi, claude: path.join(dir, 'claude'), codex: path.join(dir, 'codex') };
+  if (store) {
+    fs.mkdirSync(path.dirname(file));
+    fs.writeFileSync(file, JSON.stringify(store));
+  }
+  let day = 1;
+  function say(texts, folder = '--home-me-app--') {
+    const target = path.join(pi, folder);
+    fs.mkdirSync(target, { recursive: true });
+    const lines = texts.map(content => JSON.stringify({
+      type: 'message', timestamp: `2026-01-${String(day++).padStart(2, '0')}T10:00:00.000Z`, message: { role: 'user', content },
+    }));
+    const header = JSON.stringify({ type: 'session', cwd: '/home/me/app' });
+    fs.writeFileSync(path.join(target, `${day}.jsonl`), [header, ...lines, '{"type":"message","message":{"role":"user"'].join('\n'));
+  }
+  return { file, sessions, say, read: () => habits.loadHabits(file) };
+}
+
+test('learning is off until the user turns it on', async t => {
+  const { file, sessions, say } = setup(t);
+  say(['delete the subtitle']);
+  assert.deepEqual(habits.loadHabits(file), { mode: 'off', habits: [] });
+  assert.equal(await habits.learn(sessions, () => assert.fail('No model call'), {}, file), undefined);
+  assert.equal(fs.existsSync(file), false);
+});
+
+test('only text that the user typed is read', async t => {
+  const { sessions, say } = setup(t);
+  say([
+    'delete the subtitle', [{ type: 'text', text: 'one\n line' }, { type: 'image', data: 'x' }], 'ok',
+    '[Orca: your items]', '<skill name="x">', '# AGENTS.md', 'x'.repeat(2000), 'token sk-abcdefghijklmnop1234 leaked',
+  ]);
+  say(['sub-agent task'], '--home-me-app--/child');
+  const messages = await habits.readMessages(sessions);
+  assert.deepEqual(messages.map(({ text }) => text), ['delete the subtitle', 'one line', 'token [secret] leaked']);
+  assert.equal(messages[0].project, 'app');
+  assert.deepEqual((await habits.readMessages(sessions, messages[1].time)).map(({ text }) => text), ['token [secret] leaked']);
+});
+
+test('Claude Code and Codex sessions count only when a person typed the message', async t => {
+  const { sessions } = setup(t);
+  const write = (file, entries) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, entries.map(entry => JSON.stringify(entry)).join('\n'));
+  };
+  const claude = (content, extra) => ({ type: 'user', cwd: '/home/me/web', timestamp: '2026-01-02T10:00:00.000Z', message: { role: 'user', content }, ...extra });
+  write(path.join(sessions.claude, '-home-me-web', 'a.jsonl'), [
+    { type: 'summary' }, claude('typed in claude'), claude('scripted', { entrypoint: 'sdk-cli' }), claude('skill body', { isMeta: true }),
+    claude('sub-agent', { isSidechain: true }), claude([{ type: 'tool_result', content: 'output' }]),
+  ]);
+  const codex = (source, text) => [
+    { type: 'session_meta', timestamp: '2026-01-03T09:00:00.000Z', payload: { cwd: 'C:\\work\\api', source } },
+    { type: 'response_item', timestamp: '2026-01-03T10:00:00.000Z', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] } },
+  ];
+  const day = path.join(sessions.codex, '2026', '01', '03');
+  write(path.join(day, 'a.jsonl'), codex('cli', 'typed in codex'));
+  write(path.join(day, 'b.jsonl'), codex('exec', 'scripted in codex'));
+  write(path.join(day, 'c.jsonl'), codex({ subagent: 'review' }, 'sub-agent in codex'));
+  assert.deepEqual((await habits.readMessages(sessions)).map(({ project, text }) => [project, text]),
+    [['web', 'typed in claude'], ['api', 'typed in codex']]);
+});
+
+test('a habit is learned, softly deleted when the user reverses it, and restored on request', async t => {
+  const { file, sessions, say, read } = setup(t, { mode: 'auto', habits: [] });
+  say(['no close button on drawers']);
+  await habits.learn(sessions, async () => reply(add('no-close')), {}, file);
+  assert.match(habits.describeHabits(read()), /\[product\] Rule no-close/);
+
+  say(['put the close button back on every drawer']);
+  await habits.learn(sessions, async prompt => {
+    assert.match(prompt, /ACTIVE HABITS\n.*no-close/);
+    assert.match(prompt, /put the close button back/);
+    assert.doesNotMatch(prompt.split('NEW MESSAGES')[1], /no close button on drawers/, 'A learned message is not new again');
+    return reply({ action: 'delete', id: 'no-close', reason: 'reversed' });
+  }, {}, file);
+  assert.equal(habits.describeHabits(read()), undefined);
+  assert.equal(read().habits[0].deleted, true);
+
+  say(['remove the close button again']);
+  await habits.learn(sessions, async prompt => {
+    assert.match(prompt, /DELETED HABITS\n.*no-close/);
+    return `Here it is:\n${reply(add('no-close', 'No close button'))}`;
+  }, {}, file);
+  assert.equal(read().habits.length, 1);
+  assert.match(habits.describeHabits(read()), /No close button/);
+});
+
+test('a failed batch changes no habit and is read again', async t => {
+  const { file, sessions, say, read } = setup(t, { mode: 'auto', habits: [] });
+  say(['delete the subtitle']);
+  for (const bad of ['not json', '{"changes":{}}', reply(add('fine'), { action: 'add', id: '../x', category: 'product', rule: 'x' }),
+    reply(add('x', 'Rule', 'security'))]) {
+    await assert.rejects(habits.learn(sessions, async () => bad, {}, file));
+    assert.deepEqual(read().habits, []);
+    assert.equal(read().learnedUntil, undefined);
+    assert.ok(read().lastError);
+  }
+  await habits.learn(sessions, async () => reply(add('fine')), {}, file);
+  assert.equal(read().habits.length, 1);
+  assert.equal(read().lastError, undefined);
+});
+
+test('few new messages, a running learner and a late opt-out write nothing', async t => {
+  const { file, sessions, say, read } = setup(t, { mode: 'auto', habits: [] });
+  say(['delete the subtitle']);
+  assert.deepEqual(await habits.learn(sessions, () => assert.fail('No model call'), { minimum: 2 }, file), []);
+  fs.writeFileSync(`${file}.lock`, '1');
+  assert.equal(await habits.learn(sessions, () => assert.fail('No model call'), {}, file), undefined);
+  const old = new Date(Date.now() - 3_600_000);
+  fs.utimesSync(`${file}.lock`, old, old);
+  await habits.learn(sessions, async () => {
+    habits.updateHabits(store => { store.mode = 'off'; }, file);
+    return reply(add('late'));
+  }, {}, file);
+  assert.deepEqual(read().habits, []);
+  assert.equal(fs.existsSync(`${file}.lock`), false);
+});
+
+test('batches cover all messages and the active list stays bounded', () => {
+  const messages = Array.from({ length: 700 }, (_, i) => ({ time: String(i), project: 'app', text: 'hello' }));
+  assert.equal(habits.nextBatch(messages).length, 100);
+  assert.equal(habits.nextBatch(messages.slice(0, 5)).length, 5);
+  const long = messages.slice(0, 3).map(message => ({ ...message, text: 'x'.repeat(50_000) }));
+  assert.equal(habits.nextBatch(long).length, 1);
+  const store = { mode: 'auto', habits: [] };
+  habits.applyChanges(store, Array.from({ length: 30 }, (_, i) => add(`h${i}`)), 'now');
+  assert.deepEqual(habits.applyChanges(store, [add('extra')], 'now'), []);
+  assert.equal(habits.applyChanges(store, [add('extra'), { action: 'delete', id: 'h0' }], 'now').length, 2);
+  assert.deepEqual(habits.applyChanges(store, [{ action: 'update', id: 'none', category: 'product', rule: 'x' }], 'now'), []);
+});
+
+test('a new batch comes with earlier messages, but not with those from the time when habits were off', async t => {
+  const { file, sessions, say } = setup(t, { mode: 'auto', habits: [], learnedUntil: '2026-01-03T10:00:00.000Z', resumedAt: '2026-01-01T10:00:00.000Z' });
+  say(['sent while off', 'keep names on one line', 'something else', 'do not wrap this name']);
+  await habits.learn(sessions, async prompt => {
+    const [earlier, recent] = prompt.split('EARLIER MESSAGES')[1].split('NEW MESSAGES');
+    assert.match(earlier, /keep names on one line[\s\S]*something else/);
+    assert.doesNotMatch(prompt, /sent while off/);
+    assert.match(recent, /do not wrap this name/);
+    return reply();
+  }, {}, file);
+});
+
+test('a manual run covers the chosen number of messages and leaves older unread ones for later', async t => {
+  const { file, sessions, say, read } = setup(t, { mode: 'manual', habits: [] });
+  say(['first message', 'second message', 'third message']);
+  const recent = async (options, expected) => {
+    await habits.learn(sessions, async prompt => {
+      assert.equal(prompt.split('NEW MESSAGES')[1].match(/ message/g).length, expected);
+      return reply();
+    }, options, file);
+  };
+  await recent({ recent: 1 }, 1);
+  assert.equal(read().learnedUntil, undefined);
+  await recent({}, 3);
+  assert.equal(read().learnedUntil, '2026-01-03T10:00:00.000Z');
+  assert.deepEqual(await habits.learn(sessions, () => assert.fail('Nothing is new'), {}, file), []);
+  await recent({ recent: 2 }, 2);
+  await recent({ recent: habits.parseRecent('all') }, 3);
+  assert.equal(read().learnedUntil, '2026-01-03T10:00:00.000Z');
+  for (const bad of ['0', '-1', '1.5', 'many', '']) assert.throws(() => habits.parseRecent(bad), /number of messages/);
+});
+
+test('learning again from old messages keeps the time of a newer habit', () => {
+  const store = { mode: 'auto', habits: [{ id: 'a', category: 'product', rule: 'New', reason: '', updated: '2026-02-01' }] };
+  habits.applyChanges(store, [{ action: 'update', id: 'a', category: 'product', rule: 'Merged' }], '2026-01-01');
+  assert.equal(store.habits[0].updated, '2026-02-01');
+  assert.match(habits.learningPrompt(store.habits, []), /"updated":"2026-02-01"/);
+});
+
+test('the command chooses the mode, starts learning and lets the user delete a habit', async t => {
+  const { file, read } = setup(t, { mode: 'off', learnedUntil: '2026-01-01T00:00:00.000Z', habits: [
+    { id: 'a', category: 'product', rule: 'Rule a', reason: 'said so', updated: 'x' }] });
+  const picks = [];
+  const ctx = { ui: { notify() {}, select: async () => picks.shift() } };
+  const started = [];
+  const run = args => runHabitsCommand(ctx, args, recent => started.push(recent), file);
+  await assert.rejects(run('learn'), /Habits are off/);
+  for (const wrong of ['wrong', 'on', 'auto 5', 'learn 5 6']) await assert.rejects(run(wrong), /Use \/aipilot-habits/);
+  await run('manual');
+  assert.equal(read().mode, 'manual');
+  assert.ok(read().learnedUntil > '2026-01-02', 'Automatic learning skips messages sent while habits were off');
+  assert.deepEqual(started, []);
+  await run('learn 80');
+  picks.push('Last 100 messages');
+  await run('learn');
+  picks.push('New messages');
+  await run('learn');
+  picks.push(undefined);
+  await run('learn');
+  await assert.rejects(run('learn many'), /number of messages/);
+  await run('auto');
+  assert.deepEqual(started, [80, 100, undefined, undefined]);
+  picks.push('1. [product] Rule a', 'Delete');
+  await run('');
+  assert.equal(read().habits[0].deleted, true);
+  await run('off');
+  assert.equal(read().mode, 'off');
+});
+
+test('messages sent while habits were off stay out even when nothing was learned before', t => {
+  const { file, read } = setup(t, { mode: 'manual', habits: [] });
+  habits.setMode('off', file);
+  assert.ok(read().learnedUntil);
+  habits.setMode('auto', file);
+  assert.equal(read().resumedAt, read().learnedUntil);
+});
+
+test('judges get only habits that can explain a finding', () => {
+  const store = { mode: 'auto', habits: ['product', 'collaboration', 'engineering'].map(category =>
+    ({ id: category, category, rule: `Rule ${category}`, reason: '', updated: '' })) };
+  assert.doesNotMatch(habits.describeHabits(store, ['product', 'engineering']), /Rule collaboration/);
+  assert.equal(habits.describeHabits({ ...store, mode: 'off' }), undefined);
+  assert.equal(isJudgeTask({ task: '[aipilot:code-reviewer] check' }), true);
+  assert.equal(isJudgeTask({ task: 'check' }), false);
+  assert.equal(piSessionRoots('/s/--home-me--').pi, '/s');
+  assert.equal(piSessionRoots('/custom').pi, '/custom');
+  assert.ok(piSessionRoots('').pi.endsWith('sessions'));
+});

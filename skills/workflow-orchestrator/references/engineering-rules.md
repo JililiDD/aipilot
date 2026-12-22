@@ -4,7 +4,7 @@ This plugin reference holds the rules for the code that AIPilot plans, writes, a
 
 ## Code naming
 
-These rules cover value names, method names, type names, and test method names in code. They decide the words in a name. The language and the project decide the form of a name, such as its case and its prefix. Apply these rules to every name that you add or rename, whatever the surrounding code does. A new name that a Plan proposes follows them too. Do not rename an existing name only to follow them. Only a naming convention in `memory/agent-guideline.md` overrides them.
+These rules cover value names, method names, type names, and test method names in code. They decide the words in a name. The language and the project decide the form of a name, such as its case and its prefix. Apply these rules to every name that you add or rename, whatever the surrounding code does. A new name that a Plan proposes follows them too. Do not rename an existing name only to follow them. Only a naming convention in `memory/agent-guideline.md` or a personal habit (constitution §7) overrides them.
 
 If an external contract or a framework fixes a name, keep that name. Examples are a JSON field, a database column, and a query method that Spring Data derives.
 
@@ -43,7 +43,7 @@ Check each added or renamed name against these rules, one name at a time. `dev-b
 
 ## Code text
 
-These rules cover the text that you write with code: comments, documentation comments such as Javadoc and docstrings, and commit messages. Write this text by rules 1 to 8 of constitution §7 Writing. Apply the rules to each comment and commit message that you add or change. Do not rewrite an existing comment only to follow them. Only a convention in `memory/agent-guideline.md` overrides them.
+These rules cover the text that you write with code: comments, documentation comments such as Javadoc and docstrings, and commit messages. Write this text by rules 1 to 8 of constitution §7 Writing. Apply the rules to each comment and commit message that you add or change. Do not rewrite an existing comment only to follow them. Only a convention in `memory/agent-guideline.md` or a personal habit (constitution §7) overrides them.
 
 Each format keeps its standard form:
 - The summary sentence of a documentation comment may start with its verb, such as `Reads the instruments of one exchange.`
@@ -83,7 +83,7 @@ Also apply these rules:
 - Inside one group, keep overloads together. Put a method below a method of the same group that calls it.
 - Write modifiers in the language's customary order. In Java, write `private static final`, not `static private final`.
 
-Apply these rules to each new class and each member added to an existing class. If the class or project already follows another consistent order, follow it. If an existing class mixes groups, put the new member after the last member of its group. Do not move an existing member only to follow these rules. Only a convention in `memory/agent-guideline.md` overrides them.
+Apply these rules to each new class and each member added to an existing class. If the class or project already follows another consistent order, follow it. If an existing class mixes groups, put the new member after the last member of its group. Do not move an existing member only to follow these rules. Only a convention in `memory/agent-guideline.md` or a personal habit (constitution §7) overrides them.
 
 Check the place of each added member against these rules. `dev-builder` checks during self-review, and `code-reviewer` checks during code review. In a code review, a break of these rules is **P3**.
 

@@ -67,6 +67,11 @@ export function route(request: ModelRouteRequest<StageState>, ctx: ExtensionCont
   };
 }
 
+export function isJudgeTask(input: Record<string, unknown>): input is { task: string } {
+  const { task } = input;
+  return typeof task === 'string' && judges.some(name => task.startsWith(`[aipilot:${name}]`));
+}
+
 export function configureJudge(input: Record<string, unknown>, ctx: ExtensionContext, config: Config) {
   if (input.agent !== 'reviewer' || input.action || input.workflow || typeof input.task !== 'string') return;
   const task = input.task;

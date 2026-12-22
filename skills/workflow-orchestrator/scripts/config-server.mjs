@@ -1,4 +1,4 @@
-// Local MCP server for settings, judges and Codex stages. Only JSON-RPC goes to stdout.
+// Local MCP server for settings, habits, judges and Codex stages. Only JSON-RPC goes to stdout.
 import { statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -6,11 +6,13 @@ import { configPaths, isMode, loadConfig, modes, readConfig, saveConfig, status 
 /** @import { Config, Mode } from './agent-config.mjs' */
 import { discover, judgeTimeout } from './agent-cli.mjs';
 import { readCatalog, writeCatalog } from './catalog-cache.mjs';
+import { habitsTool, manageHabits } from './habits-cli.mjs';
 import { judgeTool, runJudge } from './judge.mjs';
 import { codexStages, codexStageTool } from './codex-stage.mjs';
 
 const outerHost = !process.env.AIPILOT_ROUTED_STAGE;
-const codex = process.argv[2] === '--codex' && outerHost ? codexStages() : undefined;
+const host = process.argv[2] === '--codex' ? 'codex' : 'claude';
+const codex = host === 'codex' && outerHost ? codexStages() : undefined;
 const stageCalls = new Map();
 const judgeCalls = new Map();
 /** @import { Form } from './config-form.mjs' */
@@ -174,6 +176,7 @@ function shortcut(action, dir, scope) {
  * @param {unknown} progressToken
  */
 async function call(name, args, progressToken) {
+  if (outerHost && name === 'habits') return text(manageHabits(args, host));
   if (name !== 'configure') return text(`Unknown tool: ${name}`, true);
   const dir = project(args?.projectDir);
   const action = args?.action ?? 'edit';
@@ -205,7 +208,7 @@ const tool = {
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
 };
 
-const tools = [tool, ...(outerHost ? [judgeTool] : []), ...(codex ? [codexStageTool] : [])];
+const tools = [tool, ...(outerHost ? [habitsTool, judgeTool] : []), ...(codex ? [codexStageTool] : [])];
 
 /** @param {number | string} id @param {any} params */
 async function judge(id, params) {

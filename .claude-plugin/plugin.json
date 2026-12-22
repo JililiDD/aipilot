@@ -26,5 +26,18 @@
         "${CLAUDE_PLUGIN_ROOT}/skills/workflow-orchestrator/scripts/config-server.mjs"
       ]
     }
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/workflow-orchestrator/scripts/habits-cli.mjs\" session-start claude",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
   }
 }

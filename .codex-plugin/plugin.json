@@ -17,7 +17,23 @@
   ],
   "skills": "./skills/",
   "mcpServers": "./.codex-plugin/mcp.json",
-  "hooks": { "hooks": {} },
+  "hooks": {
+    "hooks": {
+      "SessionStart": [
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "command": "node \"$PLUGIN_ROOT/skills/workflow-orchestrator/scripts/habits-cli.mjs\" session-start codex",
+              "commandWindows": "node \"%PLUGIN_ROOT%\\skills\\workflow-orchestrator\\scripts\\habits-cli.mjs\" session-start codex",
+              "timeout": 10,
+              "additionalContextLimit": 5000
+            }
+          ]
+        }
+      ]
+    }
+  },
   "interface": {
     "displayName": "AIPilot",
     "shortDescription": "Document-driven, stage-gated development workflow skills.",

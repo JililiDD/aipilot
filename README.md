@@ -182,6 +182,31 @@ If the workflow has a defect, tell AIPilot what should change and make the inten
 For this project, always show API contract changes before writing the implementation plan. Remember this as a workflow rule.
 ```
 
+## Let AIPilot learn your habits (optional)
+
+AIPilot can learn how you like to work from the messages that you type in Pi, Claude Code and Codex. The three hosts share the same habits. Habits are off by default. Choose a mode in Pi or Claude Code with the commands below. In Codex, type `$aipilot-habits` instead of `/aipilot-habits`.
+
+- **What it learns:** how products should look and behave, how the agent should work with you, and how code should be written.
+- **Automatic mode:** the first run reads the saved sessions of all projects in all three hosts. Later, AIPilot checks when a session starts. Pi also checks every 20 prompts. With at least 20 new messages from you, it learns.
+- **Manual mode:** saved habits still apply, but AIPilot learns only when you use `learn`.
+- **How it learns:** a model reads your new messages, and up to 100 earlier ones to notice repeated requests. It runs in the background, so you can keep working.
+- **Which model learns:** your main AIPilot model. In Claude Code and Codex, AIPilot uses the default model of that host when your main model runs elsewhere, is not set, or the mode is Manual.
+- **How it forgets:** when you reverse a preference, AIPilot updates or deletes the habit. A deleted habit stays restorable.
+- **Where it applies:** in every new session, with or without the AIPilot workflow, and in AIPilot reviews. Your current request and the project's rules come first. A habit never authorizes an action or weakens a safeguard.
+
+| Command | Action |
+|---|---|
+| `/aipilot-habits` | See each habit and the reason for it. Delete or restore it. In Claude Code and Codex, name the habit after the command. |
+| `/aipilot-habits auto` | Learn now, and then by itself. |
+| `/aipilot-habits manual` | Learn only on request. |
+| `/aipilot-habits learn` | Learn from new messages. Pi asks how many messages to use. |
+| `/aipilot-habits learn 100` | Learn from your last 100 messages, or from every message with `all`. |
+| `/aipilot-habits off` | Stop learning and applying habits. Saved habits remain. |
+
+**Codex:** plugin hooks run only after you trust them. Open `/hooks` and trust the AIPilot `SessionStart` hook. Codex can ask again after an update.
+
+Claude Code and Codex need Node.js 18+ on `PATH`. Habits stay in `~/.aipilot/habits.json`, outside your projects. See the [privacy policy](PRIVACY.md) for the data that the model receives.
+
 ## Choose where AIPilot stores project documents
 
 The first AIPilot run initializes the project and asks where its documents should live. Accept `docs/aipilot/` to keep them inside the project, or provide any custom directory.

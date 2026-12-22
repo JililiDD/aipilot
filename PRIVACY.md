@@ -25,6 +25,25 @@ When you select `aipilot/auto` in Pi, each configured provider may receive
 session history, code, and tool results. Check project overrides before use.
 The picker asks Pi for available models. It does not run live model probes.
 
+Habit learning is off until you choose the `auto` or `manual` mode of the
+`aipilot-habits` command. It reads the saved Pi, Claude Code and Codex sessions of
+all projects, whichever of these hosts you use. In automatic mode, the first run
+reads them in full. Later runs read new messages and up to 100 earlier ones for
+comparison. In manual mode, it reads them only when you use `learn`. It keeps the
+text that you typed, up to 1,500 characters per message, and leaves out replies,
+tool results, images, scripted runs and sub-agent sessions. It replaces common
+formats of access keys, but it cannot detect every secret or personal detail. It
+sends this text, the time and the project folder name to your main AIPilot model,
+or to the current Pi model or the default model of Claude Code or Codex. So text
+that you typed in one host can reach the model provider of another. Learned
+habits can quote your messages. AIPilot adds the habit rules to new sessions,
+routed stages and reviews, so the providers of those models receive them too.
+After you turn habits off, automatic learning never reads the messages that you
+send until you turn them on again. `learn` with a number or `all` can read them.
+
+A `SessionStart` hook in Claude Code and Codex runs a local script at each session
+start. While habits are off, the script only checks that setting.
+
 Outside Pi, the optional router queries installed CLIs for account status
 and model listings. Those CLIs may contact their services. The Claude Code mod
 uses a local Node helper to re-read configuration at each stage declaration.
@@ -92,6 +111,10 @@ The file holds only model IDs and supported thinking levels. Its name carries a
 format version and a short hash of the CLI account directories and executable
 search path. Each form refreshes it. Delete it at any time; the next form then
 queries the CLIs first.
+
+Learned habits, including deleted ones, stay in `~/.aipilot/habits.json` for all
+hosts. Run the `aipilot-habits` command with `off` to stop, and delete the file to
+remove them.
 
 ## Changes
 

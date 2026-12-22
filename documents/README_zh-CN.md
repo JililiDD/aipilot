@@ -187,6 +187,31 @@ AIPilot 将持久上下文存储在项目文档中。`workflow-orchestrator` 会
 For this project, always show API contract changes before writing the implementation plan. Remember this as a workflow rule.
 ```
 
+## 让 AIPilot 学习你的习惯（可选）
+
+AIPilot 可以从你在 Pi、Claude Code 和 Codex 里输入的消息中学习你的习惯，三个工具共用同一份。默认关闭，用下面的命令选择模式。在 Codex 中，用 `$aipilot-habits` 代替 `/aipilot-habits`。
+
+- **学什么**：产品应该是什么样、Agent 该怎么和你配合、代码该怎么写。
+- **自动模式**：首次开启时读取三个工具中所有项目已保存的会话。之后在会话开始时检查，Pi 还会每 20 条消息检查一次。你的新消息满 20 条就学习。
+- **手动模式**：已有习惯照常生效，只在你使用 `learn` 时学习。
+- **怎么学**：模型读取你的新消息，并参考最多 100 条更早的消息，以便发现重复的要求。学习在后台进行，不影响当前工作。
+- **用什么模型学**：你配置的 AIPilot 主模型。在 Claude Code 和 Codex 中，如果主模型属于其他工具、没有设置，或处于 Manual 模式，就用当前工具的默认模型。
+- **怎么忘**：你推翻某个偏好后，AIPilot 会更新或删除对应的习惯。删除的习惯可以恢复。
+- **在哪生效**：所有新会话（无论是否使用 AIPilot 工作流）以及 AIPilot 的评审。当前要求和项目规则始终优先。习惯不能代替你的授权，也不能降低质量要求。
+
+| 命令 | 作用 |
+|---|---|
+| `/aipilot-habits` | 查看每条习惯及其依据，可删除或恢复。在 Claude Code 和 Codex 中，在命令后说明是哪一条。 |
+| `/aipilot-habits auto` | 立即学习，之后自动学习。 |
+| `/aipilot-habits manual` | 只在你要求时学习。 |
+| `/aipilot-habits learn` | 从新消息中学习。Pi 会让你选择条数。 |
+| `/aipilot-habits learn 100` | 从最近 100 条消息中学习，用 `all` 表示全部。 |
+| `/aipilot-habits off` | 停止学习和应用，保留已有习惯。 |
+
+**Codex**：插件 hook 需要你信任后才会运行。打开 `/hooks`，信任 AIPilot 的 `SessionStart` hook。更新插件后可能需要重新确认。
+
+Claude Code 和 Codex 需要 `PATH` 中有 Node.js 18+。习惯保存在项目之外的 `~/.aipilot/habits.json`。模型会收到哪些数据，见[隐私政策](../PRIVACY.md)。
+
 ## 选择 AIPilot 项目文档的存储位置
 
 首次运行 AIPilot 时会初始化项目并询问文档存储路径。接受 `docs/aipilot/` 保存在项目内部，或指定任何自定义目录。

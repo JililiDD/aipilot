@@ -70,7 +70,14 @@ function assertManifestsInSync() {
   // Claude loads its mod by convention. Keep Codex from parsing Claude-only modules as Codex hooks.
   assert.deepStrictEqual(readJson('hooks/hooks.json'), { modules: ['./register.mjs'] });
   assert.ok(fs.existsSync(path.join(root, 'hooks/register.mjs')), 'Claude stage router must exist');
-  assert.deepStrictEqual(codexManifest.hooks, { hooks: {} });
+  const habitsCli = 'skills/workflow-orchestrator/scripts/habits-cli.mjs';
+  assert.ok(fs.existsSync(path.join(root, habitsCli)), 'habit learner must exist');
+  const sessionHook = hooks => {
+    assert.deepStrictEqual(Object.keys(hooks), ['SessionStart'], 'only the habit hook is declared');
+    return hooks.SessionStart[0].hooks[0].command;
+  };
+  assert.strictEqual(sessionHook(claudeManifest.hooks), `node "\${CLAUDE_PLUGIN_ROOT}/${habitsCli}" session-start claude`);
+  assert.strictEqual(sessionHook(codexManifest.hooks.hooks), `node "$PLUGIN_ROOT/${habitsCli}" session-start codex`);
   assert.strictEqual(codexManifest.interface.displayName, 'AIPilot', 'Codex displayName');
 }
 
@@ -84,6 +91,7 @@ function assertSkills() {
   assert.ok(skillDirs.length > 0, 'skills directory must contain at least one skill');
   assert.deepStrictEqual(skillDirs, [
     'aipilot-config',
+    'aipilot-habits',
     'code-reviewer',
     'design-spec-builder',
     'dev-builder',
@@ -93,8 +101,8 @@ function assertSkills() {
     'release-builder',
     'workflow-orchestrator',
   ]);
-  // The settings entry keeps the command name that users type in every host.
-  assert.ok(skillDirs.every(name => name === 'aipilot-config' || !name.startsWith('aipilot-')), 'skill dirs must not use plugin prefixes');
+  // These entries keep the command name that users type in every host.
+  assert.ok(skillDirs.every(name => ['aipilot-config', 'aipilot-habits'].includes(name) || !name.startsWith('aipilot-')), 'skill dirs must not use plugin prefixes');
   assert.ok(
     !skillDirs.includes('workflow-evolver'),
     'removed workflow evolver skill must not be packaged',
@@ -175,7 +183,7 @@ function assertCanonicalConstitution() {
 }
 
 function validate() {
-  assertManifest('.claude-plugin/plugin.json', { absentFields: ['interface', 'hooks'] });
+  assertManifest('.claude-plugin/plugin.json', { absentFields: ['interface'] });
   assertManifest('.codex-plugin/plugin.json', {});
   assertManifestsInSync();
   assertMarketplace();

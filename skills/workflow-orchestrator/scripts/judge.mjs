@@ -1,5 +1,6 @@
 import { configPaths, judges, loadConfig, resolveAssignment } from './agent-config.mjs';
 import { maxHandoff, runStage } from './agent-cli.mjs';
+import { readJudgeHabits } from './habits.mjs';
 import { checkReviewScope } from './review-diff.mjs';
 
 export const judgeTool = {
@@ -36,7 +37,9 @@ export async function runJudge(args, cwd, signal) {
   }
   const assignment = resolveAssignment(loadConfig(configPaths(cwd)), role);
   if (!assignment) {
-    return `AIPilot fresh judge: run ${role} in a clean host sub-agent without asking for review approval. Wait for its report. This is not a verdict.`;
+    const habits = readJudgeHabits();
+    return `AIPilot fresh judge: run ${role} in a clean host sub-agent without asking for review approval. Wait for its report. This is not a verdict.`
+      + (habits ? `\nAdd this text to the handoff:\n${habits}` : '');
   }
   const report = await runStage(role, assignment, handoff, false, undefined, { cwd, anchor, files, signal });
   const route = `${assignment.model}@${assignment.thinking ?? 'default'}`;

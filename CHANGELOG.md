@@ -3,6 +3,16 @@
 All notable changes to AIPilot are documented here. Releases follow Semantic
 Versioning.
 
+## [Unreleased]
+
+### Added
+
+- `/aipilot-habits` (`$aipilot-habits` in Codex) lets AIPilot learn your personal habits from the messages that you type in Pi, Claude Code and Codex. It learns in the background, applies habits in new sessions and in AIPilot reviews, and updates or deletes a habit when you reverse it. The three hosts share one list. Choose `auto` to learn by itself, or `manual` to learn only with `learn`, optionally from your last messages, such as `learn 100`. It is off by default. In Codex, trust the `SessionStart` hook in `/hooks` first.
+
+### Changed
+
+- A personal habit can override the plugin's defaults for code naming, code text and code layout. Project rules still come first.
+
 ## [2.11.0] - 2026-12-19
 
 ### Added
