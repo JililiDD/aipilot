@@ -4,7 +4,7 @@ import { getSupportedThinkingLevels, StringEnum } from '@earendil-works/pi-ai';
 import { CONFIG_DIR_NAME, getAgentDir, type ExtensionAPI, type ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 import { describeMode, levels, modeOf, modes, stages, type Config } from '../skills/workflow-orchestrator/scripts/agent-config.mjs';
-import { learn, loadHabits, minimumNewMessages, readHabits, readJudgeHabits } from '../skills/workflow-orchestrator/scripts/habits.mjs';
+import { describeDifference, learn, loadHabits, minimumNewMessages, readHabits, readJudgeHabits, type Ask } from '../skills/workflow-orchestrator/scripts/habits.mjs';
 import { editConfig, loadConfig, quickConfig } from './lib/config.ts';
 import { askModel, habitActions, piSessionRoots, runHabitsCommand } from './lib/habits.ts';
 import { configureJudge, isJudgeTask, modelName, requireModel, route, type StageState } from './lib/routing.ts';
@@ -130,19 +130,45 @@ export default function aipilot(pi: ExtensionAPI) {
     return ctx.model;
   }
 
+  /** The user can replace the session while learning runs. After that, `ctx` throws, so read everything from it first. */
   async function learnHabits(ctx: ExtensionContext, options: { minimum?: number; recent?: number }) {
+    const { ui } = ctx;
+    const notify = (message: string, type: 'info' | 'error' = 'info') => {
+      try {
+        ui.notify(message, type);
+      } catch {
+        // The session is gone. /aipilot-habits shows the result.
+      }
+    };
     const isRequested = !options.minimum;
-    if (isRequested) {
-      const model = modelName(learningModel(ctx));
-      ctx.ui.notify(`AIPilot is learning from your past messages with ${model}. You can keep working.`, 'info');
+    try {
+      let ask: Ask;
+      try {
+        const model = learningModel(ctx);
+        ask = askModel(ctx, model);
+        if (isRequested) notify(`AIPilot is learning from your past messages with ${modelName(model)}. You can keep working.`);
+      } catch (error) {
+        ask = () => Promise.reject(error); // `learn` records it only if there is something to learn.
+      }
+      const roots = piSessionRoots(ctx.sessionManager.getSessionDir());
+      const before = loadHabits();
+      const changes = await learn(roots, ask, options);
+      if (!changes) {
+        if (isRequested) notify('Another session is already learning.');
+      } else if (changes.length || isRequested) {
+        notify(`AIPilot habits:\n${describeDifference(before, loadHabits())}`);
+      }
+    } catch (error) {
+      // A failed check stays quiet. The next one tries again, and /aipilot-habits shows the error.
+      if (isRequested) notify(error instanceof Error ? error.message : String(error), 'error');
     }
-    const roots = piSessionRoots(ctx.sessionManager.getSessionDir());
-    const changes = await learn(roots, askModel(ctx, () => learningModel(ctx)), options);
-    if (!changes) {
-      if (isRequested) ctx.ui.notify('Another session is already learning.', 'info');
-    } else if (changes.length || isRequested) {
-      const count = (...actions: string[]) => changes.filter(({ action }) => actions.includes(action)).length;
-      ctx.ui.notify(`AIPilot habits: ${count('add', 'update')} learned or updated, ${count('delete')} deleted. See /aipilot-habits.`, 'info');
+  }
+
+  function isAutomatic() {
+    try {
+      return loadHabits().mode === 'auto';
+    } catch {
+      return false; // /aipilot-habits reports an unreadable file.
     }
   }
 
@@ -152,9 +178,7 @@ export default function aipilot(pi: ExtensionAPI) {
     if (habits) event.systemPromptOptions.sections.personal_habits = habits;
     // Sub-agents and scripts have no UI. Their prompts do not come from the user.
     if (!ctx.hasUI || event.messageType !== 'user' || prompts++ % promptsPerCheck) return;
-    void (async () => {
-      if (loadHabits().mode === 'auto') await learnHabits(ctx, { minimum: minimumNewMessages });
-    })().catch(() => {}); // The next check tries again, and /aipilot-habits shows the error.
+    if (isAutomatic()) void learnHabits(ctx, { minimum: minimumNewMessages });
   });
 
   pi.registerCommand('aipilot-habits', {
@@ -164,12 +188,11 @@ export default function aipilot(pi: ExtensionAPI) {
     },
     async handler(args, ctx) {
       if (!ctx.hasUI) throw new Error('/aipilot-habits requires interactive Pi.');
-      const report = (error: unknown) => ctx.ui.notify(error instanceof Error ? error.message : String(error), 'error');
       try {
         // Learning can take minutes. The command returns, so the user can keep working.
-        await runHabitsCommand(ctx, args, recent => { void learnHabits(ctx, { recent }).catch(report); });
+        await runHabitsCommand(ctx, args, recent => { void learnHabits(ctx, { recent }); });
       } catch (error) {
-        report(error);
+        ctx.ui.notify(error instanceof Error ? error.message : String(error), 'error');
       }
     },
   });

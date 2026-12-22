@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -35,12 +36,15 @@ function setup(t, store) {
   return { file, sessions, say, read: () => habits.loadHabits(file) };
 }
 
-test('learning is off until the user turns it on', async t => {
+test('nothing is read or written until the user asks to learn', async t => {
   const { file, sessions, say } = setup(t);
   say(['delete the subtitle']);
-  assert.deepEqual(habits.loadHabits(file), { mode: 'off', habits: [] });
-  assert.equal(await habits.learn(sessions, () => assert.fail('No model call'), {}, file), undefined);
+  assert.deepEqual(habits.loadHabits(file), { mode: 'manual', habits: [] });
+  assert.equal(habits.describeHabits(habits.loadHabits(file)), undefined);
   assert.equal(fs.existsSync(file), false);
+  await habits.learn(sessions, async () => reply(add('fine')), {}, file);
+  assert.equal(habits.loadHabits(file).mode, 'manual');
+  assert.match(habits.describeHabits(habits.loadHabits(file)), /Rule fine/);
 });
 
 test('only text that the user typed is read', async t => {
@@ -123,8 +127,9 @@ test('few new messages, a running learner and a late opt-out write nothing', asy
   const { file, sessions, say, read } = setup(t, { mode: 'auto', habits: [] });
   say(['delete the subtitle']);
   assert.deepEqual(await habits.learn(sessions, () => assert.fail('No model call'), { minimum: 2 }, file), []);
-  fs.writeFileSync(`${file}.lock`, '1');
+  fs.writeFileSync(`${file}.lock`, String(process.pid));
   assert.equal(await habits.learn(sessions, () => assert.fail('No model call'), {}, file), undefined);
+  assert.equal(habits.isLearning(file), true);
   const old = new Date(Date.now() - 3_600_000);
   fs.utimesSync(`${file}.lock`, old, old);
   await habits.learn(sessions, async () => {
@@ -149,7 +154,8 @@ test('batches cover all messages and the active list stays bounded', () => {
 });
 
 test('a new batch comes with earlier messages, but not with those from the time when habits were off', async t => {
-  const { file, sessions, say } = setup(t, { mode: 'auto', habits: [], learnedUntil: '2026-01-03T10:00:00.000Z', resumedAt: '2026-01-01T10:00:00.000Z' });
+  const { file, sessions, say } = setup(t, { mode: 'auto', habits: [], learnedUntil: '2026-01-03T10:00:00.000Z',
+    pauses: [{ from: '2026-01-01T09:00:00.000Z', to: '2026-01-01T11:00:00.000Z' }] });
   say(['sent while off', 'keep names on one line', 'something else', 'do not wrap this name']);
   await habits.learn(sessions, async prompt => {
     const [earlier, recent] = prompt.split('EARLIER MESSAGES')[1].split('NEW MESSAGES');
@@ -198,12 +204,11 @@ test('the command chooses the mode, starts learning and lets the user delete a h
   for (const wrong of ['wrong', 'on', 'auto 5', 'learn 5 6']) await assert.rejects(run(wrong), /Use \/aipilot-habits/);
   await run('manual');
   assert.equal(read().mode, 'manual');
-  assert.ok(read().learnedUntil > '2026-01-02', 'Automatic learning skips messages sent while habits were off');
   assert.deepEqual(started, []);
   await run('learn 80');
   picks.push('Last 100 messages');
   await run('learn');
-  picks.push('New messages');
+  picks.push('New messages since last time (2026-01-01)');
   await run('learn');
   picks.push(undefined);
   await run('learn');
@@ -217,12 +222,54 @@ test('the command chooses the mode, starts learning and lets the user delete a h
   assert.equal(read().mode, 'off');
 });
 
-test('messages sent while habits were off stay out even when nothing was learned before', t => {
-  const { file, read } = setup(t, { mode: 'manual', habits: [] });
+test('messages sent while habits were off are never used, and older unread ones are', async t => {
+  const { file, sessions, say, read } = setup(t, { mode: 'manual', habits: [] });
   habits.setMode('off', file);
-  assert.ok(read().learnedUntil);
+  habits.setMode('off', file);
+  assert.equal(read().pauses.length, 1);
+  assert.equal(read().pauses[0].to, undefined);
   habits.setMode('auto', file);
-  assert.equal(read().resumedAt, read().learnedUntil);
+  assert.ok(read().pauses[0].to >= read().pauses[0].from);
+  say(['before the pause', 'during the pause', 'after the pause']);
+  habits.updateHabits(store => { store.pauses = [{ from: '2026-01-02T00:00:00.000Z', to: '2026-01-02T23:00:00.000Z' }]; }, file);
+  for (const options of [{}, { recent: 3 }]) {
+    await habits.learn(sessions, async prompt => {
+      assert.match(prompt, /before the pause[\s\S]*after the pause/);
+      assert.doesNotMatch(prompt, /during the pause/);
+      return reply();
+    }, options, file);
+  }
+});
+
+test('a lock from a closed host does not stop learning', async t => {
+  const { file, sessions, say, read } = setup(t, { mode: 'manual', habits: [] });
+  say(['delete the subtitle']);
+  const { pid } = spawnSync(process.execPath, ['-e', '0']);
+  fs.writeFileSync(`${file}.lock`, String(pid));
+  assert.equal(habits.isLearning(file), false);
+  await habits.learn(sessions, async () => reply(add('fine')), {}, file);
+  assert.equal(read().habits.length, 1);
+});
+
+test('an old error does not look like the result of a new run', async t => {
+  const { file, sessions, read } = setup(t, { mode: 'manual', habits: [], lastError: 'old' });
+  await habits.learn(sessions, () => assert.fail('Nothing to learn'), {}, file);
+  assert.equal(read().lastError, undefined);
+});
+
+test('earlier messages stay within a length limit', () => {
+  const message = text => ({ time: '', project: '', text });
+  assert.equal(habits.lastMessages(Array.from({ length: 300 }, () => message('short'))).length, 100);
+  const long = Array.from({ length: 100 }, (_, i) => message(String(i).padEnd(1_500, 'x')));
+  assert.deepEqual(habits.lastMessages(long), long.slice(-13));
+});
+
+test('the user sees what changed', () => {
+  const state = (...list) => ({ mode: 'manual', habits: list.map(([id, rule, deleted]) => ({ id, rule, deleted })) });
+  const before = state(['same', 'Same'], ['edit', 'Old'], ['gone', 'Gone'], ['back', 'Back', true]);
+  const after = state(['same', 'Same', false], ['edit', 'New'], ['gone', 'Gone', true], ['back', 'Back'], ['new', 'Added']);
+  assert.equal(habits.describeDifference(before, after), 'Updated: New\nDeleted: Gone\nRestored: Back\nLearned: Added');
+  assert.equal(habits.describeDifference(after, after), 'No habit changed.');
 });
 
 test('judges get only habits that can explain a finding', () => {

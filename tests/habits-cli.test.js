@@ -40,7 +40,36 @@ test('the session hook adds habits only when they are not off, and never in a ro
   assert.match(hookSpecificOutput.additionalContext, /Drawers have no close button/);
   assert.equal(on.run([cli, 'session-start', 'codex'], { env: { AIPILOT_ROUTED_STAGE: '1' } }), '');
   assert.equal(setup(t, { mode: 'off', habits: [habit] }).run([cli, 'session-start', 'claude']), '');
-  assert.equal(setup(t).run([cli, 'session-start', 'claude']), '');
+  const fresh = setup(t);
+  assert.equal(fresh.run([cli, 'session-start', 'claude']), '');
+  assert.deepEqual(fs.readdirSync(path.join(fresh.home, '.aipilot')), [], 'The default never starts the learner');
+});
+
+test('an unreadable habits file does not disturb a new session, but the tool reports it', t => {
+  const { home, run } = setup(t);
+  fs.writeFileSync(path.join(home, '.aipilot', 'habits.json'), 'broken');
+  assert.equal(run([cli, 'session-start', 'claude']), '');
+  assert.equal(callTool(run, { action: 'list' }).isError, true);
+});
+
+test('the learn action reports what changed or why it failed', { skip: process.platform === 'win32' }, t => {
+  const { home, bin, run, read } = setup(t, { mode: 'manual', habits: [], lastError: 'old' });
+  const lock = path.join(home, '.aipilot', 'habits.json.lock');
+  fs.writeFileSync(lock, String(process.pid));
+  assert.match(callTool(run, { action: 'learn' }).text, /already learning/);
+  fs.writeFileSync(lock, String(spawnSync(process.execPath, ['-e', '0']).pid)); // The learner was killed.
+  assert.match(callTool(run, { action: 'learn' }).text, /No habit changed/);
+  const folder = path.join(home, '.claude', 'projects', '-app');
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, 'a.jsonl'), JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00.000Z', message: { role: 'user', content: 'no close button' } }));
+  const failed = callTool(run, { action: 'learn' });
+  assert.equal(failed.isError, true);
+  assert.match(failed.text, /Learning failed: claude execution failed/);
+  fs.writeFileSync(path.join(bin, 'claude'), `#!${process.execPath}
+console.log(JSON.stringify({ changes: [{ action: 'add', id: 'no-close', category: 'product', rule: 'No close button', reason: 'r' }] }));
+`, { mode: 0o755 });
+  assert.match(callTool(run, { action: 'learn' }).text, /^Learned: No close button/);
+  assert.equal(read().habits.length, 1);
 });
 
 test('the hook works through a symbolic link', { skip: process.platform === 'win32' }, t => {

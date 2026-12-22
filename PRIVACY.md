@@ -25,11 +25,11 @@ When you select `aipilot/auto` in Pi, each configured provider may receive
 session history, code, and tool results. Check project overrides before use.
 The picker asks Pi for available models. It does not run live model probes.
 
-Habit learning is off until you choose the `auto` or `manual` mode of the
-`aipilot-habits` command. It reads the saved Pi, Claude Code and Codex sessions of
-all projects, whichever of these hosts you use. In automatic mode, the first run
-reads them in full. Later runs read new messages and up to 100 earlier ones for
-comparison. In manual mode, it reads them only when you use `learn`. It keeps the
+By default, habit learning reads nothing until you use `learn` of the
+`aipilot-habits` command. The optional `auto` mode learns by itself. Learning reads
+the saved Pi, Claude Code and Codex sessions of all projects, whichever of these
+hosts you use. Unless you give a number, the first run reads them in full. Later
+runs read new messages and up to 100 earlier ones for comparison. It keeps the
 text that you typed, up to 1,500 characters per message, and leaves out replies,
 tool results, images, scripted runs and sub-agent sessions. It replaces common
 formats of access keys, but it cannot detect every secret or personal detail. It
@@ -38,11 +38,11 @@ or to the current Pi model or the default model of Claude Code or Codex. So text
 that you typed in one host can reach the model provider of another. Learned
 habits can quote your messages. AIPilot adds the habit rules to new sessions,
 routed stages and reviews, so the providers of those models receive them too.
-After you turn habits off, automatic learning never reads the messages that you
-send until you turn them on again. `learn` with a number or `all` can read them.
+Habit learning never uses the messages that you type while habits are off, even after
+you turn habits on again.
 
 A `SessionStart` hook in Claude Code and Codex runs a local script at each session
-start. While habits are off, the script only checks that setting.
+start. The script loads the saved habits. It starts learning only in `auto` mode.
 
 Outside Pi, the optional router queries installed CLIs for account status
 and model listings. Those CLIs may contact their services. The Claude Code mod

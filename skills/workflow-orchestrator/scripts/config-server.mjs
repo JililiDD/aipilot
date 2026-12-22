@@ -176,7 +176,7 @@ function shortcut(action, dir, scope) {
  * @param {unknown} progressToken
  */
 async function call(name, args, progressToken) {
-  if (outerHost && name === 'habits') return text(manageHabits(args, host));
+  if (outerHost && name === 'habits') return text(await manageHabits(args, host));
   if (name !== 'configure') return text(`Unknown tool: ${name}`, true);
   const dir = project(args?.projectDir);
   const action = args?.action ?? 'edit';

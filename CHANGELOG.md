@@ -7,7 +7,7 @@ Versioning.
 
 ### Added
 
-- `/aipilot-habits` (`$aipilot-habits` in Codex) lets AIPilot learn your personal habits from the messages that you type in Pi, Claude Code and Codex. It learns in the background, applies habits in new sessions and in AIPilot reviews, and updates or deletes a habit when you reverse it. The three hosts share one list. Choose `auto` to learn by itself, or `manual` to learn only with `learn`, optionally from your last messages, such as `learn 100`. It is off by default. In Codex, trust the `SessionStart` hook in `/hooks` first.
+- `/aipilot-habits` (`$aipilot-habits` in Codex) lets AIPilot learn your personal habits from the messages that you type in Pi, Claude Code and Codex. It runs in the background, applies habits in new sessions and in AIPilot reviews, and updates or deletes a habit when you reverse it. The three hosts share one list. By default, it learns only when you use `learn`, optionally from your last messages, such as `learn 100`. Choose `auto` to let it learn by itself. In Codex, trust the `SessionStart` hook in `/hooks` first.
 
 ### Changed
 

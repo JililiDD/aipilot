@@ -5,11 +5,14 @@ import { fileURLToPath } from 'node:url';
 import { askCli } from './agent-cli.mjs';
 import { configPaths, loadConfig, modeOf } from './agent-config.mjs';
 import {
-  describeState, learn, loadHabits, minimumNewMessages, modes, parseRecent, readHabits, sessionRoots, setDeleted, setMode,
+  describeDifference, describeState, isLearning, learn, loadHabits, minimumNewMessages, modes, parseRecent, readHabits,
+  sessionRoots, setDeleted, setMode,
 } from './habits.mjs';
 
 /** @typedef {'claude' | 'codex'} Host */
 const script = fileURLToPath(import.meta.url);
+/** The tool reports the result of a short run. A longer run goes on in the background. */
+const longestWait = 45_000;
 
 /**
  * Uses the main model of the settings if it runs in Claude Code or Codex. Otherwise it uses the default of the host.
@@ -22,7 +25,7 @@ function learningModel(host) {
 }
 
 /**
- * The learner outlives this process, so neither the hook nor the tool makes the user wait.
+ * The learner outlives this process, so the hook does not make the user wait.
  * @param {Host} host
  * @param {'new' | 'auto' | string} range `auto` waits for enough new messages. A number or `all` selects the last messages.
  */
@@ -30,6 +33,23 @@ function startLearning(host, range) {
   const child = spawn(process.execPath, [script, 'learn', host, range], { detached: true, stdio: 'ignore', windowsHide: true });
   child.on('error', () => {}); // The next session tries again.
   child.unref();
+  return child;
+}
+
+/** @param {Host} host @param {string} range */
+async function learnNow(host, range) {
+  if (isLearning()) return 'AIPilot is already learning. List the habits in a few minutes.';
+  const before = loadHabits();
+  const child = startLearning(host, range);
+  const isDone = await new Promise(resolve => {
+    const timer = setTimeout(resolve, longestWait, false);
+    const finish = () => { clearTimeout(timer); resolve(true); };
+    child.once('exit', finish).once('error', finish);
+  });
+  if (!isDone) return 'AIPilot is still learning in the background. List the habits in a few minutes.';
+  const after = loadHabits();
+  if (after.lastError) throw new Error(`Learning failed: ${after.lastError} The messages stay unread. Try again later.`);
+  return `${describeDifference(before, after)}\nNew sessions use the current habits.`;
 }
 
 /** @param {Host} host */
@@ -38,7 +58,11 @@ function startSession(host) {
   if (process.env.AIPILOT_ROUTED_STAGE) return;
   const additionalContext = readHabits();
   if (additionalContext) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
-  if (loadHabits().mode === 'auto') startLearning(host, 'auto');
+  try {
+    if (loadHabits().mode === 'auto') startLearning(host, 'auto');
+  } catch {
+    // The habits command reports an unreadable file. A session must start without an error.
+  }
 }
 
 export const habitsTool = {
@@ -59,13 +83,11 @@ export const habitsTool = {
 };
 
 /** @param {{ action?: unknown; id?: unknown; last?: unknown } | undefined} args @param {Host} host */
-export function manageHabits(args, host) {
+export async function manageHabits(args, host) {
   const { action, id, last } = args ?? {};
-  const started = 'AIPilot is learning in the background. New sessions use the result. List the habits in a few minutes.';
   if (action === 'auto') {
     setMode(action);
-    startLearning(host, 'new');
-    return `Habit mode: auto. AIPilot learns from new messages by itself. ${started}`;
+    return `Habit mode: auto. AIPilot learns from new messages by itself.\n${await learnNow(host, 'new')}`;
   }
   if (action === 'manual') {
     setMode(action);
@@ -79,8 +101,7 @@ export function manageHabits(args, host) {
     if (loadHabits().mode === 'off') throw new Error('Habits are off. Choose auto or manual first.');
     const range = last === undefined ? 'new' : String(last);
     if (range !== 'new') parseRecent(range);
-    startLearning(host, range);
-    return started;
+    return learnNow(host, range);
   }
   if (action === 'delete' || action === 'restore') {
     if (typeof id !== 'string') throw new Error('Pass the ID of the habit.');

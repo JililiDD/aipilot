@@ -16,10 +16,8 @@ export function piSessionRoots(sessionDir: string) {
   return { ...roots, pi: basename(sessionDir).startsWith('--') ? dirname(sessionDir) : sessionDir };
 }
 
-/** Resolves the model at the first question, so that `learn` records an unavailable model. */
-export function askModel({ modelRegistry }: ExtensionContext, getModel: () => Model): Ask {
+export function askModel({ modelRegistry }: ExtensionContext, model: Model): Ask {
   return async prompt => {
-    const model = getModel();
     const reply = await modelRegistry.streamSimple(model, {
       messages: [{ role: 'user', content: [{ type: 'text', text: prompt }], timestamp: Date.now() }],
     }, {
@@ -54,17 +52,21 @@ async function reviewHabits(ctx: ExtensionContext, path: string) {
   }
 }
 
-const ranges = { 'New messages': undefined, 'Last 50 messages': '50', 'Last 100 messages': '100', 'Last 300 messages': '300', 'All messages': 'all' };
-
 /** `learnNow` gets the number of most recent messages, or nothing for new messages only. */
 export async function runHabitsCommand(ctx: ExtensionContext, args: string, learnNow: (recent?: number) => void, path = habitsPath()) {
   const [action, last, ...extra] = args.trim().split(/\s+/).filter(Boolean);
   if (!action) return reviewHabits(ctx, path);
   if (action === 'learn' && !extra.length) {
-    if (loadHabits(path).mode === 'off') throw new Error('Habits are off. Use /aipilot-habits auto or manual first.');
+    const { mode, learnedUntil } = loadHabits(path);
+    if (mode === 'off') throw new Error('Habits are off. Use /aipilot-habits auto or manual first.');
     if (last) return learnNow(parseRecent(last));
-    const range = await ctx.ui.select('Learn from which messages? You can also type /aipilot-habits learn 80.', Object.keys(ranges));
-    if (range) learnNow(parseRecent(ranges[range as keyof typeof ranges]));
+    const ranges = new Map<string, string | undefined>([
+      ...(learnedUntil ? [[`New messages since last time (${learnedUntil.slice(0, 10)})`, undefined] as [string, undefined]] : []),
+      ...['50', '100', '300'].map(count => [`Last ${count} messages`, count] as [string, string]),
+      ['All messages', 'all'],
+    ]);
+    const range = await ctx.ui.select('Learn from which messages? You can also type a number: /aipilot-habits learn 80', [...ranges.keys()]);
+    if (range) learnNow(parseRecent(ranges.get(range)));
     return;
   }
   if (last || !modes.includes(action as Mode)) throw new Error('Use /aipilot-habits [auto|manual|off|learn [number|all]].');

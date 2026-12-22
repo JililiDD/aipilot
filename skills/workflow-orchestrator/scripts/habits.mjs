@@ -1,5 +1,5 @@
 // Learned personal habits, shared by Pi, Claude Code and Codex. The caller supplies the model call.
-import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -9,9 +9,9 @@ import { writePrivateJson } from './agent-config.mjs';
 /** @typedef {typeof modes[number]} Mode */
 /** @typedef {{ id: string; category: Category; rule: string; reason: string; updated: string; deleted?: boolean }} Habit */
 /**
- * `learnedUntil` is the timestamp of the newest message that automatic learning needs no more.
- * `resumedAt` is the last time that the user turned habits on again.
- * @typedef {{ mode: Mode; learnedUntil?: string; resumedAt?: string; lastError?: string; habits: Habit[] }} HabitStore
+ * `learnedUntil` is the timestamp of the newest message that a run for new messages needs no more.
+ * `pauses` are the periods in which habits were off.
+ * @typedef {{ mode: Mode; learnedUntil?: string; pauses?: { from: string; to?: string }[]; lastError?: string; habits: Habit[] }} HabitStore
  */
 /** @typedef {{ time: string; project: string; text: string }} UserMessage */
 /** @typedef {{ action: 'add' | 'update' | 'delete'; id: string; category?: Category; rule?: string; reason?: string }} Change */
@@ -20,7 +20,7 @@ import { writePrivateJson } from './agent-config.mjs';
 
 /** @type {readonly Category[]} */
 export const categories = ['product', 'collaboration', 'engineering'];
-/** `manual` applies habits, but learns only on request. */
+/** `manual` is the default. It applies habits, but learns only on request. */
 export const modes = /** @type {const} */ (['auto', 'manual', 'off']);
 export const habitsPath = () => join(homedir(), '.aipilot', 'habits.json');
 /** Automatic learning waits for this number of new messages. */
@@ -32,6 +32,7 @@ const maxMessageLength = 1_500;
 const maxBatchMessages = 100;
 const maxBatchLength = 40_000;
 const maxEarlierMessages = 100;
+const maxEarlierLength = 20_000;
 const earlierPeriod = 30 * 24 * 60 * 60_000;
 const staleLock = 15 * 60_000;
 
@@ -41,7 +42,7 @@ export function loadHabits(path = habitsPath()) {
   try {
     store = JSON.parse(readFileSync(path, 'utf8'));
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return { mode: 'off', habits: [] };
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return { mode: 'manual', habits: [] };
     throw new Error(`${path}: ${error instanceof Error ? error.message : error}`);
   }
   if (!modes.includes(store?.mode) || !Array.isArray(store.habits)) throw new Error(`${path}: invalid habits file.`);
@@ -62,10 +63,10 @@ export function updateHabits(change, path = habitsPath()) {
 /** @param {Mode} mode */
 export function setMode(mode, path = habitsPath()) {
   return updateHabits(store => {
-    // Automatic learning skips messages from the time when habits were off. Only the first start reads earlier sessions.
     const now = new Date().toISOString();
-    if (mode === 'off' && store.mode !== 'off') store.learnedUntil ??= now;
-    if (mode !== 'off' && store.mode === 'off' && store.learnedUntil) store.learnedUntil = store.resumedAt = now;
+    const pauses = store.pauses ?? [];
+    if (mode === 'off' && store.mode !== 'off') store.pauses = [...pauses, { from: now }];
+    if (mode !== 'off') store.pauses = pauses.map(pause => ({ to: now, ...pause }));
     store.mode = mode;
   }, path);
 }
@@ -83,6 +84,22 @@ export function setDeleted(id, deleted, path = habitsPath()) {
 export function describeState(store) {
   return [store.mode, store.learnedUntil && `learned until ${store.learnedUntil.slice(0, 10)}`,
     store.lastError && `last error: ${store.lastError}`].filter(Boolean).join(' · ');
+}
+
+/**
+ * Tells the user what changed between two states.
+ * @param {HabitStore} before
+ * @param {HabitStore} after
+ */
+export function describeDifference(before, after) {
+  const lines = after.habits.flatMap(habit => {
+    const previous = before.habits.find(({ id }) => id === habit.id);
+    if (previous?.rule === habit.rule && !previous.deleted === !habit.deleted) return [];
+    if (!previous && habit.deleted) return [];
+    const change = habit.deleted ? 'Deleted' : !previous ? 'Learned' : previous.deleted ? 'Restored' : 'Updated';
+    return [`${change}: ${habit.rule}`];
+  });
+  return lines.join('\n') || 'No habit changed.';
 }
 
 /**
@@ -210,6 +227,17 @@ export function nextBatch(messages) {
 }
 
 /**
+ * Returns the last messages before a batch, within a limit.
+ * @param {UserMessage[]} messages
+ */
+export function lastMessages(messages) {
+  let length = 0;
+  const recent = messages.slice(-maxEarlierMessages).reverse();
+  const end = recent.findIndex(message => (length += message.text.length) > maxEarlierLength);
+  return (end < 0 ? recent : recent.slice(0, end)).reverse();
+}
+
+/**
  * @param {Habit[]} habits
  * @param {UserMessage[]} messages
  * @param {UserMessage[]} [earlier] Messages before this batch. They show whether a request repeats.
@@ -306,14 +334,32 @@ export function applyChanges(store, changes, time) {
   return applied;
 }
 
+/** @param {number} pid */
+function isRunning(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error instanceof Error && 'code' in error && error.code === 'EPERM';
+  }
+}
+
+/**
+ * A closed host leaves its lock behind. The age covers a process ID that the system used again.
+ * @param {string} path
+ */
+function isLocked(path) {
+  try {
+    return isRunning(Number(readFileSync(path, 'utf8'))) && Date.now() - statSync(path).mtimeMs < staleLock;
+  } catch {
+    return false; // No lock exists.
+  }
+}
+
 /** @param {string} path */
 function lock(path) {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  try {
-    if (Date.now() - statSync(path).mtimeMs > staleLock) rmSync(path, { force: true });
-  } catch {
-    // No lock exists.
-  }
+  if (!isLocked(path)) rmSync(path, { force: true });
   try {
     writeFileSync(path, String(process.pid), { flag: 'wx', mode: 0o600 });
     return true;
@@ -321,6 +367,8 @@ function lock(path) {
     return false;
   }
 }
+
+export const isLearning = (path = habitsPath()) => isLocked(`${path}.lock`);
 
 /**
  * Learns from the messages since the last completed batch, or from the `recent` last ones.
@@ -335,17 +383,22 @@ export async function learn(roots, ask, { minimum = 1, recent } = {}, path = hab
   /** @type {Change[]} */
   const applied = [];
   try {
-    const { learnedUntil = '', resumedAt = '' } = loadHabits(path);
+    const { learnedUntil = '', pauses = [], lastError } = loadHabits(path);
+    if (lastError) updateHabits(store => { delete store.lastError; }, path); // It belongs to an earlier run.
+    /** @param {string} since */
+    const read = async since => (await readMessages(roots, since))
+      .filter(({ time }) => !pauses.some(({ from, to }) => time > from && (!to || time <= to)));
     // Most checks end here, after a look at the changed files only.
-    if (!recent && (await readMessages(roots, learnedUntil)).length < minimum) return applied;
+    if (!recent && (await read(learnedUntil)).length < minimum) return applied;
     const since = recent || !learnedUntil ? '' : new Date(Date.parse(learnedUntil) - earlierPeriod).toISOString();
-    const messages = await readMessages(roots, since);
+    const messages = await read(since);
     const unread = messages.filter(message => message.time > learnedUntil).length;
     const count = recent ?? unread;
     let start = Math.max(0, messages.length - count);
     while (start < messages.length) {
+      utimesSync(lockPath, new Date(), new Date());
       const batch = nextBatch(messages.slice(start));
-      const earlier = messages.slice(Math.max(0, start - maxEarlierMessages), start).filter(message => message.time > resumedAt);
+      const earlier = lastMessages(messages.slice(0, start));
       const changes = parseChanges(await ask(learningPrompt(loadHabits(path).habits, batch, earlier)));
       const { time } = batch[batch.length - 1];
       let isOff = false;
@@ -353,9 +406,8 @@ export async function learn(roots, ask, { minimum = 1, recent } = {}, path = hab
         isOff = store.mode === 'off';
         if (isOff) return;
         applied.push(...applyChanges(store, changes, time));
-        // A short manual run can leave older messages unread. Automatic learning still needs them.
+        // A run with a small number can leave older messages unread. The next run for new messages still needs them.
         if (count >= unread && time > (store.learnedUntil ?? '')) store.learnedUntil = time;
-        delete store.lastError;
       }, path);
       if (isOff) break;
       start += batch.length;

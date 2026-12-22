@@ -189,12 +189,13 @@ For this project, always show API contract changes before writing the implementa
 
 ## 让 AIPilot 学习你的习惯（可选）
 
-AIPilot 可以从你在 Pi、Claude Code 和 Codex 里输入的消息中学习你的习惯，三个工具共用同一份。默认关闭，用下面的命令选择模式。在 Codex 中，用 `$aipilot-habits` 代替 `/aipilot-habits`。
+AIPilot 可以从你在 Pi、Claude Code 和 Codex 里输入的消息中学习你的习惯，三个工具共用同一份。默认是手动模式：在你输入 `/aipilot-habits learn` 之前，AIPilot 不会读取任何消息。在 Codex 中，用 `$aipilot-habits` 代替 `/aipilot-habits`。
 
 - **学什么**：产品应该是什么样、Agent 该怎么和你配合、代码该怎么写。
-- **自动模式**：首次开启时读取三个工具中所有项目已保存的会话。之后在会话开始时检查，Pi 还会每 20 条消息检查一次。你的新消息满 20 条就学习。
-- **手动模式**：已有习惯照常生效，只在你使用 `learn` 时学习。
-- **怎么学**：模型读取你的新消息，并参考最多 100 条更早的消息，以便发现重复的要求。学习在后台进行，不影响当前工作。
+- **手动模式（默认）**：已有习惯照常生效，只在你使用 `learn` 时学习。
+- **自动模式**：在会话开始时检查，Pi 还会每 20 条消息检查一次。你的新消息满 20 条就学习。
+- **首次学习**：如果没有指定条数，会读取三个工具中所有项目已保存的会话。
+- **怎么学**：模型读取你的新消息，并参考最多 100 条更早的消息，以便发现重复的要求，然后告诉你学到、更新或删除了什么。在 Pi 和自动模式下，学习在后台进行。在 Claude Code 和 Codex 中，`learn` 最多等 45 秒就回复，没学完的部分在后台继续。
 - **用什么模型学**：你配置的 AIPilot 主模型。在 Claude Code 和 Codex 中，如果主模型属于其他工具、没有设置，或处于 Manual 模式，就用当前工具的默认模型。
 - **怎么忘**：你推翻某个偏好后，AIPilot 会更新或删除对应的习惯。删除的习惯可以恢复。
 - **在哪生效**：所有新会话（无论是否使用 AIPilot 工作流）以及 AIPilot 的评审。当前要求和项目规则始终优先。习惯不能代替你的授权，也不能降低质量要求。
@@ -203,10 +204,10 @@ AIPilot 可以从你在 Pi、Claude Code 和 Codex 里输入的消息中学习�
 |---|---|
 | `/aipilot-habits` | 查看每条习惯及其依据，可删除或恢复。在 Claude Code 和 Codex 中，在命令后说明是哪一条。 |
 | `/aipilot-habits auto` | 立即学习，之后自动学习。 |
-| `/aipilot-habits manual` | 只在你要求时学习。 |
-| `/aipilot-habits learn` | 从新消息中学习。Pi 会让你选择条数。 |
+| `/aipilot-habits manual` | 只在你要求时学习。这是默认模式。 |
+| `/aipilot-habits learn` | 从上次学到的位置继续，只学新消息。在 Pi 中也可以选择条数。 |
 | `/aipilot-habits learn 100` | 从最近 100 条消息中学习，用 `all` 表示全部。 |
-| `/aipilot-habits off` | 停止学习和应用，保留已有习惯。 |
+| `/aipilot-habits off` | 停止学习和应用，保留已有习惯。关闭期间的消息永远不会用于学习。 |
 
 **Codex**：插件 hook 需要你信任后才会运行。打开 `/hooks`，信任 AIPilot 的 `SessionStart` hook。更新插件后可能需要重新确认。
 
