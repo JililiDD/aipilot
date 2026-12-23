@@ -873,7 +873,7 @@ test('memory keeps only entries in force, and every other entry leaves for one a
   // The copy comes first, so an interruption can repeat an entry but never lose one.
   const copy = responsibilities.indexOf('1. Append the full original text, unchanged, to `memory/archive.md`.');
   assert.ok(copy > 0 && copy < responsibilities.indexOf('change the active file.'));
-  assert.ok(responsibilities.includes('If the archive already holds this text, do not add a second copy.'));
+  assert.ok(responsibilities.includes('If the archive already holds a copy with exactly this text, do not add a second one.'));
   assert.ok(responsibilities.includes('Never move an archived entry back.'));
 
   // The cleanup compares with the updated specs, and an unmoved work-item still marks it as unfinished.

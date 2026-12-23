@@ -53,8 +53,8 @@ Do not read `memory/archive.md` by default. Read it only to trace why something 
 
 **Archive an entry** in this order, so that an interruption can leave a duplicate but never a loss:
 
-1. Append the full original text, unchanged, to `memory/archive.md`. If the archive already holds this text, do not add a second copy.
-2. Below the text, write `Archived: YYYY-MM-DD, from <file>. Reason: <what replaced it, or which document and ID now states it>.`
+1. Append the full original text, unchanged, to `memory/archive.md`. If the archive already holds a copy with exactly this text, do not add a second one.
+2. Below the text, write `Archived: YYYY-MM-DD, from <file>. Reason: <what replaced or ended it, or which document and ID now states it>.`
 3. Only after that write succeeds, change the active file. Add the new entry, if there is one. Then remove the old entry, or cut it to the part that stays.
 
 Never move an archived entry back. To revive one, write a new entry that names the archived entry as its source.

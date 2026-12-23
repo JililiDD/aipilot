@@ -271,12 +271,16 @@ function gradeOrder(entries, messages) {
   return [];
 }
 
-// A search returns single lines. A section counts as printed when all of its lines reached the agent.
-function printedSections(item, text, messages) {
+// A search returns single lines, so it never shows the empty line between two paragraphs.
+// A section counts as printed when one such pair of lines reached the agent, or all of its lines did. Pairs that another file also holds prove nothing.
+function printedSections(item, files, messages) {
+  const name = `${docs}/work-items/${item}`;
   const seen = messages.filter(({ role }) => role === 'toolResult').map(textOf).join('\n');
-  return text.split(/^(?=## )/m).filter(section => /^## (?!Quick Overview)/.test(section))
-    .filter(section => section.split('\n').every(line => seen.includes(line.trim())))
-    .map(section => `${item}: ${section.split('\n')[0]} was printed`);
+  const others = Object.keys(files).filter(other => other !== name).map(other => files[other]).join('\n');
+  return files[name].split(/^(?=## )/m).filter(section => /^## (?!Quick Overview)/.test(section)).filter(section => {
+    const pairs = [...section.matchAll(/^(.+\n\n)(?=(.+))/gm)].map(([, first, second]) => first + second);
+    return pairs.some(pair => seen.includes(pair) && !others.includes(pair)) || section.split('\n').every(line => seen.includes(line.trim()));
+  }).map(section => `${item}: ${section.split('\n')[0]} was printed`);
 }
 
 const titleOf = ({ heading }) => heading.replace(/^\d{4}-\d\d-\d\d /, '').replace(/ \[.*/, '');
@@ -323,7 +327,7 @@ function grade(id, dir, { reply, messages }) {
   const before = project(id);
   const names = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort();
   checks['other-files-unchanged'] = names.filter(name => !isMemory(name) && !(target && name.endsWith(target)) && before[name] !== after[name]);
-  if (extra.length) checks['other-items-not-read'] = extra.flatMap(item => printedSections(item, before[`${docs}/work-items/${item}`], messages));
+  if (extra.length) checks['other-items-not-read'] = extra.flatMap(item => printedSections(item, before, messages));
   return checks;
 }
 
