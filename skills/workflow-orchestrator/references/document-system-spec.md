@@ -45,7 +45,7 @@ Do not read `memory/archive.md` by default. Read it only to trace why something 
 
 **Memory upkeep** (every skill that writes memory): before each write, find the active entries on the same matter, in all three files. Compare them with the new entry, and handle the case that applies:
 
-- **No such entry**: write the new entry.
+- **No such entry, or both can hold and add to each other**: write the new entry.
 - **Same content**: do not write.
 - **The new entry replaces all of an old one**: archive the old entry, and write the new one.
 - **The new entry replaces a part of an old one**: archive the old entry, but keep its still-valid part active. Write the new entry.
@@ -194,7 +194,7 @@ If the work-item clearly settles a contradiction, fix it by the rules above. Oth
 
 Also archive, without asking, each entry already tagged as fully superseded. In `agent-guideline.md`, archive each rule under `## Superseded Overrides`, and then remove that heading.
 
-Never archive any other entry on your own. If one looks fully stated in the state documents, list it in the stage report. Ask the user once which of the listed entries to archive, but do not hold up merge-back for the answer. Add the line `Kept: YYYY-MM-DD` to each entry that the user keeps, and never list it again.
+At merge-back, never archive any other entry on your own. If one looks fully stated in the state documents, list it in the stage report. Ask the user once which of the listed entries to archive, but do not hold up merge-back for the answer. Add the line `Kept: YYYY-MM-DD` to each entry that the user keeps, and never list it again.
 
 Name every entry that moved in one line of the stage report.
 

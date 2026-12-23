@@ -138,13 +138,13 @@ El orquestador de flujo de trabajo selecciona automáticamente estas habilidades
 
 ## Conservación de la memoria del proyecto entre conversaciones
 
-AIPilot almacena el contexto permanente en documentos del proyecto. El `workflow-orchestrator` lee los archivos de memoria al iniciar sesiones posteriores.
+AIPilot almacena el contexto permanente en documentos del proyecto. El `workflow-orchestrator` lee los archivos de memoria activos al iniciar sesiones posteriores. Estos solo contienen lo que sigue vigente y no figura en las especificaciones.
 
 ### `memory/decisions.md` registra decisiones que condicionan el trabajo futuro
 
 Utilice `memory/decisions.md` para elecciones técnicas o de arquitectura que restrinjan la implementación futura y aún no estén claras en las especificaciones. Ejemplos: límites de servicios, estrategia de persistencia, modelo de autenticación, límites de transacciones o decisiones que cambien la dirección de diseño a largo plazo.
 
-Una decisión permanece en el historial aunque el proyecto la reemplace posteriormente. Una entrada posterior sustituye a la elección antigua en lugar de reescribir el historial.
+Cuando el proyecto reemplaza una decisión, la entrada antigua pasa al archivo histórico y la nueva ocupa su lugar.
 
 ### `memory/lessons.md` registra restricciones y trampas
 
@@ -161,6 +161,12 @@ Si el flujo de trabajo presenta un defecto, indique a AIPilot qué debe cambiar 
 ```text
 For this project, always show API contract changes before writing the implementation plan. Remember this as a workflow rule.
 ```
+
+### `memory/archive.md` conserva las entradas que ya no están vigentes
+
+Una entrada sale de los tres archivos anteriores cuando otra la reemplaza, o cuando la fusión comprueba que las especificaciones ya la recogen. Su texto original pasa a `memory/archive.md` con la fecha y el motivo. Si solo una parte sigue vigente, esa parte permanece activa. AIPilot no usa este archivo como guía. Solo lo abre para rastrear una decisión, o antes de volver a adoptar un enfoque rechazado.
+
+AIPilot le pregunta cuando dos entradas se contradicen y no está claro cuál es válida. También pregunta una sola vez antes de archivar una entrada antigua que solo parece repetir las especificaciones.
 
 ## Selección de la ubicación de almacenamiento de los documentos
 
@@ -179,14 +185,15 @@ docs/aipilot/
 ├── memory/               # Se crea al registrar la primera memoria
 │   ├── decisions.md
 │   ├── lessons.md
-│   └── agent-guideline.md
+│   ├── agent-guideline.md
+│   └── archive.md        # Se crea al retirar la primera entrada
 ├── design-assets/
 └── work-items/
     ├── 2026-07-02-1432-cancel-running-jobs.md   # Un archivo por elemento de trabajo activo
     └── merged/
 ```
 
-Las especificaciones maestras describen el estado aprobado del producto. Un elemento de trabajo activo contiene los documentos de Requisito, Diseño, Plan y Registro de Ejecución pendientes hasta que finaliza la revisión. La fusión actualiza los documentos maestros y traslada el elemento completado a `work-items/merged/`.
+Las especificaciones maestras describen el estado aprobado del producto. Un elemento de trabajo activo contiene los documentos de Requisito, Diseño, Plan y Registro de Ejecución pendientes hasta que finaliza la revisión. La fusión actualiza los documentos maestros y traslada el elemento completado a `work-items/merged/`. Si otro elemento tiene todas sus tareas completas pero no se ha fusionado, AIPilot le recuerda que complete la fusión o lo abandone.
 
 El inicio en frío crea `work-items/`, `work-items/merged/` y `design-assets/`. El directorio `memory/` se crea de forma diferida cuando la habilidad que registra la primera memoria lo genera junto con el archivo Markdown correspondiente.
 

@@ -8,6 +8,8 @@ Versioning.
 ### Added
 
 - `check-ids.js` prints the next unused criterion numbers of a documents root, and reports each ID that a spec defines twice. It counts merged work-items and `CHANGELOG.md`, so the number of a removed criterion is never reused.
+- `memory/archive.md` keeps the memory entries that no longer apply, each with its original text, date and reason. It is never active guidance.
+- AIPilot reminds you when all tasks of an active work-item are complete but the work-item is not merged. It never merges back or abandons the work-item by itself.
 
 ### Changed
 
@@ -16,6 +18,10 @@ Versioning.
 - Impact maps name each criterion or statement that a change adds, rewrites, or removes. The final code review notes gaps in them. Active work-items with older maps still work.
 - A Goal Wrap also stops when an Impact map entry conflicts with another change to the same behavior.
 - The version line of a spec holds only its number and date. Merge-back raises the number, names it in the `CHANGELOG.md` line, and removes an old description from the version line. `CHANGELOG.md` and the merged work-items hold the history.
+- **Active memory holds only what still applies and what no spec states.** Before each write, AIPilot compares the new entry with the old ones. It skips a repeat, archives a replaced entry, keeps the part that still applies, and asks when a contradiction is unclear.
+- Merge-back archives the memory entries of its change that the specs now state. It moves entries that an older version tagged as superseded without asking. It lists other entries that look like repeats once, and moves them only when you agree.
+- A replaced workflow rule moves from `agent-guideline.md` to the archive. The `## Superseded Overrides` section and the `Supersedes` field are gone.
+- For an active work-item that is not the current target, AIPilot reads only the metadata and the summary.
 
 ## [2.12.1] - 2026-12-22
 

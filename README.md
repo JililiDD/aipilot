@@ -152,13 +152,13 @@ The workflow orchestrator automatically selects these skills based on project st
 
 ## Keep project memory between conversations
 
-AIPilot stores durable context in project documents. The workflow orchestrator reads the memory files when a later session starts.
+AIPilot stores durable context in project documents. The workflow orchestrator reads the active memory files when a later session starts. They hold only what still applies and what no spec states.
 
 ### `memory/decisions.md` records choices that shape future work
 
 Use `memory/decisions.md` for technical or architectural choices that constrain future implementation and are not already clear in the product or design specs. Examples include a service boundary, persistence strategy, authentication model, transaction boundary, or a decision that changes the product's long-term design direction.
 
-A decision remains history even when the project replaces it. A later entry supersedes the old choice instead of rewriting the record.
+When the project replaces a decision, the old entry moves to the archive, and the new one takes its place.
 
 ### `memory/lessons.md` records constraints and pitfalls
 
@@ -175,6 +175,12 @@ If the workflow has a defect, tell AIPilot what should change and make the inten
 ```text
 For this project, always show API contract changes before writing the implementation plan. Remember this as a workflow rule.
 ```
+
+### `memory/archive.md` keeps the entries that no longer apply
+
+An entry leaves the three files above when a new one replaces it, or when merge-back finds that the specs now state it. Its original text moves to `memory/archive.md` with the date and the reason. If only a part still applies, that part stays active. AIPilot does not read the archive as guidance. It opens the archive only to trace a decision, or before it tries a rejected approach again.
+
+AIPilot asks you when two entries contradict each other and it is unclear which one holds. It also asks once before it archives an older entry that only looks like a repeat of the specs.
 
 ## Let AIPilot learn your habits (optional)
 
@@ -223,14 +229,15 @@ docs/aipilot/
 ├── memory/               # appears when the first memory is recorded
 │   ├── decisions.md
 │   ├── lessons.md
-│   └── agent-guideline.md
+│   ├── agent-guideline.md
+│   └── archive.md        # appears when the first entry is retired
 ├── design-assets/
 └── work-items/
     ├── 2026-07-02-1432-cancel-running-jobs.md   # one file per active work-item
     └── merged/
 ```
 
-Master specs describe the approved product state. An active work item owns the pending Requirement, Design, Plan, and Execution Record until review finishes. Merge-back updates the master documents and moves the completed work item into `work-items/merged/`.
+Master specs describe the approved product state. An active work item owns the pending Requirement, Design, Plan, and Execution Record until review finishes. Merge-back updates the master documents and moves the completed work item into `work-items/merged/`. If all tasks of another work item are complete but it is not merged, AIPilot reminds you to finish its merge-back or abandon it.
 
 Cold start creates `work-items/`, `work-items/merged/`, and `design-assets/`. The `memory/` directory remains lazy: the Skill that captures the first memory creates it together with the corresponding Markdown file and required headings.
 

@@ -157,13 +157,13 @@ AIPilot 与 [ezreview](https://github.com/JililiDD/ezreview) 结合，为产品�
 
 ## 跨会话保持项目记忆
 
-AIPilot 将持久上下文存储在项目文档中。`workflow-orchestrator` 会在后续会话启动时读取这些记忆文件。
+AIPilot 将持久上下文存储在项目文档中。`workflow-orchestrator` 会在后续会话启动时读取仍然生效的记忆文件。这些文件只保存仍然有效、且规格书中没有写明的内容。
 
 ### `memory/decisions.md` 记录影响未来工作的决策
 
 用于记录约束未来实施且未在产品/设计规格中明确的技术或架构选择。例如服务边界、持久化策略、身份验证模型、事务边界或改变产品长期设计方向的决策。
 
-即使项目替换了旧决策，该决策仍会保留在历史记录中，后续条目会替代旧选择而不是重写历史。
+当项目替换某个决策时，旧条目会移入归档，由新条目取代它的位置。
 
 ### `memory/lessons.md` 记录约束与坑点
 
@@ -180,6 +180,12 @@ AIPilot 将持久上下文存储在项目文档中。`workflow-orchestrator` 会
 ```text
 For this project, always show API contract changes before writing the implementation plan. Remember this as a workflow rule.
 ```
+
+### `memory/archive.md` 保存不再生效的条目
+
+当新条目取代旧条目，或合并回写时发现规格书已经写明其内容，该条目就会离开上述三个文件。原文会连同日期和原因一起移入 `memory/archive.md`。如果只有一部分仍然有效，这部分会留在原文件中。AIPilot 不会把归档当作指引，只在追溯某个决策，或准备重新采用曾被否决的方案之前才会打开它。
+
+如果两个条目互相矛盾，且无法判断哪个有效，AIPilot 会询问你。对于只是看起来与规格书重复的旧条目，AIPilot 也会先询问你一次，再决定是否归档。
 
 ## 让 AIPilot 学习你的习惯（可选）
 
@@ -228,14 +234,15 @@ docs/aipilot/
 ├── memory/               # 记录第一条记忆时生成
 │   ├── decisions.md
 │   ├── lessons.md
-│   └── agent-guideline.md
+│   ├── agent-guideline.md
+│   └── archive.md        # 首个条目失效时生成
 ├── design-assets/
 └── work-items/
     ├── 2026-07-02-1432-cancel-running-jobs.md   # 每个进行中的工作项一个文件
     └── merged/
 ```
 
-主规格书描述已批准的产品状态。活动工作项拥有挂起的 Requirement、Design、Plan 及 Execution Record，直至审查结束。合并回写会更新主文档并将已完成的工作项移动至 `work-items/merged/`。
+主规格书描述已批准的产品状态。活动工作项拥有挂起的 Requirement、Design、Plan 及 Execution Record，直至审查结束。合并回写会更新主文档并将已完成的工作项移动至 `work-items/merged/`。如果另一个工作项的任务已全部完成但尚未合并回写，AIPilot 会提醒你完成合并回写或放弃它。
 
 冷启动会创建 `work-items/`、`work-items/merged/` 以及 `design-assets/`。`memory/` 目录保持延迟创建：记录第一条记忆的 Skill 会随对应的 Markdown 文件及必需标题一并创建它。
 

@@ -867,7 +867,7 @@ test('memory keeps only entries in force, and every other entry leaves for one a
   assert.ok(responsibilities.includes('only what is still in force and what no other state document states'));
   assert.ok(responsibilities.includes('Do not read `memory/archive.md` by default.'));
   assert.doesNotMatch(constitution, /State \(append-only\)|Never edit a past entry|\[superseded by/);
-  for (const row of ['**No such entry**', '**Same content**', '**The new entry replaces all of an old one**', '**The new entry replaces a part of an old one**', '**They contradict, and it is unclear which one holds**']) {
+  for (const row of ['**No such entry, or both can hold and add to each other**', '**Same content**', '**The new entry replaces all of an old one**', '**The new entry replaces a part of an old one**', '**They contradict, and it is unclear which one holds**']) {
     assert.ok(responsibilities.includes(row), row);
   }
   // The copy comes first, so an interruption can repeat an entry but never lose one.
@@ -879,7 +879,7 @@ test('memory keeps only entries in force, and every other entry leaves for one a
   // The cleanup compares with the updated specs, and an unmoved work-item still marks it as unfinished.
   const order = ['Then set the version lines (below).', '5. Do the memory cleanup below.', '6. Ensure that `work-items/merged/` exists.'].map(step => mergeBack.indexOf(step));
   assert.ok(order.every((place, index) => place > (order[index - 1] ?? 0)), String(order));
-  assert.ok(mergeBack.includes('Never archive any other entry on your own.'));
+  assert.ok(mergeBack.includes('At merge-back, never archive any other entry on your own.'));
   assert.ok(mergeBack.includes('Add the line `Kept: YYYY-MM-DD` to each entry that the user keeps, and never list it again.'));
   assert.ok(mergeBack.includes('The memory cleanup leaves no mark when it ends, so check it again.'));
 
