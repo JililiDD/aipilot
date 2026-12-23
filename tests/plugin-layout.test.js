@@ -117,7 +117,7 @@ test('note keeper persists only durable project workflow preferences', () => {
   assert.ok(noteKeeper.includes('as both the request and the confirmation to write'));
   assert.ok(noteKeeper.includes('use it only for the current task'));
   assert.ok(noteKeeper.includes('it never authorizes a silent write'));
-  assert.ok(noteKeeper.includes('If the target file exists under `memory/`, read it before writing'));
+  assert.ok(noteKeeper.includes('Read the active memory files before writing.'));
   assert.ok(noteKeeper.includes('create `memory/` and the file with `# Decisions` or `# Lessons`'));
   assert.ok(noteKeeper.includes('For `memory/agent-guideline.md`, create `memory/` and the file if absent'));
   assert.ok(!orchestrator.includes('evolution/signals.jsonl'));
@@ -804,10 +804,10 @@ test('merge-back recovery covers both sides of the move without replaying comple
   assert.ok(recovery.includes('A story review alone never qualifies.'));
   assert.match(recovery, /top level.*final code review with or without a matching `CHANGELOG.md` entry/);
   assert.match(recovery, /`work-items\/merged\/` against phase pointers not yet marked `merged`/);
-  assert.ok(recovery.includes('archive moves for a missing step 7, even without a phase'));
+  assert.ok(recovery.includes('work-item moves for a missing step 8, even without a phase'));
   assert.ok(recovery.includes('If evidence is missing or conflicting, report the gap and stop before writing.'));
   assert.ok(recovery.includes('Resume only unfinished steps, in order.'));
-  assert.ok(recovery.includes('Never append a second merge-back line or overwrite an archived item.'));
+  assert.ok(recovery.includes('Never append a second merge-back line or overwrite a merged item.'));
   assert.ok(recovery.includes('Never repeat a commit or include unrelated changes.'));
 });
 
@@ -854,6 +854,49 @@ test('merge-back rewrites and deletes in place, so the specs state each rule onc
   assert.ok(constitution.includes('Never reuse the ID of a removed item.'));
   assert.ok(constitution.includes('run `node <workflow-orchestrator>/scripts/check-ids.js <documents root>`'));
   assert.ok(fs.existsSync(path.join(root, 'skills/workflow-orchestrator/scripts/check-ids.js')));
+});
+
+test('memory keeps only entries in force, and every other entry leaves for one archive', () => {
+  const constitution = read(CONSTITUTION);
+  const responsibilities = constitution.split('## 2. ')[1].split('## 3.')[0];
+  const mergeBack = constitution.split('## 6. Merge-back')[1].split('## 7.')[0];
+  const noteKeeper = read('skills/note-keeper/SKILL.md');
+  const orchestrator = read('skills/workflow-orchestrator/SKILL.md');
+
+  // In one real project, about 18% of the memory was tagged as superseded and still read in every session.
+  assert.ok(responsibilities.includes('only what is still in force and what no other state document states'));
+  assert.ok(responsibilities.includes('Do not read `memory/archive.md` by default.'));
+  assert.doesNotMatch(constitution, /State \(append-only\)|Never edit a past entry|\[superseded by/);
+  for (const row of ['**No such entry**', '**Same content**', '**The new entry replaces all of an old one**', '**The new entry replaces a part of an old one**', '**They contradict, and it is unclear which one holds**']) {
+    assert.ok(responsibilities.includes(row), row);
+  }
+  // The copy comes first, so an interruption can repeat an entry but never lose one.
+  const copy = responsibilities.indexOf('1. Append the full original text, unchanged, to `memory/archive.md`.');
+  assert.ok(copy > 0 && copy < responsibilities.indexOf('change the active file.'));
+  assert.ok(responsibilities.includes('If the archive already holds this text, do not add a second copy.'));
+  assert.ok(responsibilities.includes('Never move an archived entry back.'));
+
+  // The cleanup compares with the updated specs, and an unmoved work-item still marks it as unfinished.
+  const order = ['Then set the version lines (below).', '5. Do the memory cleanup below.', '6. Ensure that `work-items/merged/` exists.'].map(step => mergeBack.indexOf(step));
+  assert.ok(order.every((place, index) => place > (order[index - 1] ?? 0)), String(order));
+  assert.ok(mergeBack.includes('Never archive any other entry on your own.'));
+  assert.ok(mergeBack.includes('Add the line `Kept: YYYY-MM-DD` to each entry that the user keeps, and never list it again.'));
+  assert.ok(mergeBack.includes('The memory cleanup leaves no mark when it ends, so check it again.'));
+
+  // The rules have one home, and workflow rules leave the same way as decisions and lessons.
+  assert.ok(noteKeeper.includes('Follow Memory upkeep (constitution §2)'));
+  assert.doesNotMatch(noteKeeper, /Superseded|`Supersedes`/);
+  assert.ok(orchestrator.includes('never `memory/archive.md` by default'));
+  for (const name of ['code-reviewer', 'release-builder']) assert.doesNotMatch(read(`skills/${name}/SKILL.md`), /archive\.md/, name);
+});
+
+test('a finished work-item that is not merged gets a reminder, never an automatic merge-back', () => {
+  const convention = read(CONSTITUTION).split('## 3. ')[1].split('## 4.')[0];
+  assert.ok(convention.includes('read only the frontmatter and the Summary of each other active item'));
+  assert.ok(convention.includes('§6 Self-healing does not cover it, remind the user in the reply'));
+  assert.ok(convention.includes('Ticked tasks do not prove a passing review or verification.'));
+  assert.ok(convention.includes("Never start its merge-back or abandon it without the user's answer."));
+  assert.ok(read('skills/workflow-orchestrator/SKILL.md').includes('each finished work-item that is not merged (§3)'));
 });
 
 test('successive partial releases carry every unshipped item across the latest marker', () => {
@@ -972,7 +1015,7 @@ test('a lasting preference is captured from any stage, and note-keeper finds the
   // Without a pointer, a preference stated mid-build lives only in the current conversation.
   assert.ok(constitution.includes('invoke `note-keeper`, a capture reflex rather than a stage'));
   // note-keeper often fires on its own, so it needs the constitution path, not just "constitution §7".
-  assert.ok(noteKeeper.includes('`../workflow-orchestrator/references/document-system-spec.md` §7'));
+  assert.ok(noteKeeper.includes('`../workflow-orchestrator/references/document-system-spec.md`. Resolve the documents root by its §7.'));
 });
 
 test('startup and review checks keep the rules the rewrite had dropped', () => {
@@ -1663,10 +1706,10 @@ test('merge-back is committed on the work branch, so one git merge carries the c
 
   // The last code commit came before the Completion entry and the merge-back, so the branch the user merged
   // lacked the spec updates, and the working tree stayed dirty.
-  const commitStep = constitution.indexOf("7. If the Plan's `Commit policy` is `branch` or `auto`, commit merge-back on the work-item's branch.");
+  const commitStep = constitution.indexOf("8. If the Plan's `Commit policy` is `branch` or `auto`, commit merge-back on the work-item's branch.");
   assert.ok(commitStep > 0);
   assert.ok(commitStep > constitution.indexOf('6. For a phase work-item'), 'the commit comes last, so it holds the moved work-item');
-  assert.ok(constitution.includes('The commit holds the Completion entry, the changes of steps 1–6, and the moved work-item.'));
+  assert.ok(constitution.includes('The commit holds the Completion entry, the changes of steps 1–7, and the moved work-item.'));
   assert.ok(constitution.includes('apply its **Impact on Architecture** map to update `architecture.md`'));
   // There is nothing to commit when the user commits, when there is no git, or when the documents live elsewhere.
   assert.ok(constitution.includes('Do not commit under `manual` or without a repository.'));
@@ -1687,8 +1730,8 @@ test('one-time architecture and tooling questions explain how to opt in later', 
   assert.ok(rules.includes('Ask me later to add it if you change your mind.'));
   assert.ok(rules.includes('Record the answer in `memory/decisions.md`, and do not ask again automatically.'));
   assert.ok(rules.includes('if the user explicitly asks to create `architecture.md`, run Architecture Baseline Mode without asking again.'));
-  assert.ok(rules.includes('Supersede any recorded refusal through `note-keeper`.'));
-  assert.ok(rules.includes('Honor a later explicit request and supersede a recorded refusal.'));
+  assert.ok(rules.includes('Archive any recorded refusal through `note-keeper`.'));
+  assert.ok(rules.includes('Honor a later explicit request and replace a recorded refusal (constitution §2).'));
   assert.ok(planner.includes('select **Architecture Baseline Mode** without asking again.'));
 });
 

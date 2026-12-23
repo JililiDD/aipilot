@@ -10,7 +10,7 @@ The document system has three layers:
 - Change documents (work-items) carry one bounded change from requirement to merge-back.
 - `CHANGELOG.md` is the append-only history of pointers.
 
-While a change is in flight, it never edits the state documents. Merge-back (§6) does that. A baseline pass (`dev-plan-builder` Architecture Baseline Mode) is not part of a change. It writes `architecture.md` as the system is before the change.
+While a change is in flight, it never edits the state documents, except memory (§2). Merge-back (§6) does that. A baseline pass (`dev-plan-builder` Architecture Baseline Mode) is not part of a change. It writes `architecture.md` as the system is before the change.
 
 ## 2. Document Responsibilities
 
@@ -20,9 +20,10 @@ While a change is in flight, it never edits the state documents. Merge-back (§6
 | `design-spec.md` | State | How it looks and interacts | `design-spec-builder` (0-to-1 Mode); `workflow-orchestrator` (merge-back of Design sections) |
 | `architecture.md` | State | How the system is built: its elements and their relationships, as architecture views (§7) | `dev-plan-builder` (Roadmap Mode for a new product; Architecture Baseline Mode); `workflow-orchestrator` (merge-back of Architecture subsections) |
 | `dev-phase-plan.md` | State | Phase map only: order, dependencies, risks, and testing and code review strategy. It holds no stories or tasks. | `dev-plan-builder` Roadmap Mode. Phase pointers are backfilled as phases start and reach `merged`. |
-| `memory/decisions.md` | State (append-only) | Choices that bind future work-items and are not visible in the state documents ("Redis for caching" yes; "this button is red" no). Entry heading: `## YYYY-MM-DD <title>`. Never edit a past entry. A new choice tags the old one `[superseded by <date entry>]`. | The stage that made the choice: `product-spec-builder`, `design-spec-builder`, `dev-plan-builder`, `dev-builder` |
-| `memory/lessons.md` | State (append-only) | Discovered constraints that bind future work ("vendor API rate-limits at 10/s"). Same entry heading. A new entry supersedes an old one only when the world changes. The new entry says what changed. | Whoever discovers the constraint: `dev-plan-builder`, `dev-builder`. Read-only skills (`code-reviewer`, `release-builder`) note findings for the builder to record. |
+| `memory/decisions.md` | State | Choices that bind future work-items and that no other state document states ("Redis for caching" yes; "this button is red" no). Entry heading: `## YYYY-MM-DD <title>`. | The stage that made the choice: `product-spec-builder`, `design-spec-builder`, `dev-plan-builder`, `dev-builder`; `note-keeper` |
+| `memory/lessons.md` | State | Discovered constraints that bind future work ("vendor API rate-limits at 10/s"). Same entry heading. A new entry replaces an old one only when the world changes. The new entry says what changed. | Whoever discovers the constraint: `dev-plan-builder`, `dev-builder`; `note-keeper`. Read-only skills (`code-reviewer`, `release-builder`) note findings for the builder to record. |
 | `memory/agent-guideline.md` | State | Project-specific workflow overrides. It never holds plugin-wide defaults. | User; `note-keeper` |
+| `memory/archive.md` | History | Memory entries that left the three files above, each with its date and reason. It is never guidance. | Every skill that writes memory; `workflow-orchestrator` (merge-back) |
 | `work-items/*.md` | Change | One bounded change, full lifecycle | Five sections, one owner each (§3) |
 | `work-items/merged/` | Change archive | Merged work-items. They are the detailed history. | `workflow-orchestrator` (merge-back) |
 | `CHANGELOG.md` | History | One line per merge-back (timestamp, summary, work-item filename). One marker per confirmed release (below). | `workflow-orchestrator`; `release-builder` (marker line only) |
@@ -38,9 +39,27 @@ While a change is in flight, it never edits the state documents. Merge-back (§6
 - Leave out one-time checks, such as a migration run, a test task, or proof that removed behavior is gone. They stay in the work-item.
 - Leave out history, such as retired items and notes on what changed.
 
-Memory files are small by design: every skill reads the whole file when it is present.
+**Active memory** is `decisions.md`, `lessons.md`, and `agent-guideline.md`. It holds only what is still in force and what no other state document states. These files are small by design: every skill reads the whole file when it is present. An entry that an older version tagged as superseded is not in force.
 
-**Memory lifecycle is lazy.** A reader treats a missing directory or file as an empty memory category. Reading never creates either one. The skill recording the first entry creates `memory/` and the target file. The new file holds `# Decisions` or `# Lessons` and the first dated entry. `note-keeper` owns the structure of `agent-guideline.md`.
+Do not read `memory/archive.md` by default. Read it only to trace why something was decided, or before you adopt a rejected or replaced approach again.
+
+**Memory upkeep** (every skill that writes memory): before each write, find the active entries on the same matter, in all three files. Compare them with the new entry, and handle the case that applies:
+
+- **No such entry**: write the new entry.
+- **Same content**: do not write.
+- **The new entry replaces all of an old one**: archive the old entry, and write the new one.
+- **The new entry replaces a part of an old one**: archive the old entry, but keep its still-valid part active. Write the new entry.
+- **They contradict, and it is unclear which one holds**: change no memory file, and ask the user. Under a Goal Wrap, do not ask. List both statements in the final report.
+
+**Archive an entry** in this order, so that an interruption can leave a duplicate but never a loss:
+
+1. Append the full original text, unchanged, to `memory/archive.md`. If the archive already holds this text, do not add a second copy.
+2. Below the text, write `Archived: YYYY-MM-DD, from <file>. Reason: <what replaced it, or which document and ID now states it>.`
+3. Only after that write succeeds, change the active file. Add the new entry, if there is one. Then remove the old entry, or cut it to the part that stays.
+
+Never move an archived entry back. To revive one, write a new entry that names the archived entry as its source.
+
+**Memory lifecycle is lazy.** A reader treats a missing directory or file as an empty memory category. Reading never creates either one. The skill recording the first entry creates `memory/` and the target file. The new file holds `# Decisions`, `# Lessons`, or `# Memory Archive`, and its first entry. `note-keeper` owns the structure of `agent-guideline.md`.
 
 **Work-item directories are invariant infrastructure**: before an authorized creation or move, ensure that `work-items/` and `work-items/merged/` exist. Repair a missing directory. Never treat it as a missing project decision.
 
@@ -60,6 +79,10 @@ Memory files are small by design: every skill reads the whole file when it is pr
 4. To derive a new item from a confirmed master spec or roadmap, follow §4. Otherwise, if no active item is plausible, route to `product-spec-builder`.
 
 Never write into a work-item without one of these resolutions. Writing into the wrong change's file is the costliest mistake in this system.
+
+**Other active items**: when the work has a target, read only the frontmatter and the Summary of each other active item. If a rule needs more from them, such as open tasks, review results, or IDs, use a text search.
+
+**Finished but not merged**: an active item can have tasks in its Plan and none of them open. If it is not the target and §6 Self-healing does not cover it, remind the user in the reply. Say in one line that the user can finish its merge-back or abandon it. Ticked tasks do not prove a passing review or verification. Never start its merge-back or abandon it without the user's answer.
 
 **Filename**: `YYYY-MM-DD-HHMM-slug.md` (local time at creation, for example `2026-07-02-1432-cancel-running-jobs.md`). Never rename it. Never use auto-incremented numbers.
 
@@ -133,9 +156,10 @@ After the final code review passes and `dev-builder` records Completion, `workfl
 2. If the Design section has deltas, apply them by its **Impact on Design-Spec** map to update `design-spec.md`.
 3. If the Plan has an Architecture subsection, apply its **Impact on Architecture** map to update `architecture.md`.
 4. Run the consistency check below. Then append one line to `CHANGELOG.md`: the timestamp, a one-sentence summary, and the work-item **filename only**. In the summary, write out every removed ID, such as `AC-7, AC-8`, never a range. If a criterion entered under another number, name both numbers. Never write a directory path, because the file is about to move. Then set the version lines (below).
-5. Ensure that `work-items/merged/` exists. Set the frontmatter to `status: merged`, and move the file there.
-6. For a phase work-item, update the phase status in `dev-phase-plan.md`.
-7. If the Plan's `Commit policy` is `branch` or `auto`, commit merge-back on the work-item's branch. The commit holds the Completion entry, the changes of steps 1–6, and the moved work-item. Its message names the work-item slug and "merge-back". Do not commit under `manual` or without a repository. Do not commit when the documents root is outside the project's repository.
+5. Do the memory cleanup below.
+6. Ensure that `work-items/merged/` exists. Set the frontmatter to `status: merged`, and move the file there.
+7. For a phase work-item, update the phase status in `dev-phase-plan.md`.
+8. If the Plan's `Commit policy` is `branch` or `auto`, commit merge-back on the work-item's branch. The commit holds the Completion entry, the changes of steps 1–7, and the moved work-item. Its message names the work-item slug and "merge-back". Do not commit under `manual` or without a repository. Do not commit when the documents root is outside the project's repository.
 
 **Impact map entries** (both specs): the map's writer searches the whole spec for what the change makes false. This includes the overview, Out of Scope, and Assumptions. Each entry has one of these forms. For text without an ID, name the statement instead:
 
@@ -162,6 +186,18 @@ A work-item criterion or design delta without an entry stays in the work-item, u
 
 If the work-item clearly settles a contradiction, fix it by the rules above. Otherwise, leave the text, continue, and report both statements to the user. Report unrelated old problems and affected active work-items, but never edit them.
 
+**Memory cleanup**: check each active memory entry that this work-item wrote, and each older one that its change affects. Compare it with the updated state documents:
+
+- The state documents state its conclusion and all its constraints, or none of it holds any longer: archive it (§2).
+- Only a part still holds and is not stated there: archive it, but keep that part active.
+- All of it still holds and is not stated there: leave it alone.
+
+Also archive, without asking, each entry already tagged as fully superseded. In `agent-guideline.md`, archive each rule under `## Superseded Overrides`, and then remove that heading.
+
+Never archive any other entry on your own. If one looks fully stated in the state documents, list it in the stage report. Ask the user once which of the listed entries to archive, but do not hold up merge-back for the answer. Add the line `Kept: YYYY-MM-DD` to each entry that the user keeps, and never list it again.
+
+Name every entry that moved in one line of the stage report.
+
 **Version line**: each spec that this merge-back changed gets a new version, if it has a version line. Changes from before an interruption count too. The new number is the old one with its last part raised by one.
 
 First, name the new number in the `CHANGELOG.md` line, such as `product-spec 1.61`. Only then, set the version line to that number and the date of the `CHANGELOG.md` line. Remove any other text from the version line.
@@ -173,13 +209,13 @@ If a work-item is still in the top level, its merge-back is unfinished. Until th
 **Self-healing**: before routing, check for interrupted merge-back by exact work-item filename. In read-only scope (§7), report gaps without repairing them. Check these cases:
 
 - In the top level of `work-items/`, check for a passed final code review with or without a matching `CHANGELOG.md` entry. A merge-back line or `status: merged` on a top-level item also signals an interruption.
-- After the move, check `work-items/merged/` against phase pointers not yet marked `merged`. For in-repo documents, check staged, unstaged and untracked archive moves for a missing step 7, even without a phase.
+- After the move, check `work-items/merged/` against phase pointers not yet marked `merged`. For in-repo documents, check staged, unstaged and untracked work-item moves for a missing step 8, even without a phase.
 
-Require a passing final review of the current work and its Completion entry. A story review alone never qualifies. If evidence is missing or conflicting, report the gap and stop before writing. This includes duplicate entries or copies in both directories.
+Require a passing final review of the current work and its Completion entry. A story review alone never qualifies. If evidence is missing or conflicting, report the gap and stop before writing. This includes duplicate `CHANGELOG.md` lines or copies in both directories.
 
-Before recovery, verify the applicable steps against the current documents. For step 7, first check whether the recorded policy and repository allow a commit. If so, verify the work branch, git history and pending diff. If the branch, changes or authority are uncertain, stop and report them. Never repeat a commit or include unrelated changes.
+Before recovery, verify the applicable steps against the current documents. For step 8, first check whether the recorded policy and repository allow a commit. If so, verify the work branch, git history and pending diff. If the branch, changes or authority are uncertain, stop and report them. Never repeat a commit or include unrelated changes.
 
-Resume only unfinished steps, in order. Apply only missing deltas from the impact maps, as Applying an entry says. If later edits conflict, stop rather than overwrite them. Never append a second merge-back line or overwrite an archived item. For step 6, update only the matching phase.
+Resume only unfinished steps, in order. The memory cleanup leaves no mark when it ends, so check it again. Apply only missing deltas from the impact maps, as Applying an entry says. If later edits conflict, stop rather than overwrite them. Never append a second merge-back line or overwrite a merged item. For step 7, update only the matching phase.
 
 ## 7. Shared Conventions
 
@@ -330,4 +366,5 @@ Every skill uses these words with one meaning only.
 - **code review**: `code-reviewer` checks the code. **browser review**: the user annotates a rendered document or prototype in the review runtime; a **review offer** is the §8 offer of one. **self-review**: the builder checks its own diff. A bare "review" appears only where a file means one kind throughout: code review in `dev-builder` and `code-reviewer`, browser review in `review-runtime.md`.
 - **stage report**: what a stage reports at its end (§8). **stop report**: `dev-builder`'s report at a unit's stop. **completion report**: `dev-builder`'s report when a work-item's build is done. **final report**: the report that ends a Goal Wrap.
 - **architecture view**: one diagram of the system's architecture: a Container or Component view (§7 Architecture views). `architecture.md` holds the current views. A Plan's Architecture subsection holds the views that its change alters.
+- **archive** a memory entry: move it to `memory/archive.md` in the order of §2. A finished work-item is merged, never archived.
 - **merge-back**: the §6 bookkeeping that folds a finished work-item into the state documents. **merged**: the status of a work-item or phase after its merge-back. Merging a branch is always written as **git merge**.

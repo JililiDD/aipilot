@@ -58,14 +58,13 @@ Do not persist an ordinary correction. Do not infer a permanent rule from one in
 
 ## Action
 
-1. Resolve the documents root by the rules in the constitution, `../workflow-orchestrator/references/document-system-spec.md` §7. If the documents root does not exist, there is nothing to append to. In that case, say so briefly and stop.
+1. Read the constitution, `../workflow-orchestrator/references/document-system-spec.md`. Resolve the documents root by its §7. If the documents root does not exist, there is nothing to append to. In that case, say so briefly and stop.
 2. Classify the memory. For a workflow preference, resolve the persistence intent with the rules above.
-3. If the target file exists under `memory/`, read it before writing. An absent file is an empty category (constitution §2). If the same active rule or note already exists, do not duplicate it. If a proposed workflow rule conflicts with an existing rule or weakens it, show the conflict. Get the user's explicit confirmation before you replace the existing rule.
-4. For `memory/decisions.md` and `memory/lessons.md`, append one dated entry with the heading `## YYYY-MM-DD <title>`. When the target is absent, create `memory/` and the file with `# Decisions` or `# Lessons` followed by the first dated entry. Never rewrite history. Supersede old entries as constitution §2 describes.
+3. Read the active memory files before writing. An absent file is an empty category (constitution §2). Follow Memory upkeep (constitution §2) to compare, write, and archive. If a proposed workflow rule conflicts with an existing rule or weakens it, show the conflict. Get the user's explicit confirmation before you replace the existing rule.
+4. For `memory/decisions.md` and `memory/lessons.md`, append one dated entry with the heading `## YYYY-MM-DD <title>`. When the target is absent, create `memory/` and the file with `# Decisions` or `# Lessons` followed by the first dated entry.
 5. For `memory/agent-guideline.md`, create `memory/` and the file if absent. Give the new file these headings:
    - `# Agent Guidelines`
    - `## Active Workflow Overrides`
-   - `## Superseded Overrides`
 
-   Place the first rule under the active section. Keep current rules under `## Active Workflow Overrides`. Give each rule a short heading plus the `Added`, `Scope`, `Rule`, and `Supersedes` fields. Move a replaced rule under `## Superseded Overrides`. Do not leave conflicting rules active.
-6. Say in one line what you recorded and where. Then continue the conversation as normal.
+   Place each rule under `## Active Workflow Overrides`. Give it a short heading plus the `Added`, `Scope`, and `Rule` fields. Do not leave conflicting rules active.
+6. Say in one line what you recorded or archived, and where. Then continue the conversation as normal.

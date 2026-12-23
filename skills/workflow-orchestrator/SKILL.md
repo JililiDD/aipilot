@@ -22,10 +22,9 @@ Do these steps in every session:
 5. Finish any interrupted merge-back (§6) before routing.
 6. Read the following:
    - the state documents;
-   - memory;
-   - the active work-items;
-   - `BACKLOG.md` when deferred items may shape the next step;
-   - `memory/agent-guideline.md`.
+   - active memory (§2), never `memory/archive.md` by default;
+   - the target work-item, and the other active work-items only as far as §3 allows;
+   - `BACKLOG.md` when deferred items may shape the next step.
 7. Apply the project overrides in `memory/agent-guideline.md` to everything below.
 
 ## Route
@@ -87,7 +86,8 @@ Never skip any of these:
 
 Report these items briefly:
 - the current stage and the stages completed in this run;
-- any merge-back: the spec sections updated, the CHANGELOG line, the work-item moved, and the phase status. Add each unsettled contradiction and each affected active work-item (§6);
+- any merge-back: the spec sections updated, the CHANGELOG line, the memory entries moved, the work-item moved, and the phase status. Add each unsettled contradiction and each affected active work-item (§6);
+- each finished work-item that is not merged (§3);
 - blocking questions;
 - the documents updated;
 - the next stage and why it is unblocked.
@@ -104,7 +104,7 @@ When a Goal Wrap ends, finished or stopped, its final report also lists:
 - every approach choice that would otherwise have been asked;
 - every simpler candidate that only the scope gate dropped;
 - every Approach Challenge and its ruling;
-- every contradiction that a merge-back left unsettled;
+- every contradiction that a merge-back or a memory write left unsettled;
 - every bug found in passing.
 
 For each bug in the final report, ask whether to start it now, add it to `BACKLOG.md`, or leave it.
