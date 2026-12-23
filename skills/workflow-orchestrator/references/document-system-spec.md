@@ -196,7 +196,7 @@ Also archive, without asking, each entry already tagged as fully superseded. In 
 
 At merge-back, never archive any other entry on your own. If one looks fully stated in the state documents, list it in the stage report. Ask the user once which of the listed entries to archive, but do not hold up merge-back for the answer. Add the line `Kept: YYYY-MM-DD` to each entry that the user keeps, and never list it again.
 
-Name every entry that moved in one line of the stage report.
+Name every entry that moved on one line of the stage report, never as a list.
 
 **Version line**: each spec that this merge-back changed gets a new version, if it has a version line. Changes from before an interruption count too. The new number is the old one with its last part raised by one.
 

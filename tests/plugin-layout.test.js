@@ -882,6 +882,8 @@ test('memory keeps only entries in force, and every other entry leaves for one a
   assert.ok(mergeBack.includes('At merge-back, never archive any other entry on your own.'));
   assert.ok(mergeBack.includes('Add the line `Kept: YYYY-MM-DD` to each entry that the user keeps, and never list it again.'));
   assert.ok(mergeBack.includes('The memory cleanup leaves no mark when it ends, so check it again.'));
+  // In a trial run, the agent spread the moved entries over a nested list.
+  assert.ok(mergeBack.includes('Name every entry that moved on one line of the stage report, never as a list.'));
 
   // The rules have one home, and workflow rules leave the same way as decisions and lessons.
   assert.ok(noteKeeper.includes('Follow Memory upkeep (constitution §2)'));
