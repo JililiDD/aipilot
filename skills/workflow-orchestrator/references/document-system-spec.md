@@ -132,7 +132,7 @@ After the final code review passes and `dev-builder` records Completion, `workfl
 1. If the Requirement has an **Impact on Product-Spec** map, apply it to update `product-spec.md`. Write only the state-level outcome, with no interview detail. Without the map, leave `product-spec.md` unchanged in this step.
 2. If the Design section has deltas, apply them by its **Impact on Design-Spec** map to update `design-spec.md`.
 3. If the Plan has an Architecture subsection, apply its **Impact on Architecture** map to update `architecture.md`.
-4. Run the consistency check below. Then append one line to `CHANGELOG.md`: the timestamp, a one-sentence summary, and the work-item **filename only**. In the summary, name each removed ID. If a criterion entered under another number, name both numbers. Never write a directory path, because the file is about to move.
+4. Run the consistency check below. Then append one line to `CHANGELOG.md`: the timestamp, a one-sentence summary, and the work-item **filename only**. In the summary, write out every removed ID, such as `AC-7, AC-8`, never a range. If a criterion entered under another number, name both numbers. Never write a directory path, because the file is about to move. Then set the version lines (below).
 5. Ensure that `work-items/merged/` exists. Set the frontmatter to `status: merged`, and move the file there.
 6. For a phase work-item, update the phase status in `dev-phase-plan.md`.
 7. If the Plan's `Commit policy` is `branch` or `auto`, commit merge-back on the work-item's branch. The commit holds the Completion entry, the changes of steps 1–6, and the moved work-item. Its message names the work-item slug and "merge-back". Do not commit under `manual` or without a repository. Do not commit when the documents root is outside the project's repository.
@@ -143,7 +143,7 @@ After the final code review passes and `dev-builder` records Completion, `workfl
 - `Rewrite <ID> in <section>: <old behavior> → <new behavior>`;
 - `Remove <ID> from <section>: <old behavior>`.
 
-A work-item criterion without an entry stays in the work-item. If another active work-item's map names the same ID, say so in the stage report.
+A work-item criterion or design delta without an entry stays in the work-item, unless the consistency check below needs it for a fix. If another active work-item's map names the same ID, say so in the stage report.
 
 **Applying an entry**: change only content that this change affects, and follow Spec content (§2).
 
@@ -161,6 +161,12 @@ A work-item criterion without an entry stays in the work-item. If another active
 3. Search the other active work-items for each ID that this merge-back rewrote or removed.
 
 If the work-item clearly settles a contradiction, fix it by the rules above. Otherwise, leave the text, continue, and report both statements to the user. Report unrelated old problems and affected active work-items, but never edit them.
+
+**Version line**: each spec that this merge-back changed gets a new version, if it has a version line. Changes from before an interruption count too. The new number is the old one with its last part raised by one.
+
+First, name the new number in the `CHANGELOG.md` line, such as `product-spec 1.61`. Only then, set the version line to that number and the date of the `CHANGELOG.md` line. Remove any other text from the version line.
+
+If the `CHANGELOG.md` line already exists when you resume, set the version line to the number that it names. Do not raise it again. If it names none, leave the version line unchanged.
 
 If a work-item is still in the top level, its merge-back is unfinished. Until then, the work-item is the authoritative source for its change. The state documents lag behind it by design. This lag is never a staleness defect.
 
@@ -197,7 +203,7 @@ Resume only unfinished steps, in order. Apply only missing deltas from the impac
 
   Depth scales with the complexity of the change. Do not repeat anything across sections. Omit untouched template sections. Code, commands, and quoted output are exempt from these rules. Comments and commit messages are not exempt. `engineering-rules.md` Code text covers them.
 
-  After you write or change a project document, run `node <workflow-orchestrator>/scripts/check-writing.js <doc.md>`. `<workflow-orchestrator>` is the `workflow-orchestrator` skill directory. The check reports each sentence over its word limit, and each `AC-n` or `D-n` outside the EARS forms. Fix each reported line that you wrote or changed, and run the check again. If a reported line is quoted text, keep it and name it in the stage report.
+  After you write or change a project document, run `node <workflow-orchestrator>/scripts/check-writing.js <doc.md>`. `<workflow-orchestrator>` is the `workflow-orchestrator` skill directory. The check reports each sentence over its word limit, and each `AC-n` or `D-n` outside the EARS forms. Fix each reported line that you wrote or changed, and run the check again. At merge-back, fix only the sentences that this change writes, and leave the rest of the line. If a reported line is quoted text, keep it and name it in the stage report.
 - **Diagrams (all project documents)**: draw every diagram as a Mermaid flowchart, never as ASCII art. In the Quick Overview, every code block is a Mermaid block. The review page draws Mermaid. Write only this safe subset, which parses everywhere and stays readable:
   - every diagram starts with `flowchart TD`, so that long code names stack top-down;
   - subgraphs, such as Before and After tracks, stack top-down too. Each `subgraph ID["title"]` has `direction TB` as its first line and closes with `end`. Subgraphs do not nest;

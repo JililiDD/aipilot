@@ -11,11 +11,11 @@ Versioning.
 
 ### Changed
 
-- **Merge-back keeps the specs current instead of growing them.** It rewrites a changed criterion in place under its ID, and deletes removed behavior without a retired entry. Then it checks the state documents for statements that the change made false, including Out of Scope and Assumptions. It fixes what the work-item settles and reports the rest. Unrelated old text stays untouched.
+- **Merge-back keeps the specs current instead of growing them.** It rewrites a changed criterion in place under its ID, and deletes removed behavior without a retired entry. Then it checks the state documents for statements that the change made false, including Out of Scope and Assumptions. It fixes what the work-item settles and reports the rest. Unrelated old text stays untouched, also when the writing check reports it.
 - `product-spec.md` and `design-spec.md` state each rule once. Checkable behavior is a criterion, and the body does not repeat it. One-time checks stay in the work-item.
 - Impact maps name each criterion or statement that a change adds, rewrites, or removes. The final code review notes gaps in them. Active work-items with older maps still work.
 - A Goal Wrap also stops when an Impact map entry conflicts with another change to the same behavior.
-- The master product spec carries only its version and date. `CHANGELOG.md` and the merged work-items hold the history.
+- The version line of a spec holds only its number and date. Merge-back raises the number, names it in the `CHANGELOG.md` line, and removes an old description from the version line. `CHANGELOG.md` and the merged work-items hold the history.
 
 ## [2.12.1] - 2026-12-22
 

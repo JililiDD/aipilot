@@ -56,10 +56,24 @@ test('an ID that one spec defines twice is reported, and a citation is not a def
   assert.match(result.stdout, /1 duplicate ID\(s\)/);
 });
 
-test('dates and longer codes are not criterion IDs', () => {
-  const result = check({ 'product-spec.md': 'See D-2026-01-02 and card-D-88 and AC-5x.\n' });
+test('the end of an ID range counts as used, however the range is written', () => {
+  for (const range of ['R-221–224', 'R-221—224', 'R-221-224', 'R-221-R-224', 'R-221–R-224', 'R-221 through R-224', '`R-221`–`R-224`', 'R-221, R-224']) {
+    const result = check({ 'CHANGELOG.md': `2026-01-02T10:00:00 Removed the reminder (${range}). 2026-01-01-1000-remove-reminder.md\n` });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /\bR-225$/m, range);
+  }
+});
+
+test('dates, sizes, and longer codes are not criterion IDs', () => {
+  const result = check({ 'product-spec.md': 'See D-2026-01-02, D-2026-01, card-D-88, card-D-88-99, and AC-5x.\n' });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /next unused: AC-1, D-1$/m);
+});
+
+test('a number after an ID is a range end only when it is joined to the ID and higher', () => {
+  const result = check({ 'product-spec.md': 'D-4 — 44 px. D-4–44px. D-4 to 50 games. D-4–2. AC-3–D-90x.\n' });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /next unused: AC-4, D-5$/m);
 });
 
 test('a missing directory and a missing argument fail', () => {

@@ -840,6 +840,16 @@ test('merge-back rewrites and deletes in place, so the specs state each rule onc
   // An interrupted merge-back runs the same steps again, so an entry must be safe to repeat.
   assert.ok(mergeBack.includes("If the spec already holds the entry's result, even under another number, skip the entry."));
   assert.ok(mergeBack.includes('Apply only missing deltas from the impact maps, as Applying an entry says.'));
+  // A range such as "AC-7–9" hides the IDs between its ends from a reader and from a search.
+  assert.ok(mergeBack.includes('write out every removed ID, such as `AC-7, AC-8`, never a range'));
+  // One of six trial merge-backs raised the version, and it wrote a description there. The CHANGELOG line
+  // holds the new number first, so a resumed merge-back sets the same number instead of raising it twice.
+  assert.ok(mergeBack.includes('First, name the new number in the `CHANGELOG.md` line, such as `product-spec 1.61`.'));
+  assert.ok(mergeBack.includes('Remove any other text from the version line.'));
+  assert.ok(mergeBack.includes('set the version line to the number that it names. Do not raise it again.'));
+  // An old criterion is one long line, so "fix each line you changed" made agents reword unrelated sentences.
+  assert.ok(constitution.includes('At merge-back, fix only the sentences that this change writes, and leave the rest of the line.'));
+  assert.ok(mergeBack.includes('A work-item criterion or design delta without an entry stays in the work-item'));
   // The removed ID is no longer in the spec, so the next number comes from the whole documents root.
   assert.ok(constitution.includes('Never reuse the ID of a removed item.'));
   assert.ok(constitution.includes('run `node <workflow-orchestrator>/scripts/check-ids.js <documents root>`'));

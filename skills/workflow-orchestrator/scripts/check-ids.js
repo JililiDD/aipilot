@@ -16,6 +16,8 @@ if (!documentsRoot || process.argv.length > 3) {
 
 const SPECS = ['product-spec.md', 'design-spec.md'];
 const CRITERION_ID = /(?<![A-Za-z0-9-])(AC|R|D)-(\d+)(?![A-Za-z0-9-])/g;
+// The end of a range counts too: "D-4–9", "D-4-9", and "D-4-D-9". A date such as D-2026-01-02 is neither an ID nor a range.
+const ID_RANGE = /(?<![A-Za-z0-9-])(AC|R|D)-(\d+)[–—-](?:\1-)?(\d+)(?![A-Za-z0-9-])/g;
 // A definition is a list item that opens with its bold ID, such as "- **D-4 (Concept Anchor):** ...".
 const DEFINITION = /^\s*[-*+]\s+\*\*([A-Z]+-\d+)(?:\s*\([^*]*\))?:?\*\*/;
 
@@ -28,11 +30,17 @@ function markdownFiles(directory) {
 }
 
 const highest = { AC: 0, D: 0 };
+function countAsUsed(prefix, number) {
+  highest[prefix] = Math.max(highest[prefix] || 0, Number(number));
+}
+
 let duplicateCount = 0;
 try {
   for (const file of markdownFiles(documentsRoot)) {
-    for (const [, prefix, number] of fs.readFileSync(file, 'utf8').matchAll(CRITERION_ID)) {
-      highest[prefix] = Math.max(highest[prefix] || 0, Number(number));
+    const content = fs.readFileSync(file, 'utf8');
+    for (const [, prefix, number] of content.matchAll(CRITERION_ID)) countAsUsed(prefix, number);
+    for (const [, prefix, start, end] of content.matchAll(ID_RANGE)) {
+      if (Number(end) > Number(start)) countAsUsed(prefix, end);
     }
   }
   for (const spec of SPECS) {

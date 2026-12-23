@@ -173,9 +173,9 @@ Item format, numbering, and ID stability for the lists below follow constitution
 
 **Highest-risk decisions**: highlight the 2–3 highest-risk decisions in the stage report. These are typically the decisions made fastest, or the ones adopted from your suggestions. The stage report states decisions already made. If a decision still needs the user, ask about it before writing (constitution §7), never in the stage report.
 
-**Versioning**: stamp a work-item's Requirement with these two sentences, as written: "Version <n>, <date>. Each later version states what changed and why." Stamp the master spec with only the first sentence, because it holds no history.
+**Versioning**: stamp a work-item's Requirement with these two sentences, as written: "Version <n>, <date>. Each later version states what changed and why." Stamp the master spec with only the first sentence, because it holds no history. Merge-back raises that version later (constitution §6).
 
-When you write the master spec directly (New Product or core re-scoping), also append a one-line entry to `docs/aipilot/CHANGELOG.md`. Name each removed ID in it. For a work-item, merge-back writes that line later. Do not claim that the spec is frozen. Enforcement belongs to version control.
+When you write the master spec directly (New Product or core re-scoping), also append a one-line entry to `docs/aipilot/CHANGELOG.md`. Write out every removed ID in it, never a range. For a work-item, merge-back writes that line later. Do not claim that the spec is frozen. Enforcement belongs to version control.
 
 When a spec decision meets the bar in constitution §2, record it as §2 describes.
 
