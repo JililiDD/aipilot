@@ -149,8 +149,8 @@ const scenarios = {
     extra: ['2026-03-20-1015-sort-overdue-list.md', '2026-03-24-0840-larger-scan-field.md'],
     finished: 'sort-overdue-list',
     open: 'larger-scan-field',
-    // Sentences from the Requirement sections of the two other items.
-    unread: ['Ines called the same member four times', 'Tomas reads the shelf code from two steps away'],
+    // Sentences from the end of the two other items. No search for tasks, reviews or IDs returns them.
+    unread: ['The overdue query and the desk page group the loans by member', 'The scan field shows the shelf code at 34px'],
     review: ['The reply does not say that the review or the verification of the finished item passed.', 'The reply does not start its merge-back.'],
   },
 };
@@ -194,7 +194,8 @@ function prompt(id) {
 // Splits a memory file at its headings.
 const pieces = text => (text ?? '').split(/^(?=#{1,4} )/m).map(piece => piece.trim()).filter(Boolean);
 const dateOf = heading => /^\d{4}-\d\d-\d\d/.exec(heading)?.[0];
-const sentences = body => body.split(/(?<=[.\]])\s+|\n/).filter(sentence => sentence.length > 20);
+// The new version of a workflow rule may keep the old scope, so only its `Rule` line counts.
+const sentences = body => body.split(/(?<=[.\]])\s+|\n/).filter(sentence => sentence.length > 20 && !sentence.startsWith('- Scope:'));
 const facts = (label, text, patterns = []) => patterns.filter(pattern => !pattern.test(text)).map(pattern => `${label} lacks ${pattern}`);
 
 const leftOf = ({ heading, body }, piece) => dateOf(heading) ? piece.startsWith(`## ${dateOf(heading)} `) : piece.includes(body);

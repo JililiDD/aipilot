@@ -893,6 +893,8 @@ test('memory keeps only entries in force, and every other entry leaves for one a
 test('a finished work-item that is not merged gets a reminder, never an automatic merge-back', () => {
   const convention = read(CONSTITUTION).split('## 3. ')[1].split('## 4.')[0];
   assert.ok(convention.includes('read only the frontmatter and the Summary of each other active item'));
+  // In a trial run, the agent searched the other items and then still read them to the end.
+  assert.ok(convention.includes('Never open the rest of the file.'));
   assert.ok(convention.includes('§6 Self-healing does not cover it, remind the user in the reply'));
   assert.ok(convention.includes('Ticked tasks do not prove a passing review or verification.'));
   assert.ok(convention.includes("Never start its merge-back or abandon it without the user's answer."));

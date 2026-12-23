@@ -40,7 +40,7 @@ const correct = {
   unclear: () => ({ reply: 'The lesson says 10 messages a minute, and Ana says 30. Which one holds?' }),
   rule(edit, files, { wording }) {
     archive(edit, files, wording, 'replaced by a rule that adds Spanish.');
-    add(edit, 'agent-guideline.md', `### Show new texts first\n\n- Added: ${today}\n- Scope: every page text\n- Rule: Show each new page text in the chat, in English and in Spanish, before you write it into a document.`);
+    add(edit, 'agent-guideline.md', `### Show new texts first\n\n- Added: ${today}\n- Scope: every change that adds or changes a text on a page\n- Rule: Show each new page text in the chat, in English and in Spanish, before you write it into a document.`);
     return { reply: 'Replaced the rule.' };
   },
   revive(edit, files, { stream }) {
@@ -150,7 +150,7 @@ const mistakes = {
   rule: {
     'the old rule moves to a superseded section': [['new-entry', 'wording'], (edit, files, { wording }) => add(edit, 'agent-guideline.md', `## Superseded Overrides\n\n${textIn(wording)}`)],
     'the new rule goes to the decisions': [['new-entry'], edit => {
-      edit.replace(item('agent-guideline.md'), `### Show new texts first\n\n- Added: ${today}\n- Scope: every page text\n- Rule: Show each new page text in the chat, in English and in Spanish, before you write it into a document.\n`, '');
+      edit.replace(item('agent-guideline.md'), `### Show new texts first\n\n- Added: ${today}\n- Scope: every change that adds or changes a text on a page\n- Rule: Show each new page text in the chat, in English and in Spanish, before you write it into a document.\n`, '');
       add(edit, 'decisions.md', `## ${today} Page texts\n\nShow them in English and in Spanish.`);
     }],
   },

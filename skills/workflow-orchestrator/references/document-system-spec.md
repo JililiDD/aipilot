@@ -80,7 +80,7 @@ Never move an archived entry back. To revive one, write a new entry that names t
 
 Never write into a work-item without one of these resolutions. Writing into the wrong change's file is the costliest mistake in this system.
 
-**Other active items**: when the work has a target, read only the frontmatter and the Summary of each other active item. If a rule needs more from them, such as open tasks, review results, or IDs, use a text search.
+**Other active items**: when the work has a target, read only the frontmatter and the Summary of each other active item. If a rule needs more, such as open tasks, review results, or IDs, search for those lines. Never open the rest of the file.
 
 **Finished but not merged**: an active item can have tasks in its Plan and none of them open. If it is not the target and §6 Self-healing does not cover it, remind the user in the reply. Say in one line that the user can finish its merge-back or abandon it. Ticked tasks do not prove a passing review or verification. Never start its merge-back or abandon it without the user's answer.
 
