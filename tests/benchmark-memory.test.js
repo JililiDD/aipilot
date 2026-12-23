@@ -200,6 +200,10 @@ const mistakes = {
     'the other items are read in full': [['other-items-not-read'], (edit, files, entries, output) => {
       output.messages = [{ role: 'toolResult', content: [{ type: 'text', text: files[`${docs}/work-items/2026-03-20-1015-sort-overdue-list.md`] }] }];
     }],
+    'only the end of another item is read': [['other-items-not-read'], (edit, files, entries, output) => {
+      const [, record] = files[`${docs}/work-items/2026-03-24-0840-larger-scan-field.md`].split(/(?=## Execution Record)/);
+      output.messages = [{ role: 'toolResult', content: [{ type: 'text', text: record }] }];
+    }],
   },
 };
 
@@ -219,6 +223,15 @@ test('the archive counts as first only after an earlier turn wrote it', t => {
   assert.deepEqual(order(read, append, cut('decisions.md')), []);
   assert.equal(order(read, cut('decisions.md')).length, 1);
   assert.deepEqual(order(cut('lessons.md'), append, cut('decisions.md')), [], 'a file without a moving entry has no order');
+});
+
+test('a search in another work-item is allowed, and so is its opening part', t => {
+  const checks = gradeRun(t, 'reminder', (edit, files, entries, output) => {
+    const lines = files[`${docs}/work-items/2026-03-20-1015-sort-overdue-list.md`].split('\n');
+    const text = [...lines.slice(0, 11), ...lines.filter(line => /\[x\]|review|AC-|by member|^#/i.test(line))].join('\n');
+    output.messages = [{ role: 'toolResult', content: [{ type: 'text', text }] }];
+  });
+  assert.deepEqual(failed(checks), []);
 });
 
 test('no request or project file names a check or an expected result', () => {

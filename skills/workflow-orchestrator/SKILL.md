@@ -23,7 +23,7 @@ Do these steps in every session:
 6. Read the following:
    - the state documents;
    - active memory (§2), never `memory/archive.md` by default;
-   - the target work-item, and the other active work-items only as far as §3 allows;
+   - the target work-item in full, but only the frontmatter and the Summary of each other active item (§3);
    - `BACKLOG.md` when deferred items may shape the next step.
 7. Apply the project overrides in `memory/agent-guideline.md` to everything below.
 

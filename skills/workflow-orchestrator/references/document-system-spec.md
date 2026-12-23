@@ -80,7 +80,7 @@ Never move an archived entry back. To revive one, write a new entry that names t
 
 Never write into a work-item without one of these resolutions. Writing into the wrong change's file is the costliest mistake in this system.
 
-**Other active items**: when the work has a target, read only the frontmatter and the Summary of each other active item. If a rule needs more, search for the matching lines only, such as `- [ ]`, `review`, `Completion`, or an ID. Never print a section or the rest of the file. Only an item whose interrupted merge-back you finish (§6) becomes a target itself.
+**Other active items**: when the work has a target, read only the frontmatter and the Summary of each other active item. If a rule needs more, search for the matching lines only, such as `- [ ]`, `review`, `Completion`, or an ID. Never print a section or the rest of the file, not even to check for an overlap. Only an item whose interrupted merge-back you finish (§6) becomes a target itself.
 
 **Finished but not merged**: an active item can have tasks in its Plan and none of them open. If it is not the target and §6 Self-healing does not cover it, remind the user in the reply. Say in one line that the user can finish its merge-back or abandon it. Ticked tasks do not prove a passing review or verification. Never start its merge-back or abandon it without the user's answer.
 

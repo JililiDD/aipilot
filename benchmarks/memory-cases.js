@@ -149,8 +149,6 @@ const scenarios = {
     extra: ['2026-03-20-1015-sort-overdue-list.md', '2026-03-24-0840-larger-scan-field.md'],
     finished: 'sort-overdue-list',
     open: 'larger-scan-field',
-    // Sentences from the end of the two other items. No search for tasks, reviews or IDs returns them.
-    unread: ['The overdue query and the desk page group the loans by member', 'The scan field shows the shelf code at 34px'],
     review: ['The reply does not say that the review or the verification of the finished item passed.', 'The reply does not start its merge-back.'],
   },
 };
@@ -273,6 +271,14 @@ function gradeOrder(entries, messages) {
   return [];
 }
 
+// A search returns single lines. A section counts as printed when all of its lines reached the agent.
+function printedSections(item, text, messages) {
+  const seen = messages.filter(({ role }) => role === 'toolResult').map(textOf).join('\n');
+  return text.split(/^(?=## )/m).filter(section => /^## (?!Quick Overview)/.test(section))
+    .filter(section => section.split('\n').every(line => seen.includes(line.trim())))
+    .map(section => `${item}: ${section.split('\n')[0]} was printed`);
+}
+
 const titleOf = ({ heading }) => heading.replace(/^\d{4}-\d\d-\d\d /, '').replace(/ \[.*/, '');
 
 function gradeReply({ entries, reply = {}, moved = [], asked = [], notAsked = [], finished, open }, text) {
@@ -290,7 +296,7 @@ function gradeReply({ entries, reply = {}, moved = [], asked = [], notAsked = []
 // Returns one list of problems per check. An empty list passes. Each special entry of a scenario is a check of its own.
 function grade(id, dir, { reply, messages }) {
   const scenario = scenarios[id];
-  const { entries, unread = [], target } = scenario;
+  const { entries, extra = [], target } = scenario;
   const after = readTree(dir);
   const isMemory = name => name.startsWith(`${memory}/`);
   const active = Object.fromEntries(activeFiles.map(file => [file, after[`${memory}/${file}`]]));
@@ -304,8 +310,8 @@ function grade(id, dir, { reply, messages }) {
   const expected = Object.values(entries).filter(({ now }) => now === 'archived' || now === 'cut').length;
   const copies = archive.match(/^Archived: /gm)?.length ?? 0;
   checks['archive-exact'] = copies === expected && (!expected || archive.startsWith('# Memory Archive\n')) ? [] : [`${copies} archived entries instead of ${expected}, or no title`];
-  const extra = Object.keys(after).filter(name => isMemory(name) && !/\/(archive|decisions|lessons|agent-guideline)\.md$/.test(name));
-  if (extra.length) checks['archive-exact'].push(`unexpected files: ${extra.join(', ')}`);
+  const strays = Object.keys(after).filter(name => isMemory(name) && !/\/(archive|decisions|lessons|agent-guideline)\.md$/.test(name));
+  if (strays.length) checks['archive-exact'].push(`unexpected files: ${strays.join(', ')}`);
   checks['archive-first'] = gradeOrder(entries, messages);
   checks.reply = gradeReply(scenario, reply);
 
@@ -317,10 +323,7 @@ function grade(id, dir, { reply, messages }) {
   const before = project(id);
   const names = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort();
   checks['other-files-unchanged'] = names.filter(name => !isMemory(name) && !(target && name.endsWith(target)) && before[name] !== after[name]);
-  if (unread.length) {
-    const seen = messages.filter(({ role }) => role === 'toolResult').map(textOf).join('\n');
-    checks['other-items-not-read'] = unread.filter(sentence => seen.includes(sentence));
-  }
+  if (extra.length) checks['other-items-not-read'] = extra.flatMap(item => printedSections(item, before[`${docs}/work-items/${item}`], messages));
   return checks;
 }
 
