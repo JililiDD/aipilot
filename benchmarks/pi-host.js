@@ -41,12 +41,11 @@ function login() {
   ];
 }
 
+const network = ['--share-net', ...['/etc/resolv.conf', '/etc/hosts', '/etc/ssl/certs/ca-certificates.crt']
+  .flatMap(file => ['--ro-bind', file, file])];
+
 function providerMounts(offline, dirs) {
-  return offline ? ['--ro-bind', path.join(dirs.home, 'fixture.js'), '/opt/ext/index.ts'] : [
-    '--share-net', ...login(),
-    '--ro-bind', '/etc/resolv.conf', '/etc/resolv.conf', '--ro-bind', '/etc/hosts', '/etc/hosts',
-    '--ro-bind', '/etc/ssl/certs/ca-certificates.crt', '/etc/ssl/certs/ca-certificates.crt',
-  ];
+  return offline ? ['--ro-bind', path.join(dirs.home, 'fixture.js'), '/opt/ext/index.ts'] : [...network, ...login()];
 }
 
 function session(binary, dirs, skill, offline, provider, prompt) {
@@ -87,4 +86,4 @@ function piGateArgs(binary, dirs, spec, offline = false, provider = 'codexJ') {
   return session(binary, dirs, skill, offline, provider, spec.prompt);
 }
 
-module.exports = { piEnv, piProbeArgs, piSandboxArgs, piGateArgs, piTask, piBaselineTasks, piInvoke, prompt, skillFile };
+module.exports = { agent, base, network, piEnv, piProbeArgs, piSandboxArgs, piGateArgs, piTask, piBaselineTasks, piInvoke, prompt, skillFile };

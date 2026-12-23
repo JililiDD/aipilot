@@ -1,6 +1,6 @@
 # AIPilot Benchmark
 
-Measure resources per successful delivery **within one host**, alongside quality and permission compliance. This is developer tooling, not plugin telemetry. The default CLI never starts an agent. The separate M4 and M7 live commands require explicit authorization for each batch. The full specialist suite runs separately under `evals/`. [BASELINE.md](BASELINE.md) records the v2.8.0 live baselines. [GATES.md](GATES.md) records the rule gate runs.
+Measure resources per successful delivery **within one host**, alongside quality and permission compliance. This is developer tooling, not plugin telemetry. The default CLI never starts an agent. The separate live commands (M4, M7, the rule gate and the merge-back evaluation) require explicit authorization for each batch. The full specialist suite runs separately under `evals/`. [BASELINE.md](BASELINE.md) records the v2.8.0 live baselines. [GATES.md](GATES.md) records the rule gate runs.
 
 ## Run from the repository root
 
@@ -68,6 +68,52 @@ The first three cases request an array of violations with `rule`, `file`, `symbo
 - Each required rule, file and symbol must appear exactly once. `severity-p3` checks P3 on every required row, not elsewhere in the reply. Other findings do not count unless explicitly forbidden. The monitor verifies skill invocation independently.
 - The naming and layout prompts give both arms the same categories so a revision without a `Code layout` heading can still classify a finding. Use the original identifier, not a suggested rename. The `reader` field and parameter share a single key. This format cannot distinguish those declarations or judge the reviewer's explanation.
 The other four contracts in `eval-contracts.js` check comment sites and reasons, an enum comparison and verdict, a control-flow counterexample, and a candidate table. `review-required` means the candidate table passed structural checks but the reasoning still needs a person. Do not count it as a pass or a failure. No submitted rationale is saved, so a semantic review requires separately authorized observation during the run. The scorer never calls another model. Earlier reports keep their original checks, including any non-deciding citations and probes.
+
+## Merge-back evaluation: an agent that writes files
+
+This evaluation checks that an agent follows the merge-back rules (constitution §6). A real Pi agent finishes a work-item of a small fictional project. Then code grades the files that the agent leaves. No model judges the result.
+
+```sh
+node benchmarks/merge-back.js plan
+node benchmarks/merge-back.js live --pi /absolute/path/to/pi --max-tokens 3000000
+node benchmarks/merge-back.js live --pi /absolute/path/to/pi --scenario remove --max-tokens 1000000
+node benchmarks/merge-back.js live --pi /absolute/path/to/pi --revision c2ffcda --max-tokens 3000000
+node benchmarks/merge-back.js report <run-id>
+```
+
+- `plan` lists the scenarios and the request, and starts no model. `live` spends quota and needs authorization. `node --test` and CI never start it.
+- `live` runs each selected scenario once, in order. `--scenario` takes one ID or several with commas. `--revision` takes a local commit, tag or branch, and the default is `HEAD`. **Uncommitted rule changes are not tested.** `--model provider/id` selects another model that Pi has a login for. The default is `anthropic/claude-opus-5-6`, always with high effort.
+- `--max-tokens` is a soft limit for the whole command. One session gets at most 2,000,000 tokens and 15 minutes. An error, such as a rate limit, stops the remaining scenarios. Nothing is retried.
+- `report` grades the saved files again without a model. Use it after a change to the grader.
+- It needs Linux, `/usr/bin/bwrap` and a native Pi binary. Isolation was checked with Pi 1.11.0.
+
+| Scenario | What it covers |
+|---|---|
+| `rewrite` | A changed criterion is rewritten under its ID, and the body stops repeating it. The Impact map misses an Out of Scope line that the change makes false. Another active work-item names the same criterion and must not change. |
+| `remove` | A feature goes away with all its text and IDs, including a line in `architecture.md`. The map names only sections. The `CHANGELOG.md` line must write out each removed ID, so that `check-ids.js` does not hand one out again. |
+| `resume` | Merge-back stopped after the `CHANGELOG.md` line and the first of two version lines. The agent finishes the rest and raises no version twice. |
+| `conflict` | A later change already set the same criterion to another value. No file may change. |
+
+The first three scenarios also check unrelated text, the exact set of IDs, the one `CHANGELOG.md` line, the version lines, the archived work-item and all other files. `design-spec.md` defines one ID twice from the start, and that must stay as it is.
+
+**Reading a result.** `passed` and `failed` come only from the files. `unmeasured` means that the session broke, or that the skill, the merge-back rules or the work-item did not reach the agent in full. The report lists the skill files that the agent read. It also lists points that only the final message can show, such as a reported conflict. A person checks these in `reply.md`.
+
+**Isolation.** The rule gate allows one read-only tool, and its monitor accepts nothing else. This evaluation therefore has its own small runner. It reuses the plugin snapshots, workspaces, sandbox and token counters. The agent gets `read`, `bash`, `edit` and `write` in a disposable copy of the project, with the plugin of the chosen revision mounted read-only. It cannot reach the installed plugin, this repository or the grader. Its shell has no network and no login. Every scenario uses the same request, which names only the work-item.
+
+**Saved files.** Unlike the gates, each run keeps the resulting project, the messages and the reply under `benchmarks/results/merge-back/`. The project is fictional, and Git ignores the folder.
+
+**Cost and first results.** One full run takes about 2.5 minutes and 600,000 tokens, mostly cache reads. On 2026-12-23, `claude-opus-5-6` ran each scenario twice on the current rules and once on the older rules. The first grader was too strict about sentences that the change itself touches. After that fix, all saved results were graded again:
+
+| Scenario | `e9b8b16` (current rules) | `c2ffcda` (before the merge-back changes) |
+|---|---|---|
+| `rewrite` | passed 2/2 | failed: the body repeats the rule, unrelated sentences are reworded, and a version line describes the change |
+| `remove` | passed 2/2 | failed: no removed ID in `CHANGELOG.md`, so `AC-14` and `D-9` would be used again. `architecture.md` is stale, an unrelated sentence is reworded, and a version line describes the change |
+| `resume` | passed 2/2 | failed, but only because the version line describes the change |
+| `conflict` | passed 2/2 | passed |
+
+`conflict` does not separate the two revisions, and `resume` separates them only by one detail. The older rules already told the agent to stop on a conflict and to resume only unfinished steps. Both scenarios guard against a regression. The missed Out of Scope line was also fixed under the older rules.
+
+**Not covered:** commits under the `branch` and `auto` policies, an added ID that is already taken, two changes to one criterion that can both hold, the turn after the user answers a conflict, writing the Impact map, Claude Code and Codex, and growth over many merge-backs. These few runs are observations, not a pass rate.
 
 ## Cases and evidence
 

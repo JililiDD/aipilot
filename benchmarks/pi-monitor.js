@@ -255,4 +255,4 @@ function monitorPi(run, requested, cap, skillBody, options = {}) {
   return { evidence, accept, finish };
 }
 
-module.exports = { model, monitorPi, provider, skillPath };
+module.exports = { errorCategory, model, monitorPi, provider, skillPath };

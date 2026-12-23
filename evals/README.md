@@ -36,9 +36,13 @@ All cases use only read-only tools. Each prompt holds its own fixture, so no sca
 
 Preview all seven cases once with `node benchmarks/gate.js plan --revision HEAD --host pi` or `--host claude`. A preview runs no model. Both hosts reuse these fixtures and request [structured output](../benchmarks/README.md#structured-review-findings) instead of grading prose. A structurally valid candidate list still requires human review. The native graders remain available until replacement coverage is verified.
 
+## Merge-back
+
+The cases above only read. `node benchmarks/merge-back.js` lets an agent write: it finishes a work-item of a fixture project, and code grades the resulting files. See [Merge-back evaluation](../benchmarks/README.md#merge-back-evaluation-an-agent-that-writes-files).
+
 ## Not covered yet
 
-No case covers `dev-builder` writing code. Such a case needs `--allow-tools Write Edit Bash`, a scaffold script, and a build tool in the run environment.
+No case covers `dev-builder` writing code. Such a case needs `--allow-tools Write Edit Bash`, a scaffold script, and a build tool in the run environment. The merge-back evaluation covers writing project documents, not code.
 
 ## Packaging
 
