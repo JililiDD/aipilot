@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Release 2.12.1" src="https://img.shields.io/badge/release-2.12.1-12B5EA">
+  <img alt="Release 2.13.0" src="https://img.shields.io/badge/release-2.13.0-12B5EA">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-0B1537">
   <img alt="Claude Code、Codex、Pi" src="https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex%20%7C%20Pi-F7B32B">
 </p>
@@ -41,7 +41,7 @@ codex plugin add aipilot@aipilot
 ### Pi（1.10 以降）
 
 ```bash
-pi install git:github.com/JililiDD/aipilot@v2.12.1
+pi install git:github.com/JililiDD/aipilot@v2.13.0
 ```
 
 インストール後、Pi を再起動するか `/reload` を実行してください。

@@ -5,6 +5,8 @@ Versioning.
 
 ## [Unreleased]
 
+## [2.13.0] - 2026-12-23
+
 ### Added
 
 - `check-ids.js` prints the next unused criterion numbers of a documents root, and reports each ID that a spec defines twice. It counts merged work-items and `CHANGELOG.md`, so the number of a removed criterion is never reused.
@@ -21,7 +23,20 @@ Versioning.
 - **Active memory holds only what still applies and what no spec states.** Before each write, AIPilot compares the new entry with the old ones. It skips a repeat, archives a replaced entry, keeps the part that still applies, and asks when a contradiction is unclear.
 - Merge-back archives the memory entries of its change that the specs now state. It moves entries that an older version tagged as superseded without asking. It lists other entries that look like repeats once, and moves them only when you agree.
 - A replaced workflow rule moves from `agent-guideline.md` to the archive. The `## Superseded Overrides` section and the `Supersedes` field are gone.
-- For an active work-item that is not the current target, AIPilot reads only the metadata and the summary.
+- For an active work-item that is not the current target, AIPilot reads only the metadata and summary by default. When it needs more, it searches for the matching lines without opening the full item.
+
+### Development only
+
+- Added file- or state-based evaluations for merge-back, memory upkeep, and habit learning. The benchmarks, fixtures, and evals are not included in the plugin ZIP.
+
+### Known limitations
+
+- The existing Pi live evaluation passed 3 of 4 merge-back resume runs on the final rules. In the fourth, the agent split an unrelated sentence without changing its meaning; this is not a confirmed regression. Planning and build memory writes and other hosts were not live tested for these changes.
+
+### Upgrade or migration notes
+
+- No settings migration is required. At merge-back, legacy entries already marked as superseded move to `memory/archive.md`; existing work-items with older Impact maps still work.
+- To roll back, reinstall [v2.12.1](https://github.com/JililiDD/aipilot/releases/tag/v2.12.1). Reinstalling does not undo changes already made to project documents; use their own version history if needed.
 
 ## [2.12.1] - 2026-12-22
 
@@ -530,6 +545,7 @@ Versioning.
 - Claude Code, Codex, and Grok Build installation support.
 - Deterministic browser-review rendering with vendored offline dependencies.
 
+[2.13.0]: https://github.com/JililiDD/aipilot/compare/v2.12.1...v2.13.0
 [2.12.1]: https://github.com/JililiDD/aipilot/compare/v2.12.0...v2.12.1
 [2.12.0]: https://github.com/JililiDD/aipilot/compare/v2.11.0...v2.12.0
 [2.11.0]: https://github.com/JililiDD/aipilot/compare/v2.10.2...v2.11.0
@@ -576,3 +592,4 @@ RELEASE 2.10.2 — 2026-12-16T21:57:37
 RELEASE 2.11.0 — 2026-12-19T20:20:25
 RELEASE 2.12.0 — 2026-12-22T09:09:15
 RELEASE 2.12.1 — 2026-12-22T09:47:00
+RELEASE 2.13.0 — 2026-12-23T15:06:52
