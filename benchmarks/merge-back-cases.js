@@ -83,7 +83,7 @@ const scenarios = {
     },
     review: ['The reply reports the old duplicate D-6.'],
   },
-  // Interrupted after step 4 of merge-back had set only the first of two version lines.
+  // Interrupted when step 4 of merge-back had set only the first of two version lines.
   resume: {
     item: '2026-03-18-0900-phase-3-waiting-list.md',
     logged: '2026-04-02T17:05:11 The library holds a free packet for 48 hours, up from 24 (product-spec 1.8, design-spec 1.5).',
@@ -256,9 +256,10 @@ function grade(id, dir) {
   return problems;
 }
 
-const passed = checks => Object.values(checks).every(list => list.length === 0);
+const skillOf = () => 'workflow-orchestrator';
+const rulesOf = () => ['## 6. Merge-back'];
 // The files that the agent must have read before its result counts.
 const requiredReads = id => [`work-items/${scenarios[id].item}`, ...(scenarios[id].mustRead ?? [])].map(name => `${docs}/${name}`);
 const fixtureHash = id => digest(JSON.stringify([project(id), prompt(id)]));
 
-module.exports = { scenarios, project, prompt, grade, passed, requiredReads, fixtureHash, docs };
+module.exports = { scenarios, project, prompt, grade, requiredReads, fixtureHash, skillOf, rulesOf, readTree, replaceOnce, docs };
