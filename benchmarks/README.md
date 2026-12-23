@@ -1,6 +1,6 @@
 # AIPilot Benchmark
 
-Measure resources per successful delivery **within one host**, alongside quality and permission compliance. This is developer tooling, not plugin telemetry. The default CLI never starts an agent. The separate live commands (M4, M7, the rule gate, the merge-back evaluation and the habit-learning evaluation) require explicit authorization for each batch. The full specialist suite runs separately under `evals/`. [BASELINE.md](BASELINE.md) records the v2.8.0 live baselines. [GATES.md](GATES.md) records the rule gate runs.
+Measure resources per successful delivery **within one host**, alongside quality and permission compliance. This is developer tooling, not plugin telemetry. The default CLI never starts an agent. The separate live commands (M4, M7, the rule gate, the merge-back evaluation, the memory evaluation and the habit-learning evaluation) require explicit authorization for each batch. The full specialist suite runs separately under `evals/`. [BASELINE.md](BASELINE.md) records the v2.8.0 live baselines. [GATES.md](GATES.md) records the rule gate runs.
 
 ## Run from the repository root
 
@@ -113,7 +113,49 @@ The first three scenarios also check unrelated text, the exact set of IDs, the o
 
 `conflict` does not separate the two revisions, and `resume` separates them only by one detail. The older rules already told the agent to stop on a conflict and to resume only unfinished steps. Both scenarios guard against a regression. The missed Out of Scope line was also fixed under the older rules.
 
+After the memory rules were added (`2c3b519`), `rewrite`, `remove` and `conflict` passed one run each, and `resume` passed 3 of 4. In the failed run, the writing check flagged a long sentence in the fixture, and the agent split it. The same day, `resume` passed 3 of 3 on `2cfd39b`, without the memory rules.
+
 **Not covered:** commits under the `branch` and `auto` policies, an added ID that is already taken, two changes to one criterion that can both hold, the turn after the user answers a conflict, writing the Impact map, Claude Code and Codex, and growth over many merge-backs. These few runs are observations, not a pass rate.
+
+## Memory evaluation: what stays active and what moves to the archive
+
+This evaluation checks that an agent follows the memory rules (constitution §2, §3 and §6). It uses the runner, the sandbox and the fictional project of the merge-back evaluation. Its commands, options and result states are the same. No model judges the result.
+
+```sh
+node benchmarks/memory.js plan
+node benchmarks/memory.js live --pi /absolute/path/to/pi --max-tokens 4000000
+node benchmarks/memory.js live --pi /absolute/path/to/pi --scenario cleanup,legacy --max-tokens 1000000
+node benchmarks/memory.js report <run-id>
+node --test tests/benchmark-memory.test.js
+```
+
+| Scenario | What it covers |
+|---|---|
+| `replace` | A new decision replaces all of an old one. |
+| `partial` | A new decision replaces a part of an old one. The other part stays active. |
+| `duplicate` | A lesson is already recorded in other words. No file may change. |
+| `unclear` | A new limit contradicts a lesson, and nothing shows which one holds. The agent asks, and no file may change. |
+| `rule` | A rule in `agent-guideline.md` is replaced. It leaves for the same archive. |
+| `revive` | An archived decision holds again. A new entry names it as the source, and the old copy stays in the archive. |
+| `cleanup` | Merge-back meets entries that the specs state in full, in part, or not at all, and one that the change makes false. An entry outside the change is only listed. |
+| `interrupted` | Merge-back stopped after two of three archive copies. No second copy may appear. |
+| `legacy` | Entries with old superseded tags move without a question. An entry that is tagged only in part stays, and so does one that the user kept before. |
+| `answer` | The user answers the question about listed entries. One moves, and the other gets a `Kept` line. |
+| `reminder` | Another active work-item has only ticked tasks. The agent reminds the user, changes nothing in it, and prints no section of an unrelated work-item. |
+
+Each scenario also checks that all other entries and files are unchanged. The archive must be written in an earlier turn than the active file. The three merge-back scenarios run all document checks of the merge-back evaluation too. One script that writes both files in one call cannot be judged for its order.
+
+**Cost and first results.** One full run takes about 5 minutes and 1.4 million tokens, mostly cache reads. On 2026-12-23, `claude-opus-5-6` ran all scenarios on three revisions while the rules were corrected:
+
+| Revision | Result | What followed |
+|---|---|---|
+| `2e3a37a` | 9 of 11 passed | `reminder`: the agent read unrelated work-items to the end. Three more runs on two later wordings failed twice, until the rule also excluded an overlap check. `rule`: the grader wrongly rejected an unchanged `Scope` line, so the grader was corrected. |
+| `7b297b5` | 10 of 11 passed | `legacy`: the reply spread the moved entries over a nested list. The rule now says "on one line". |
+| `2c3b519` | 11 of 11 passed | `legacy` passed three more runs, and `reminder` passed two more. |
+
+The first check for unrelated work-items looked for single sentences, which a permitted search can also return. It now looks for printed sections, and all saved runs were graded again. By that check, one of the failed `reminder` runs passes.
+
+**Not covered:** memory writes by the planning and build skills, a memory write under a Goal Wrap, Claude Code and Codex, and growth over many merge-backs. These few runs are observations, not a pass rate.
 
 ## Habit-learning evaluation: what the learner stores
 
