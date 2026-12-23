@@ -40,6 +40,10 @@ Preview all seven cases once with `node benchmarks/gate.js plan --revision HEAD 
 
 The cases above only read. `node benchmarks/merge-back.js` lets an agent write: it finishes a work-item of a fixture project, and code grades the resulting files. See [Merge-back evaluation](../benchmarks/README.md#merge-back-evaluation-an-agent-that-writes-files).
 
+## Habit learning
+
+[habit-learning-cases.md](habit-learning-cases.md) is the fixed case bank, version 1: 29 synthetic cases, H01 to H29, written for review by a person. It is not a `claude plugin eval` case folder. The runnable form is `benchmarks/habit-learning-cases.js`, and a test keeps both in step. Change both together, and raise the version of the bank when an expectation changes. See [Habit-learning evaluation](../benchmarks/README.md#habit-learning-evaluation-what-the-learner-stores) for the preview, the live command and the verdicts.
+
 ## Not covered yet
 
 No case covers `dev-builder` writing code. Such a case needs `--allow-tools Write Edit Bash`, a scaffold script, and a build tool in the run environment. The merge-back evaluation covers writing project documents, not code.

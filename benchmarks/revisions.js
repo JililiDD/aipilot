@@ -30,9 +30,9 @@ function safePath(name) {
 }
 
 // Read Git objects directly. A checkout could apply filters, and archive attributes could omit or rewrite files.
-function snapshot(commit, cwd = root) {
+function snapshot(commit, cwd = root, paths = inputs) {
   if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error('Expected a resolved commit');
-  const entries = git(cwd, ['ls-tree', '-rz', commit, '--', ...inputs]).toString().split('\0').filter(Boolean);
+  const entries = git(cwd, ['ls-tree', '-rz', commit, '--', ...paths]).toString().split('\0').filter(Boolean);
   const files = entries.map(entry => {
     const match = /^(100644|100755) blob ([a-f0-9]{40})\t(.+)$/.exec(entry);
     if (!match) throw new Error('Expected regular plugin files only');

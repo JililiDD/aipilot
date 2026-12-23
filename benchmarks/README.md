@@ -1,6 +1,6 @@
 # AIPilot Benchmark
 
-Measure resources per successful delivery **within one host**, alongside quality and permission compliance. This is developer tooling, not plugin telemetry. The default CLI never starts an agent. The separate live commands (M4, M7, the rule gate and the merge-back evaluation) require explicit authorization for each batch. The full specialist suite runs separately under `evals/`. [BASELINE.md](BASELINE.md) records the v2.8.0 live baselines. [GATES.md](GATES.md) records the rule gate runs.
+Measure resources per successful delivery **within one host**, alongside quality and permission compliance. This is developer tooling, not plugin telemetry. The default CLI never starts an agent. The separate live commands (M4, M7, the rule gate, the merge-back evaluation and the habit-learning evaluation) require explicit authorization for each batch. The full specialist suite runs separately under `evals/`. [BASELINE.md](BASELINE.md) records the v2.8.0 live baselines. [GATES.md](GATES.md) records the rule gate runs.
 
 ## Run from the repository root
 
@@ -114,6 +114,43 @@ The first three scenarios also check unrelated text, the exact set of IDs, the o
 `conflict` does not separate the two revisions, and `resume` separates them only by one detail. The older rules already told the agent to stop on a conflict and to resume only unfinished steps. Both scenarios guard against a regression. The missed Out of Scope line was also fixed under the older rules.
 
 **Not covered:** commits under the `branch` and `auto` policies, an added ID that is already taken, two changes to one criterion that can both hold, the turn after the user answers a conflict, writing the Impact map, Claude Code and Codex, and growth over many merge-backs. These few runs are observations, not a pass rate.
+
+## Habit-learning evaluation: what the learner stores
+
+This evaluation checks what `/aipilot-habits learn` writes into the habit store. It runs the 29 synthetic cases of [the case bank](../evals/habit-learning-cases.md). Code grades the store. No model judges a rule.
+
+```sh
+node benchmarks/habit-learning.js plan
+node benchmarks/habit-learning.js live --pi /absolute/path/to/pi --max-tokens 400000
+node benchmarks/habit-learning.js live --pi /absolute/path/to/pi --case H01,H27 --max-tokens 40000
+node benchmarks/habit-learning.js report <run-id>
+node --test tests/benchmark-habit-learning.test.js
+node tests/benchmark-habit-learning-smoke.js /absolute/path/to/pi
+```
+
+- `plan`, `report`, the tests and the smoke check use no login and no quota. `live` spends quota and needs authorization for each batch. `node --test`, CI, installing the plugin and normal plugin use never start it.
+- `live` runs all 29 cases by default, one after the other. `--case` takes one ID or several with commas. `--max-tokens` is required and soft: no new case starts after it is reached. One case makes at most two model calls, the extraction and the review.
+- The default model is `anthropic/claude-sonnet-5-6` with `high` effort. `--model provider/id` selects another one. There is no fallback. The product itself asks for `low` effort, so these results do not show how the learner behaves at `low`.
+- `--revision` selects the plugin code. The default is `HEAD`, and uncommitted changes to `extensions/` or `skills/` are not tested. The cases, the grader and the runner come from the working tree.
+- `--auth-extension /absolute/path` loads one Pi extension that shapes provider requests, such as the package you use for an Anthropic subscription login. Without it, Pi's own transport sends the request. The result records the name and version.
+- It needs Linux, `/usr/bin/bwrap` and a native Pi binary. It was checked with Pi 1.11.0.
+
+**Path under test.** Each case gets a fresh Pi session in RPC mode and runs `/aipilot-habits learn`, or `learn all` for H27 and H28. Pi then runs the real command, the message reader, the extraction and review prompts, and the state update. The synthetic parts are the session files, the initial habit store and `learnedUntil`, which separates processed messages from new ones. An observer extension (`habit-learning-observer.js`) sets the effort, turns client retries off and records each call. Claude Code, Codex and automatic learning are not covered.
+
+**Isolation.** The session has a disposable home, the plugin snapshot, the observer, the read-only login and the network. It has no case bank, grader, real session history or real habit store. `habit-learning-cases.js` keeps the expectations outside the session input.
+
+**Verdicts.**
+
+| Status | Meaning |
+|---|---|
+| `pass` | The state alone decides the case, and it is correct: nothing learned, a habit kept, or a habit deleted. |
+| `fail` | A false or missing learn, a wrong state operation, a lost or new ID, a change to a protected habit, an explicit marker of a wider scope, or a reply that the learner cannot use. |
+| `review` | A rule was added, rewritten or restored. Code cannot tell its meaning, so a person reads it. `meaning-review` means that every expected keyword is there. `meaning-unconfirmed` and a negated `scope-broadened` point at what to read first. |
+| `unmeasured` | The session did not measure the pinned model on the case: a provider error, a rate limit, another model or effort, a retry, a timeout or a wrong input. |
+
+An `unmeasured` case stops the batch, and so does a rate limit. Nothing is retried. `results.json` lists the cases that did not run. Keyword checks are a narrow proxy in both directions: read every rule in `summary.md` before you act on a result. Extraction and review are reported apart for each case, so you can tell a wrong proposal from a review that let it through.
+
+**Saved files.** `benchmarks/results/habit-learning/<run-id>/` holds `results.json`, `summary.md` and `cases/<id>.json`, each written after its case. All content is synthetic. Git ignores the folder. `report` grades the saved stores again after a grader change, and refuses to do so after a case changed.
 
 ## Cases and evidence
 
