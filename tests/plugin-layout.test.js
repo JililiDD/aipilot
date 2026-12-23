@@ -527,6 +527,7 @@ test('a Goal Wrap stops only where Gate 1 lists, and the wrap rules point there'
     'the main agent cannot load required plugin rules (§7 Reading is idempotent);',
     'a code review that will not converge;',
     'a defect that cannot be reproduced, or a Diagnosis dead end;',
+    'an Impact map entry that conflicts with another change (§6);',
     'a route that would change content the user confirmed (§7 Routing).',
   ]) {
     assert.ok(orchestrator.includes(stop), `Gate 1 must list the goal-mode stop: ${stop}`);
@@ -808,6 +809,41 @@ test('merge-back recovery covers both sides of the move without replaying comple
   assert.ok(recovery.includes('Resume only unfinished steps, in order.'));
   assert.ok(recovery.includes('Never append a second merge-back line or overwrite an archived item.'));
   assert.ok(recovery.includes('Never repeat a commit or include unrelated changes.'));
+});
+
+test('merge-back rewrites and deletes in place, so the specs state each rule once', () => {
+  const constitution = read(CONSTITUTION);
+  const mergeBack = constitution.split('## 6. Merge-back')[1].split('## 7.')[0];
+  const reviewer = read('skills/code-reviewer/SKILL.md');
+
+  // One real product-spec grew from 29 KB to 117 KB in four months: 272 of 487 criteria restated the body,
+  // new criteria overrode old ones that stayed, and retired ones were kept as entries.
+  assert.ok(constitution.includes('Write each checkable behavior as a criterion and nowhere else.'));
+  assert.ok(constitution.includes('Leave out one-time checks'));
+  assert.ok(mergeBack.includes('Never add a second item that overrides it.'));
+  assert.ok(mergeBack.includes('Leave no retired item behind.'));
+  // The map names its targets, so merge-back does not guess which criterion a change replaces.
+  for (const form of ['`Add <ID> to <section>`', '`Rewrite <ID> in <section>: <old behavior> → <new behavior>`', '`Remove <ID> from <section>: <old behavior>`']) {
+    assert.ok(mergeBack.includes(form), form);
+  }
+  for (const name of ['product-spec-builder', 'design-spec-builder']) {
+    const builder = read(`skills/${name}/SKILL.md`);
+    assert.ok(builder.includes('in the entry forms of constitution §6'), name);
+    assert.ok(builder.includes('constitution §2 Spec content'), name);
+  }
+  // Out of Scope and Assumptions went stale because no map named them.
+  assert.match(mergeBack, /This includes the overview, Out of Scope, and Assumptions\./);
+  assert.ok(mergeBack.indexOf('Run the consistency check below.') < mergeBack.indexOf('Then append one line to `CHANGELOG.md`'));
+  assert.ok(mergeBack.includes('Otherwise, leave the text, continue, and report both statements to the user.'));
+  assert.ok(mergeBack.includes('Report unrelated old problems and affected active work-items, but never edit them.'));
+  assert.ok(reviewer.includes('Report each gap as a non-blocking note, because merge-back settles it.'));
+  // An interrupted merge-back runs the same steps again, so an entry must be safe to repeat.
+  assert.ok(mergeBack.includes("If the spec already holds the entry's result, even under another number, skip the entry."));
+  assert.ok(mergeBack.includes('Apply only missing deltas from the impact maps, as Applying an entry says.'));
+  // The removed ID is no longer in the spec, so the next number comes from the whole documents root.
+  assert.ok(constitution.includes('Never reuse the ID of a removed item.'));
+  assert.ok(constitution.includes('run `node <workflow-orchestrator>/scripts/check-ids.js <documents root>`'));
+  assert.ok(fs.existsSync(path.join(root, 'skills/workflow-orchestrator/scripts/check-ids.js')));
 });
 
 test('successive partial releases carry every unshipped item across the latest marker', () => {
@@ -1428,7 +1464,7 @@ test('a work-item has one fixed structure, with no empty or duplicate subsection
   // 41 of 47 real work-items carried an Impact map that only said there was no product-spec.md.
   assert.ok(productSpecBuilder.includes('Never write a subsection that only says "None".'));
   assert.ok(productSpecBuilder.includes('Write it only when `product-spec.md` exists and the change alters it.'));
-  assert.ok(constitution.includes('Without the map, leave `product-spec.md` unchanged.'));
+  assert.ok(constitution.includes('Without the map, leave `product-spec.md` unchanged in this step.'));
   // The Quick Overview already holds the summary, and scope, non-goals, and out-of-scope said the same thing.
   assert.ok(productSpecBuilder.includes('The Quick Overview holds the summary, so the Requirement has no Summary.'));
   assert.ok(productSpecBuilder.includes('2. **Scope**: an `#### In scope` list and an `#### Out of scope` list.'));

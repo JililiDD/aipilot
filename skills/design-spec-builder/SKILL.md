@@ -37,11 +37,11 @@ If the interview surfaces a missing capability or a behavior change, do not reso
 
 ## Operating Modes
 
-- **0-to-1 Mode**: `design-spec.md` is empty or missing, and the goal is the product-wide design baseline, not one bounded change. Write `docs/aipilot/design-spec.md` directly from the product spec and the user's taste decisions. Use `references/design-spec-template.md`. There is no change to track yet, so write the spec in place.
+- **0-to-1 Mode**: `design-spec.md` is empty or missing, and the goal is the product-wide design baseline, not one bounded change. Write `docs/aipilot/design-spec.md` directly from the product spec and the user's taste decisions. Use `references/design-spec-template.md`. There is no change to track yet, so write the spec in place. Its content follows constitution §2 Spec content.
 - **Iteration Mode**: an in-flight change alters presentation. Write only the target work-item's **Design section**. If the work-item has no `## Design` heading, add it after the Requirement. The section holds these parts:
   - the deltas to the design decisions
   - the Design Acceptance Criteria for this change
-  - an **Impact on Design-Spec** subsection: the merge map that lists the spec sections that the deltas alter. The orchestrator applies this map at merge-back.
+  - an **Impact on Design-Spec** subsection: the merge map of what the deltas add, rewrite, or remove, in the entry forms of constitution §6. The orchestrator applies this map at merge-back.
 
   Decide only what this change touches. If the change genuinely conflicts with a settled spec decision, re-open that decision. Surface that conflict explicitly. Do not re-open a settled spec decision for any other reason.
 
@@ -109,7 +109,7 @@ Design Acceptance Criteria (`D-n`) are observable checks that a reviewer can ver
 - **Iteration Mode**: the stage is complete only when `dev-plan-builder` and `dev-builder` can execute the change without inventing any presentation decision. This means that:
   - Every affected screen and state is covered.
   - The Design ACs are observable.
-  - The Impact on Design-Spec map names every spec section that the deltas alter.
+  - The Impact on Design-Spec map has an entry for every spec statement that the deltas alter.
 
 Unmet items block the handoff. Exit valve: if the user explicitly accepts them as risk-tagged Open Questions, they do not block it.
 

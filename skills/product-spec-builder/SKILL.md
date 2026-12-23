@@ -144,7 +144,7 @@ The scope type decides the destination, not the length of the interview. The fas
 
 **Creating a work-item**: ensure `docs/aipilot/work-items/` and `docs/aipilot/work-items/merged/` exist. If either directory is missing, repair it. Then create the file with the metadata head and the canonical section skeleton (constitution §3). Fill the Quick Overview and the Requirement section.
 
-**Impact on Product-Spec** is the merge map. It lists the master-spec sections that describe behavior that this change alters. Write it only when `product-spec.md` exists and the change alters it. The orchestrator applies the merge map at merge-back, never this skill.
+**Impact on Product-Spec** is the merge map. It names what this change adds, rewrites, or removes there, in the entry forms of constitution §6. Write it only when `product-spec.md` exists and the change alters it. The orchestrator applies the merge map at merge-back, never this skill.
 
 ## Spec Output
 
@@ -161,7 +161,7 @@ A work-item's Requirement has the subsections below, in this order. Write the fi
 
 If the change has data changes, permissions, or compatibility and migration needs, add **Data Changes**, **Permissions**, or **Compatibility/Migration** after Proposed Behavior. Add no other subsection. The Quick Overview holds the summary, so the Requirement has no Summary.
 
-A master spec uses the same items as sections. It opens with a **Summary**, because it has no Quick Overview. It has no Impact on Product-Spec.
+A master spec uses the same items as sections. It opens with a **Summary**, because it has no Quick Overview. It has no Impact on Product-Spec. Its content follows constitution §2 Spec content, which takes precedence over the item rules above.
 
 Item format, numbering, and ID stability for the lists below follow constitution §7.
 
@@ -173,9 +173,9 @@ Item format, numbering, and ID stability for the lists below follow constitution
 
 **Highest-risk decisions**: highlight the 2–3 highest-risk decisions in the stage report. These are typically the decisions made fastest, or the ones adopted from your suggestions. The stage report states decisions already made. If a decision still needs the user, ask about it before writing (constitution §7), never in the stage report.
 
-**Versioning**: stamp the document with these two sentences, as written: "Version <n>, <date>. Each later version states what changed and why."
+**Versioning**: stamp a work-item's Requirement with these two sentences, as written: "Version <n>, <date>. Each later version states what changed and why." Stamp the master spec with only the first sentence, because it holds no history.
 
-When you write the master spec directly (New Product or core re-scoping), also append a one-line entry to `docs/aipilot/CHANGELOG.md`. For a work-item, merge-back writes that line later. Do not claim that the spec is frozen. Enforcement belongs to version control.
+When you write the master spec directly (New Product or core re-scoping), also append a one-line entry to `docs/aipilot/CHANGELOG.md`. Name each removed ID in it. For a work-item, merge-back writes that line later. Do not claim that the spec is frozen. Enforcement belongs to version control.
 
 When a spec decision meets the bar in constitution §2, record it as §2 describes.
 

@@ -70,6 +70,7 @@ Read these project inputs. Document paths use the resolved documents root:
   - every Requirement or Design AC is accounted for.
   - the Execution Record is complete through verification. The builder adds Completion after the final pass.
   - all accumulated and new P3 findings are settled, including those outside the latest diff.
+  - the Impact maps cover every spec statement that the change makes false, and every new lasting criterion (constitution §6). Report each gap as a non-blocking note, because merge-back settles it.
 
   For a **single-story work-item**, the story review and the final review may run as one round. That round checks both the `Done when:` line and the Exit Criteria.
 

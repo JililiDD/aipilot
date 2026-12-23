@@ -333,7 +333,7 @@ The Execution Record is an **append-only** record inside the work-item. Never re
   - **Tests**: the reason for each new test (`engineering-rules.md` Test design).
   - **Evidence**: each verification command and its decisive output.
   - **Review**: the code review verdict, the reviewed files, each finding, and its fix and reverify.
-  - **Notes**: the Story 0 outcome and its code marking, each deviation that you routed upstream with its resolution, side bugs, and cleanup candidates.
+  - **Notes**: the Story 0 outcome and its code marking, each deviation that you routed upstream with its resolution, side bugs, and cleanup candidates. Add each Impact map gap that the code review noted.
 - **Diagnosis entry**: `### Diagnosis — <YYYY-MM-DD>`. Give the switch and its trigger, the reproduction, the failed attempts, and the root cause with its revisions.
 - **Approach Challenge entry**: `### Approach Challenge — <YYYY-MM-DD>`. Give the challenge, the ruling, and the outcome.
 - **Completion entry**: append it last, as `### Completion — <YYYY-MM-DD>`. Give these fields: **Exit Criteria evidence**, **Required setup**, **QA checklist** for user-facing features, and **Remaining Risks**.

@@ -31,6 +31,13 @@ While a change is in flight, it never edits the state documents. Merge-back (§6
 
 **Release marker**: use `RELEASE <version or channel> — <timestamp>` for a full release. For a partial release, add `; pending=["<filename>"]` on the same line. The JSON array lists every unshipped work-item from the eligible set, once by filename. Omit the suffix when none remain. Only merge-back lines count as new work, never filenames inside a marker.
 
+**Spec content** (`product-spec.md` and `design-spec.md`): state each rule once, as it is now.
+
+- Write each checkable behavior as a criterion and nowhere else. The body holds the rest: purpose, concepts, the order of a flow, data meanings, and values such as colors and spacing. The body and the criteria may cite each other, but never restate each other.
+- State a rule that several features share once, for its whole scope. A feature states only its exception.
+- Leave out one-time checks, such as a migration run, a test task, or proof that removed behavior is gone. They stay in the work-item.
+- Leave out history, such as retired items and notes on what changed.
+
 Memory files are small by design: every skill reads the whole file when it is present.
 
 **Memory lifecycle is lazy.** A reader treats a missing directory or file as an empty memory category. Reading never creates either one. The skill recording the first entry creates `memory/` and the target file. The new file holds `# Decisions` or `# Lessons` and the first dated entry. `note-keeper` owns the structure of `agent-guideline.md`.
@@ -122,13 +129,38 @@ In a project without a repository, `dev-builder` cannot commit. Nobody asks for 
 
 After the final code review passes and `dev-builder` records Completion, `workflow-orchestrator` performs merge-back. Merge-back is one uninterrupted bookkeeping step inside the build–review loop. It needs no extra user confirmation. `workflow-orchestrator` does these steps:
 
-1. If the Requirement has an **Impact on Product-Spec** map, apply it to update `product-spec.md`. Write only the state-level outcome, with no interview detail. Without the map, leave `product-spec.md` unchanged.
-2. If a Design section exists, apply the **Design section deltas / Impact on Design-Spec** to update `design-spec.md`.
+1. If the Requirement has an **Impact on Product-Spec** map, apply it to update `product-spec.md`. Write only the state-level outcome, with no interview detail. Without the map, leave `product-spec.md` unchanged in this step.
+2. If the Design section has deltas, apply them by its **Impact on Design-Spec** map to update `design-spec.md`.
 3. If the Plan has an Architecture subsection, apply its **Impact on Architecture** map to update `architecture.md`.
-4. Append one line to `CHANGELOG.md`: the timestamp, a one-sentence summary, and the work-item **filename only**. Never write a directory path, because the file is about to move.
+4. Run the consistency check below. Then append one line to `CHANGELOG.md`: the timestamp, a one-sentence summary, and the work-item **filename only**. In the summary, name each removed ID. If a criterion entered under another number, name both numbers. Never write a directory path, because the file is about to move.
 5. Ensure that `work-items/merged/` exists. Set the frontmatter to `status: merged`, and move the file there.
 6. For a phase work-item, update the phase status in `dev-phase-plan.md`.
 7. If the Plan's `Commit policy` is `branch` or `auto`, commit merge-back on the work-item's branch. The commit holds the Completion entry, the changes of steps 1–6, and the moved work-item. Its message names the work-item slug and "merge-back". Do not commit under `manual` or without a repository. Do not commit when the documents root is outside the project's repository.
+
+**Impact map entries** (both specs): the map's writer searches the whole spec for what the change makes false. This includes the overview, Out of Scope, and Assumptions. Each entry has one of these forms. For text without an ID, name the statement instead:
+
+- `Add <ID> to <section>`;
+- `Rewrite <ID> in <section>: <old behavior> → <new behavior>`;
+- `Remove <ID> from <section>: <old behavior>`.
+
+A work-item criterion without an entry stays in the work-item. If another active work-item's map names the same ID, say so in the stage report.
+
+**Applying an entry**: change only content that this change affects, and follow Spec content (§2).
+
+- **Rewrite** the existing text in place, and keep its ID. Never add a second item that overrides it. If the body also states the rule, keep only the criterion.
+- **Remove** the text and its ID. Leave no retired item behind.
+- If the spec already holds the entry's result, even under another number, skip the entry.
+- If the spec holds neither the old nor the new behavior, another change came in between. If both changes can hold, apply only this change's part. Otherwise, stop and ask the user which one stands.
+- If an added ID already names a different criterion, enter the new one under the next unused number (§7).
+- If an older map names only sections, or Design deltas have no map, first derive the entries from the work-item.
+
+**Consistency check**: do these steps, whatever the maps name:
+
+1. Search `product-spec.md`, `design-spec.md`, and `architecture.md` for statements that this change makes false. Include citations of removed IDs and the map gaps that the final code review noted.
+2. Run `check-ids.js` (§7) to find duplicate IDs.
+3. Search the other active work-items for each ID that this merge-back rewrote or removed.
+
+If the work-item clearly settles a contradiction, fix it by the rules above. Otherwise, leave the text, continue, and report both statements to the user. Report unrelated old problems and affected active work-items, but never edit them.
 
 If a work-item is still in the top level, its merge-back is unfinished. Until then, the work-item is the authoritative source for its change. The state documents lag behind it by design. This lag is never a staleness defect.
 
@@ -141,7 +173,7 @@ Require a passing final review of the current work and its Completion entry. A s
 
 Before recovery, verify the applicable steps against the current documents. For step 7, first check whether the recorded policy and repository allow a commit. If so, verify the work branch, git history and pending diff. If the branch, changes or authority are uncertain, stop and report them. Never repeat a commit or include unrelated changes.
 
-Resume only unfinished steps, in order. Apply only missing deltas from the impact maps. If later edits conflict, stop rather than overwrite them. Never append a second merge-back line or overwrite an archived item. For step 6, update only the matching phase.
+Resume only unfinished steps, in order. Apply only missing deltas from the impact maps, as Applying an entry says. If later edits conflict, stop rather than overwrite them. Never append a second merge-back line or overwrite an archived item. For step 6, update only the matching phase.
 
 ## 7. Shared Conventions
 
@@ -205,7 +237,9 @@ Resume only unfinished steps, in order. Apply only missing deltas from the impac
   - `NG-n`: non-goals in older documents, including Plan implementation exclusions and Requirement product exclusions. Preserve existing IDs, but do not assign new ones;
   - `EC-n`: edge cases, only in older documents. A new document writes each edge case as an acceptance criterion.
 
-  Preserve existing IDs during revisions, and never renumber an item already referenced downstream. For a new item, assign the next unused number.
+  Preserve existing IDs during revisions, and never renumber an item already referenced downstream. For a new item, assign the next unused number. Never reuse the ID of a removed item.
+
+  A work-item criterion that comes from or changes an existing criterion keeps its ID. Before you write new criteria, run `node <workflow-orchestrator>/scripts/check-ids.js <documents root>`. It prints the next unused numbers. It counts the IDs in every Markdown file there, so an ID that only a merged work-item or `CHANGELOG.md` still names stays used. It also reports each ID that a spec defines twice. One exception applies: if a work-item's criteria have no spec to enter, number them from 1.
 - **File naming**: ecosystem files keep their conventional capitals (`CHANGELOG.md`, `BACKLOG.md`, `AGENTS.md`, `README.md`). All other names are lowercase kebab-case, including state documents, directories, and work-items.
 - **Reading is idempotent**: Required Reading applies even on direct calls, in clean contexts and under a Goal Wrap. Reuse a read only while the complete, current text required for this step remains in this agent's own context. A summary, path or prior read receipt does not count. After compaction or a change, reload missing or stale inputs from permitted sources before relying on them. Explicit path checks still apply.
 
