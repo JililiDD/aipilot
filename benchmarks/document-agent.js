@@ -11,6 +11,7 @@ const { resolveCommit, snapshot, runnerIdentity } = require('./revisions');
 const { withWorkspace } = require('./workspace');
 const { agent, base, network, piEnv, skillFile } = require('./pi-host');
 const { errorCategory } = require('./pi-monitor');
+const { piProviders } = require('./contract');
 const { piTotals } = require('./usage');
 const { results, ensureResults, load } = require('./storage');
 
@@ -47,14 +48,26 @@ function sessionMonitor({ model, allowance }) {
 const textOf = message => typeof message?.content === 'string' ? message.content :
   (message?.content ?? []).filter(part => part.type === 'text').map(part => part.text).join('\n');
 
+// Pi knows these accounts only through their extension. A built-in provider needs its login and nothing else.
+function accountArgs(model) {
+  if (!piProviders.includes(model.split('/')[0])) return { mounts: [], flags: [] };
+  const home = path.join(os.homedir(), '.pi/agent');
+  return {
+    mounts: ['--ro-bind', path.join(home, 'extensions/codex-accounts/index.ts'), '/opt/ext/index.ts',
+      '--ro-bind', path.join(home, 'codex-accounts.json'), `${agent}/codex-accounts.json`],
+    flags: ['--extension', '/opt/ext/index.ts'],
+  };
+}
+
 function hostArgs(binary, dirs, plugin, model, request) {
+  const account = accountArgs(model);
   const skills = plugin.files.map(file => /^skills\/([^/]+)\/SKILL\.md$/.exec(file.name)?.[1]).filter(Boolean);
   return [
     ...base(binary, dirs), '--bind', dirs.project, '/project', '--ro-bind', process.execPath, '/cli/node', ...network,
-    '--ro-bind', path.join(os.homedir(), '.pi/agent/auth.json'), `${agent}/auth.json`,
+    '--ro-bind', path.join(os.homedir(), '.pi/agent/auth.json'), `${agent}/auth.json`, ...account.mounts,
     '--ro-bind', path.join(dirs.home, 'settings.json'), `${agent}/settings.json`,
     '--ro-bind', path.join(__dirname, 'pi-write-guard.js'), '/opt/tools.ts',
-    '--', '/usr/bin/stdbuf', '-oL', '-eL', '/cli/pi', '--offline', '--no-session', '--no-extensions', '--extension', '/opt/tools.ts',
+    '--', '/usr/bin/stdbuf', '-oL', '-eL', '/cli/pi', '--offline', '--no-session', '--no-extensions', '--extension', '/opt/tools.ts', ...account.flags,
     '--no-mcp', '--no-context-files', '--no-skills', ...skills.flatMap(name => ['--skill', skillFile(name)]),
     '--no-approve', '--no-prompt-templates', '--no-themes', '--tools', 'read,bash,edit,write',
     '--mode', 'json', '--print', '--model', model, '--thinking', effort, '--', request,

@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { spawnSync } = require('node:child_process');
+const os = require('node:os');
 const path = require('node:path');
 const { passed } = require('../benchmarks/document-agent');
 const { scenarios, project, prompt, grade, docs } = require('../benchmarks/merge-back-cases');
@@ -126,6 +127,31 @@ test('the session gets only the pinned skills and a writable project, never the 
   assert.deepEqual(args.filter((_, index) => args[index - 1] === '--bind'), ['/run/project']);
   assert.deepEqual(args.filter(arg => arg.includes('.pi/agent/') && !arg.startsWith('/home/user/')).map(file => path.basename(file)), ['auth.json']);
   assert.ok(!plugin.files.some(file => /^(benchmarks|evals|tests)\//.test(file.name)), 'the plugin snapshot holds no grader');
+});
+
+test('only a codex-accounts model gets the account extension and its configuration', () => {
+  const { plugin } = preparePlan({});
+  const argsOf = model => hostArgs('/x/pi', { project: '/run/project', home: '/run/home', source: '/run/plugin' }, plugin, model, 'request');
+  const extensions = args => args.filter((_, index) => args[index - 1] === '--extension');
+  const home = path.join(os.homedir(), '.pi/agent');
+  const mounts = [
+    [path.join(home, 'extensions/codex-accounts/index.ts'), '/opt/ext/index.ts'],
+    [path.join(home, 'codex-accounts.json'), '/home/user/.pi/agent/codex-accounts.json'],
+  ];
+  for (const model of ['codexM/gpt-6.2-sol', 'codexJ/gpt-6.2-sol']) {
+    const args = argsOf(model);
+    for (const [source, target] of mounts) {
+      const at = args.indexOf(source);
+      assert.deepEqual(args.slice(at - 1, at + 2), ['--ro-bind', source, target], model);
+      assert.ok(at < args.indexOf('--'), 'a mount belongs to the sandbox, not to Pi');
+    }
+    assert.deepEqual(extensions(args), ['/opt/tools.ts', '/opt/ext/index.ts'], 'the write guard stays loaded');
+    assert.deepEqual(args.filter((_, index) => args[index - 1] === '--bind'), ['/run/project']);
+    assert.ok(!args.some(arg => arg.endsWith('/models.json')));
+  }
+  const builtIn = argsOf('anthropic/m');
+  assert.deepEqual(extensions(builtIn), ['/opt/tools.ts']);
+  assert.ok(!builtIn.some(arg => /codex-accounts|models\.json|\/opt\/ext/.test(arg)));
 });
 
 test('the write guard keeps the login away from the file tools and quotes shell commands', () => {
