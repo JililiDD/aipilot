@@ -5,18 +5,33 @@ Versioning.
 
 ## [Unreleased]
 
+## [2.14.0] - 2026-12-24
+
 ### Added
 
-- **Three workflow lanes (`Quick`, `Standard`, and `Project`)** under `workflow-orchestrator`, plus `/aipilot quick <request>` for trivial, bounded changes that pass all admission checks in `references/quick-lane.md`.
-- Quick changes skip Gate 1, work-items, planning, and independent code review while still requiring verification, edit-by-edit rollback on unexpected failure, in-place literal spec updates with version bumps when needed, and a `[quick]` entry in `CHANGELOG.md`.
+- **Three workflow lanes (`Quick`, `Standard`, and `Project`)** under `workflow-orchestrator`, plus `/aipilot quick <request>` for trivial, bounded changes that pass all eight admission checks in `references/quick-lane.md` (including no local call-site overrides of shared components).
+- Quick changes skip Gate 1, work-items, planning, and independent code review while still requiring verification, edit-by-edit rollback on unexpected failure without discarding existing user edits, in-place literal spec updates with version bumps when needed, and a `[quick]` entry in `CHANGELOG.md`. Quick changes never commit by default; when explicitly requested, they commit only the quick change's own edits.
 - `release-builder` includes `[quick]` lines since the last `RELEASE` marker in release notes, allows quick-only releases, keeps the accounting gate work-item-only, and excludes `[quick]` lines from `pending`.
-- Structured offline evaluation `benchmarks/quick-lane.js` covering seven quick-lane admission, preservation, and rollback scenarios.
 
 ### Changed
 
-- **Unified Gate 1 intake** for existing-project Standard and Project changes: execution mode, reporting granularity (except under Goal Wrap), commit policy (when Git is present, never persisted across changes), and unrecorded test tiers are asked once up front. `dev-plan-builder` asks only for missing items, keeping Story 0 stop questions under mode (a) and granularity confirmation when resuming an existing work-item in a new session.
+- **Unified Gate 1 intake** for existing-project Standard and Project changes: execution mode (with mode `(a)` recommended), reporting granularity (except under Goal Wrap), commit policy (when Git is present, never persisted across changes), and unrecorded test tiers are asked once up front. `dev-plan-builder` asks only for missing items, keeping Story 0 stop questions under mode `(a)` and granularity confirmation when resuming an existing work-item in a new session.
 - **Reference-only Design sections** now apply to all UI work-items (not only phase-derived items) when `design-spec.md` already covers every affected screen, nothing in it changes, and the Requirement has no `[design]` deferred choices.
 - Cold start now returns to `workflow-orchestrator` to select the lane instead of routing unconditionally to `product-spec-builder`, and work-item-less bugs route to `workflow-orchestrator` first to select the lane.
+- Under `branch` and `auto` commit policies and independent review scope, `dev-builder` excludes files touched only by a separate quick change while keeping files edited by both the work-item and a quick change in scope.
+
+### Development only
+
+- Added the internal quick-lane evaluation `benchmarks/quick-lane.js` covering seven admission, preservation, and rollback scenarios, and added `codex-accounts` model support to `benchmarks/document-agent.js`. These benchmarks, fixtures, and evals are internal developer tooling and are not included in the plugin ZIP.
+
+### Known limitations
+
+- Quick-lane live testing consists of a single-model observation (`codexM/gpt-6.2-sol`, high effort) with one run per scenario and does not represent a statistical pass rate. Commits on request, projects without a documents root, and other hosts (Claude Code and Codex) were not live tested for the quick lane.
+
+### Upgrade or migration notes
+
+- No settings migration is required. Existing work-items, specs, and project changelogs continue to work without changes.
+- To roll back, reinstall [v2.13.0](https://github.com/JililiDD/aipilot/releases/tag/v2.13.0). Reinstalling does not undo changes already made to project documents; use their own version history if needed.
 
 ## [2.13.0] - 2026-12-23
 
@@ -558,6 +573,8 @@ Versioning.
 - Claude Code, Codex, and Grok Build installation support.
 - Deterministic browser-review rendering with vendored offline dependencies.
 
+[Unreleased]: https://github.com/JililiDD/aipilot/compare/v2.14.0...HEAD
+[2.14.0]: https://github.com/JililiDD/aipilot/compare/v2.13.0...v2.14.0
 [2.13.0]: https://github.com/JililiDD/aipilot/compare/v2.12.1...v2.13.0
 [2.12.1]: https://github.com/JililiDD/aipilot/compare/v2.12.0...v2.12.1
 [2.12.0]: https://github.com/JililiDD/aipilot/compare/v2.11.0...v2.12.0
@@ -606,3 +623,4 @@ RELEASE 2.11.0 — 2026-12-19T20:20:25
 RELEASE 2.12.0 — 2026-12-22T09:09:15
 RELEASE 2.12.1 — 2026-12-22T09:47:00
 RELEASE 2.13.0 — 2026-12-23T15:06:52
+RELEASE 2.14.0 — 2026-12-24T16:09:43
