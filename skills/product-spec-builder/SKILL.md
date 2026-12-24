@@ -1,6 +1,6 @@
 ---
 name: product-spec-builder
-description: Use when product idea, scope, users, workflow, AI authority, data boundary, or acceptance criteria are unclear — whenever the user wants to define a new product/feature, change existing behavior, or fix/refactor something not yet fully specified. Grills the user through structured interviewing until an implementation-ready Product Spec exists. Do NOT run the full interview for trivially clear one-line fixes; use the fast track.
+description: Use when product idea, scope, users, workflow, AI authority, data boundary, or acceptance criteria are unclear — whenever the user wants to define a new product/feature, change existing behavior, or fix/refactor something not yet fully specified. Grills the user through structured interviewing until an implementation-ready Product Spec exists. Do NOT run the full interview for trivially clear one-line fixes; route trivial changes to workflow-orchestrator for the quick lane, and use the fast track for small Standard changes.
 ---
 
 # Product Spec Builder
@@ -36,9 +36,9 @@ Infer the scope type. It is one of these:
 
 Ask the user to confirm the scope type only if it is genuinely ambiguous. Write one spec per requirement. Never silently combine unrelated requirements.
 
-**Execution mode first**: this rule covers a change to an existing project. For such a change, if no execution mode has been chosen for it yet in this session, route to `workflow-orchestrator` before asking anything else. For example, this happens when this skill was invoked directly or reached from `dev-builder`. `workflow-orchestrator` runs its Start and asks its Gate 1 question. Then it routes back here.
+**Lane and execution mode first**: this rule covers a change to an existing project. For such a change, if no execution mode has been chosen for it yet in this session, route to `workflow-orchestrator` before asking anything else. For example, this happens when this skill was invoked directly or reached from `dev-builder`. `workflow-orchestrator` selects the lane first. If it chooses the quick lane, the work stays there and never returns here. Otherwise, it runs Start and Gate 1, then routes back here.
 
-**Fast track** applies to a Bug Fix or to a small, well-bounded change in an existing project. On the fast track, skip the Decision Notes recaps and the Pre-Spec Gate. Never skip the asking.
+**Fast track** means fewer questions inside the standard lane for a Bug Fix or small, well-bounded change. Trivial changes that qualify for Quick belong in `workflow-orchestrator` (`references/quick-lane.md`), not here. On the fast track, skip the Decision Notes recaps and the Pre-Spec Gate. Never skip the asking.
 
 For a Bug Fix, triage before asking:
 
@@ -54,7 +54,7 @@ Ask only about the highest-risk unknowns that triage could not settle, such as:
 - the expected vs actual behavior
 - the data-correction needs
 
-Scale the count of questions to the risk: a typo needs zero, and a concurrency or data-integrity fix may need several.
+Scale the count of questions to the risk: a clear one-line fix needs zero, and a concurrency or data-integrity fix may need several.
 
 **Skipping the ceremony does not skip asking**. Ask and wait before you create the work-item or write any Requirement content (constitution §7, Ask before acting). **If the count is zero, say so explicitly before you create the work-item, for example: "no clarifying questions needed — creating the work-item". A silent jump to file creation is not a valid zero-question verdict.**
 

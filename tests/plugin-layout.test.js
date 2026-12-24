@@ -1800,3 +1800,97 @@ test('a project without a repository is never asked for a commit policy it canno
   assert.ok(devPlanBuilder.includes('Commit policy, except in a project without a repository (constitution §5)'));
   assert.ok(goalWrap.includes('In a project without a repository, leave the commit policy out of the batch (constitution §5).'));
 });
+
+test('the lane table lives only in workflow-orchestrator, and quick admission lives only in quick-lane.md', () => {
+  const skillFiles = [];
+  const walk = dir => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) { if (entry.name !== 'vendor') walk(full); } else if (full.endsWith('.md')) skillFiles.push(full);
+    }
+  };
+  walk(path.join(root, 'skills'));
+
+  const laneTableOwners = skillFiles
+    .filter(file => fs.readFileSync(file, 'utf8').includes('| Lane | When | Stages | Code review | Record |'))
+    .map(file => path.relative(root, file));
+  assert.deepStrictEqual(laneTableOwners, ['skills/workflow-orchestrator/SKILL.md']);
+
+  const admissionOwners = skillFiles
+    .filter(file => /## Admission Checks|No shared surface|No work-item overlap/.test(fs.readFileSync(file, 'utf8')))
+    .map(file => path.relative(root, file));
+  assert.deepStrictEqual(admissionOwners, ['skills/workflow-orchestrator/references/quick-lane.md']);
+
+  const quickLanePath = path.join(root, 'skills/workflow-orchestrator/references/quick-lane.md');
+  assert.ok(fs.statSync(quickLanePath).size <= 6144, 'quick-lane.md must stay at or below 6 KB');
+
+  const quickReadBytes = [
+    'skills/workflow-orchestrator/SKILL.md',
+    'skills/workflow-orchestrator/references/quick-lane.md',
+    'skills/workflow-orchestrator/references/engineering-rules.md',
+  ].reduce((sum, file) => sum + fs.statSync(path.join(root, file)).size, 0);
+  assert.ok(quickReadBytes <= 40960, `Quick path plugin rules must stay at or below 40 KB (got ${quickReadBytes})`);
+});
+
+test('lane selection runs before reading the constitution, while configuration and read-only requests stay side-effect-free', () => {
+  const orchestrator = read('skills/workflow-orchestrator/SKILL.md');
+  const quickLane = read('skills/workflow-orchestrator/references/quick-lane.md');
+  const coldStart = read('skills/workflow-orchestrator/references/cold-start.md');
+  const productSpecBuilder = read('skills/product-spec-builder/SKILL.md');
+  const devBuilder = read('skills/dev-builder/SKILL.md');
+
+  const configIndex = orchestrator.indexOf('For an AIPilot configuration request');
+  const laneSelectIndex = orchestrator.indexOf('check `## Lanes` below before reading the constitution');
+  const readConstIndex = orchestrator.indexOf('1. Read the constitution.');
+  assert.ok(configIndex >= 0 && laneSelectIndex > configIndex && readConstIndex > laneSelectIndex);
+  assert.ok(orchestrator.includes('Configuration requests and read-only requests never enter lane selection.'));
+
+  assert.ok(quickLane.includes('Do not read the full constitution. Search `document-system-spec.md` only for these four §7 rules:'));
+  assert.ok(quickLane.includes('Check write authority first. In a read-only request or environment, write nothing'));
+  assert.ok(quickLane.includes('run `cold-start.md` first'));
+  assert.ok(coldStart.includes("Return to `workflow-orchestrator` to select the lane for the user's request."));
+
+  // Orchestrator and product-spec-builder must not loop when Quick is selected.
+  assert.ok(productSpecBuilder.includes('If it chooses the quick lane, the work stays there and never returns here.'));
+  assert.ok(productSpecBuilder.includes('**Fast track** means fewer questions inside the standard lane'));
+
+  // Direct dev-builder handoffs respect Quick and isolate quick-change files from Standard work-items.
+  assert.ok(devBuilder.includes('If the handoff specifies the quick lane, follow only `../workflow-orchestrator/references/quick-lane.md`'));
+  assert.ok(devBuilder.includes('route to `workflow-orchestrator` first to select the lane'));
+  assert.ok(devBuilder.includes('never files touched by a separate quick change'));
+  assert.ok(devBuilder.includes('Exclude files touched by a separate quick change from the review scope and `files` list.'));
+});
+
+test('the quick lane skips Gate 1 and code review without waiving verification, CHANGELOG, or Standard/Project review', () => {
+  const orchestrator = read('skills/workflow-orchestrator/SKILL.md');
+  const quickLane = read('skills/workflow-orchestrator/references/quick-lane.md');
+
+  assert.ok(orchestrator.includes('This gate applies only to Standard and Project; a quick change skips Gate 1.'));
+  assert.ok(orchestrator.includes('For Standard and Project, never skip any of these:\n- verification;\n- code review;'));
+  assert.ok(orchestrator.includes('For Quick, never skip verification or the `CHANGELOG.md` entry (`references/quick-lane.md`).'));
+  assert.ok(orchestrator.includes('Never pick the quick lane on your own during a Goal Wrap.'));
+  assert.ok(orchestrator.includes('`/aipilot quick <request>` asks for the quick lane. It never waives a check.'));
+
+  assert.ok(quickLane.includes('Quick skips Gate 1, work-items, planning, and independent code review. It never skips verification or the `CHANGELOG.md` entry.'));
+  assert.ok(quickLane.includes('Never run `git checkout` or `git restore` on a whole file'));
+  assert.ok(quickLane.includes('do not commit by default'));
+  assert.ok(quickLane.includes('no independent code review ran'));
+});
+
+test('quick-change CHANGELOG lines enter release notes and never enter pending', () => {
+  const constitution = read(CONSTITUTION);
+  const releaseBuilder = read('skills/release-builder/SKILL.md');
+
+  assert.ok(constitution.includes('**Quick-change line**: `<timestamp> [quick] <summary>`'));
+  assert.ok(constitution.includes('2026-12-24T13:15:00 [quick] Align the settings title left (design-spec 1.6).'));
+  assert.ok(constitution.includes('Only merge-back and `[quick]` lines count as new work'));
+  assert.ok(constitution.includes('`[quick]` lines belong to the next release and never enter `pending`.'));
+  assert.ok(constitution.includes('- **lane**:'));
+  assert.ok(constitution.includes('- **quick change**:'));
+
+  assert.ok(releaseBuilder.includes('Include every `[quick]` line after the last `RELEASE` marker'));
+  assert.ok(releaseBuilder.includes('A release with only `[quick]` lines and no work-items is valid.'));
+  assert.ok(releaseBuilder.includes('The accounting gate checks only work-items; `[quick]` lines have no work-item file.'));
+  assert.ok(releaseBuilder.includes('their merge-back lines, and the `[quick]` lines since the last `RELEASE` marker'));
+  assert.ok(releaseBuilder.includes('Exclude `[quick]` lines from `pending` (constitution §2).'));
+});

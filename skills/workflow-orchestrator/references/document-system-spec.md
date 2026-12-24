@@ -10,14 +10,14 @@ The document system has three layers:
 - Change documents (work-items) carry one bounded change from requirement to merge-back.
 - `CHANGELOG.md` is the append-only history of pointers.
 
-While a change is in flight, it never edits the state documents, except memory (§2). Merge-back (§6) does that. A baseline pass (`dev-plan-builder` Architecture Baseline Mode) is not part of a change. It writes `architecture.md` as the system is before the change.
+While a change is in flight, it never edits the state documents, except memory (§2). Merge-back (§6) does that. A baseline pass (`dev-plan-builder` Architecture Baseline Mode) is not part of a change. It writes `architecture.md` as the system is before the change. A quick change (`workflow-orchestrator` `references/quick-lane.md`) has no work-item. It may rewrite a hardcoded literal in a spec in place and append one `[quick]` line to `CHANGELOG.md`.
 
 ## 2. Document Responsibilities
 
 | Document | Layer | Purpose | Written by |
 |---|---|---|---|
-| `product-spec.md` | State | What the product does now | `product-spec-builder` (new product / core re-scoping); `workflow-orchestrator` (merge-back) |
-| `design-spec.md` | State | How it looks and interacts | `design-spec-builder` (0-to-1 Mode); `workflow-orchestrator` (merge-back of Design sections) |
+| `product-spec.md` | State | What the product does now | `product-spec-builder` (new product / core re-scoping); `workflow-orchestrator` (merge-back, or quick-change literal updates) |
+| `design-spec.md` | State | How it looks and interacts | `design-spec-builder` (0-to-1 Mode); `workflow-orchestrator` (merge-back of Design sections, or quick-change literal updates) |
 | `architecture.md` | State | How the system is built: its elements and their relationships, as architecture views (§7) | `dev-plan-builder` (Roadmap Mode for a new product; Architecture Baseline Mode); `workflow-orchestrator` (merge-back of Architecture subsections) |
 | `dev-phase-plan.md` | State | Phase map only: order, dependencies, risks, and testing and code review strategy. It holds no stories or tasks. | `dev-plan-builder` Roadmap Mode. Phase pointers are backfilled as phases start and reach `merged`. |
 | `memory/decisions.md` | State | Choices that bind future work-items and that no other state document states ("Redis for caching" yes; "this button is red" no). Entry heading: `## YYYY-MM-DD <title>`. | The stage that made the choice: `product-spec-builder`, `design-spec-builder`, `dev-plan-builder`, `dev-builder`; `note-keeper` |
@@ -26,11 +26,13 @@ While a change is in flight, it never edits the state documents, except memory (
 | `memory/archive.md` | History | Memory entries that left the three files above, each with its date and reason. It is never guidance. | Every skill that writes memory; `workflow-orchestrator` (merge-back) |
 | `work-items/*.md` | Change | One bounded change, full lifecycle | Five sections, one owner each (§3) |
 | `work-items/merged/` | Change archive | Merged work-items. They are the detailed history. | `workflow-orchestrator` (merge-back) |
-| `CHANGELOG.md` | History | One line per merge-back (timestamp, summary, work-item filename). One marker per confirmed release (below). | `workflow-orchestrator`; `release-builder` (marker line only) |
+| `CHANGELOG.md` | History | One line per merge-back (timestamp, summary, work-item filename). One `[quick]` line per quick change (below). One marker per confirmed release (below). | `workflow-orchestrator`; `release-builder` (marker line only) |
 | `BACKLOG.md` | Pre-requirement | Deferred ideas. They are not requirements until `product-spec-builder` promotes them. | Any stage, with the user's explicit confirmation |
 | `design-assets/` | Design evidence | Direction-exploration artifacts referenced by the Design Spec or a Design section | `design-spec-builder` |
 
-**Release marker**: use `RELEASE <version or channel> — <timestamp>` for a full release. For a partial release, add `; pending=["<filename>"]` on the same line. The JSON array lists every unshipped work-item from the eligible set, once by filename. Omit the suffix when none remain. Only merge-back lines count as new work, never filenames inside a marker.
+**Quick-change line**: `<timestamp> [quick] <summary>` (plus `(<spec> <version>)` when a spec literal changed). Example: `2026-12-24T13:15:00 [quick] Align the settings title left (design-spec 1.6).`
+
+**Release marker**: use `RELEASE <version or channel> — <timestamp>` for a full release. For a partial release, add `; pending=["<filename>"]` on the same line. The JSON array lists every unshipped work-item from the eligible set, once by filename. Omit the suffix when none remain. Only merge-back and `[quick]` lines count as new work, never filenames inside a marker. `[quick]` lines belong to the next release and never enter `pending`.
 
 **Spec content** (`product-spec.md` and `design-spec.md`): state each rule once, as it is now.
 
@@ -370,3 +372,5 @@ Every skill uses these words with one meaning only.
 - **architecture view**: one diagram of the system's architecture: a Container or Component view (§7 Architecture views). `architecture.md` holds the current views. A Plan's Architecture subsection holds the views that its change alters.
 - **archive** a memory entry: move it to `memory/archive.md` in the order of §2. A finished work-item is merged, never archived.
 - **merge-back**: the §6 bookkeeping that folds a finished work-item into the state documents. **merged**: the status of a work-item or phase after its merge-back. Merging a branch is always written as **git merge**.
+- **lane**: the workflow path chosen once for a new request: Quick, Standard, or Project (`workflow-orchestrator` Lanes).
+- **quick change**: a bounded trivial change that passes every check in `workflow-orchestrator` `references/quick-lane.md` and skips work-item ceremony.

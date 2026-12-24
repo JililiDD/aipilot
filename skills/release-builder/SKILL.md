@@ -27,6 +27,7 @@ Project-document paths are relative to the resolved documents root. The constitu
 
 - Without a `RELEASE` marker, include all merged work-items.
 - Otherwise, combine the last marker's `pending` filenames with all merge-back lines after that marker. Count each filename once. A plain marker carries nothing forward.
+- Include every `[quick]` line after the last `RELEASE` marker (or all `[quick]` lines when no marker exists). A release with only `[quick]` lines and no work-items is valid. `[quick]` lines never enter `pending` (constitution §2).
 - If the pending list is malformed or contradicts the history, block the release. Each pending filename must identify one earlier merge-back. If a known partial release omitted its list, ask the user to identify the unshipped items. Include the confirmed remainder in the eligible set.
 
 Default to the whole eligible set. The user may explicitly select a narrower subset. Show both the selected scope and the remainder. If the requested scope is unclear or includes ineligible work, ask before proceeding. Unrelated active work-items in the top level are future work. They are outside the release scope and never block the release.
@@ -37,7 +38,7 @@ Default to the whole eligible set. The user may explicitly select a narrower sub
 - Each selected work-item exists in `work-items/merged/` and has exactly one merge-back line in `CHANGELOG.md`.
 - Every phase that the release scope covers reads `merged` in `dev-phase-plan.md`.
 
-The books and reality must match.
+The books and reality must match. The accounting gate checks only work-items; `[quick]` lines have no work-item file.
 
 Then verify these points:
 
@@ -91,7 +92,7 @@ Include these sections:
 - Verification performed
 - Upgrade or migration notes
 
-Use only the selected work-items and their merge-back lines. Never describe pending items as shipped.
+Use only the selected work-items, their merge-back lines, and the `[quick]` lines since the last `RELEASE` marker. Never describe pending items as shipped.
 
 ## Workflow Handoff
 
@@ -112,7 +113,7 @@ Do not present the release as ready until the user confirms it or explicitly acc
 
 Recheck the history before appending. If this release is already recorded, do not append another marker. A channel name alone does not identify a release. If the eligible set or selected scope changed, recalculate the remainder, repeat the checks and obtain fresh confirmation.
 
-Append one `RELEASE` marker line to `CHANGELOG.md` in the format of constitution §2. Use the §7 timestamp. Set `pending` to the entire eligible set minus the confirmed scope, including any earlier items still unshipped. Never rewrite past markers.
+Append one `RELEASE` marker line to `CHANGELOG.md` in the format of constitution §2. Use the §7 timestamp. Set `pending` to the entire eligible set minus the confirmed scope, including any earlier items still unshipped. Exclude `[quick]` lines from `pending` (constitution §2). Never rewrite past markers.
 
 **Write permissions**: this skill is read-only against the document system. There is exactly one exception: the `RELEASE` marker line that you append after the user confirms the release. Release notes are a deliverable that you give to the user. They are not a document-system file. Report each gap that the checks find with its owning stage. Never patch a gap here.
 

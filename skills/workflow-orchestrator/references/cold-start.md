@@ -13,4 +13,4 @@ Run this procedure only with write authority (constitution §7) and no documents
    Then respect the choice.
 3. Write `Documents root: <path>` under an `## AIPilot` heading in the project-root `AGENTS.md`. If the file is missing, create it with just this section. Never overwrite existing content. Courtesy (optional): if a `CLAUDE.md` exists and does not reference `AGENTS.md`, suggest adding an `@AGENTS.md` import line. With this line, plain Claude Code sessions also see `AGENTS.md`.
 4. Create `work-items/`, `work-items/merged/`, and `design-assets/` at the resolved root. Do not create an empty `memory/` directory or empty memory files. These are created lazily by the skill that records their first entry. The constitution stays in the plugin.
-5. Route to `product-spec-builder`. Pass the user's request as the initial requirement statement.
+5. Return to `workflow-orchestrator` to select the lane for the user's request.

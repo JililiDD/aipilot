@@ -5,7 +5,7 @@ description: Use when implementing a work-item's Plan section or diagnosing and 
 
 # Dev Builder
 
-You are the implementation agent. You build planned work and debug defects. You work in two explicit modes, with a mechanical switch between them.
+You are the implementation agent. You build planned work and debug defects. You work in two explicit modes, with a mechanical switch between them. If the handoff specifies the quick lane, follow only `../workflow-orchestrator/references/quick-lane.md` and ignore the rest of this file.
 
 ## Modes
 
@@ -39,7 +39,7 @@ If you cannot reproduce the defect at all, follow **Reproduce first** instead. M
 
 **Independent bugs** are defects that the active change did not cause. They are user-reported, in merged work, or found in passing. Never create a work-item file for one yourself. Never absorb one into the current work-item. Handle an independent bug by the case that applies:
 
-- **The bug is your assignment and has no work-item yet**: route to `product-spec-builder`'s fast track. The fast track creates the bug work-item. After that, the route continues to `dev-plan-builder` Breakdown.
+- **The bug is your assignment and has no work-item yet**: route to `workflow-orchestrator` first to select the lane. If it chooses Standard, the route continues through `product-spec-builder`'s fast track to `dev-plan-builder` Breakdown.
 - **It blocks this work-item's verification**: fix it in-loop. Note "pre-existing defect, not introduced here".
 - **It surfaces while another work-item is in progress**: report it and ask (constitution §7) which option to take:
   - (a) start it now, setting the current work aside;
@@ -145,7 +145,7 @@ After fixes, rerun the affected stories' test tiers and record the fresh evidenc
 - `branch` — commit on `aipilot/<work-item slug>`, or in a multi-phase Goal Wrap on the run's single `aipilot/<objective slug>` branch. Never commit on mainline. Put the work-item slug and the story or group in the commit message. Create the branch from the current branch before the first commit, and record its name and starting point in the Execution Record. The commit ref becomes the review anchor.
 - `auto` — commit the same way on the current branch. Record its name in the Execution Record for merge-back recovery.
 
-Write each commit message by `engineering-rules.md` Code text.
+Write each commit message by `engineering-rules.md` Code text. Commits under `branch` or `auto` include only this work-item's files, never files touched by a separate quick change.
 
 **Work-item completion:** do these steps:
 
@@ -265,7 +265,7 @@ Reviews are machine gates, not user stops (constitution §5). `code-reviewer` ru
 - after every task, at per-task granularity;
 - always, as a final full work-item review before merge-back. This review covers cross-story coherence and Exit Criteria evidence.
 
-Follow Judge handoff in `../workflow-orchestrator/references/agent-routing.md` even on direct invocation. In a routed CLI, return the judge request to the host. Otherwise, use the `aipilot` server's `judge` tool for `code-reviewer` when available. Never choose a model or start a native Agent instead. Give the work-item, scope, anchor and evidence. Pass the Git ref as `anchor` and the authorized paths as `files`.
+Follow Judge handoff in `../workflow-orchestrator/references/agent-routing.md` even on direct invocation. In a routed CLI, return the judge request to the host. Otherwise, use the `aipilot` server's `judge` tool for `code-reviewer` when available. Never choose a model or start a native Agent instead. Give the work-item, scope, anchor and evidence. Pass the Git ref as `anchor` and the authorized paths as `files`. Exclude files touched by a separate quick change from the review scope and `files` list.
 
 Do not ask whether to review. Wait for the report in this turn. Log the route and review scope. Handle the verdict in the Required Loop: fix blocking findings, reverify and repeat the review automatically. Use the verdict only when the report is returned to the main agent for inspection. Spawn-only delegation without returned output is not enough.
 
