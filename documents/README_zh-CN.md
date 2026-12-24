@@ -91,10 +91,26 @@ Pi 使用单独的 `~/.pi/agent/aipilot.json` 和受信任项目的 `.pi/aipilot
 ```
 *或*
 ```text
+/aipilot quick 把设置页标题改为左对齐
+```
+*或*
+```text
 使用 AIPilot 构建一个 TODO 列表应用。
 ```
 
 在 **Codex** 中，从插件列表中选择 AIPilot 或选择 `Aipilot: Workflow Orchestrator` 作为入口。
+
+AIPilot 会为每个新请求选择三条通道之一：
+
+| 通道 | 什么时候用 | 流程 | 独立审查 | 留下的记录 |
+| --- | --- | --- | --- | --- |
+| **Quick** | 通过 `quick-lane.md` 全部准入条件的极小改动 | 修改 → 验证 | 无 | `CHANGELOG.md` 一行 `[quick]` |
+| **Standard** | 其他边界清楚的改动 | 需求 →（设计）→ 计划 → 开发 ⇄ 审查 → 合并回写 | 有 | 一个 work-item |
+| **Project** | 新产品，或存在必须先验证的部分 | 路线图，然后每个阶段走一次 Standard | 有 | 路线图 + 每阶段一个 work-item |
+
+`/aipilot quick <请求>` 用来请求 Quick 通道，但不会豁免任何准入条件。显式使用 `/aipilot quick` 且不满足条件时，AIPilot 会说明不符合哪条、不改文件，并询问走 Standard（推荐）还是缩小范围；自动识别且不满足条件时，直接走 Standard。
+
+在 Standard 或 Project 中，如果 `design-spec.md` 已覆盖所有相关界面、改动不改变其中内容且没有 `[design]` 待定项，`dev-plan-builder` 会直接写只引用 `D-n` 的 Design 章节，不再进入 `design-spec-builder`。
 
 ```mermaid
 flowchart LR
@@ -113,23 +129,23 @@ flowchart LR
 
 ## 选择 AIPilot 停下的频率
 
-对现有项目做改动时，AIPilot 会先问你按哪种方式运行。这个选择在当前会话内有效。
+对现有项目做 Standard 或 Project 改动时（Quick 不适用），AIPilot 会在开头一次性问完：执行模式、汇报粒度（选 (c) 时不适用）、提交策略（没有 Git 时不问）和测试分级（已有记录时不问）。执行模式在当前会话内有效。
 
 | 模式 | 行为 |
 | --- | --- |
-| **(a) 每个阶段后停下**（推荐） | AIPilot 在需求、设计、计划完成后各停一次，让你审查并确认。 |
-| **(b) 只在计划后停一次** | AIPilot 先问好构建设置，只在计划完成后请你确认一次。 |
-| **(c) Goal 模式** | AIPilot 一次性问好构建设置，然后一直运行到结束，中途不提问。它把每个未知项记成假设，最终报告会列出所有假设、推断出的设计和顺带发现的 bug。 |
+| **(a) 每个阶段后停下**（推荐） | AIPilot 在需求、设计（需要时）、计划完成后各停一次，让你审查并确认。计划包含新页面时，仍会在计划阶段问一次是否保留视觉确认停点。 |
+| **(b) 只在计划后停一次** | AIPilot 只在计划完成后请你确认一次。 |
+| **(c) Goal 模式** | AIPilot 一直运行到结束，中途不提问。它把每个未知项记成假设，最终报告会列出所有假设、推断出的设计和顺带发现的 bug。 |
 
-无论哪种模式，AIPilot 都会直接修复 code review 的意见并重新审查，不会停下来问你。Goal 模式遇到只有你能解决的阻碍时仍会停下，例如需要破坏性操作，或者缺陷无法复现。要一次跑完多个 roadmap 阶段，可以让 AIPilot 做完剩下的所有阶段：它会提议使用 goal 模式，等你确认后才开始。
+新产品沿用默认模式 (a)，开头不问这组问题；在新会话里继续已有 work-item 时，开发前仍会确认一次汇报粒度。无论哪种模式，AIPilot 都会直接修复 code review 的意见并重新审查，不会停下来问你。Goal 模式遇到只有你能解决的阻碍时仍会停下，例如需要破坏性操作，或者缺陷无法复现。要一次跑完多个 roadmap 阶段，可以让 AIPilot 做完剩下的所有阶段：它会提议使用 goal 模式，等你确认后才开始。
 
-开始构建前，AIPilot 还会问你如何提交：
+开头的这组提问包含提交策略（不会被记住，每次改动照常询问；没有 Git 的项目跳过）：
 
 - `manual`（推荐）：AIPilot 从不提交，由你检查并提交工作区。
 - `branch`：AIPilot 在 `aipilot/<work-item>` 分支上提交，包括最后的文档更新，由你做 git merge。
 - `auto`：每次 code review 通过后，AIPilot 在当前分支上提交。
 
-没有 Git 的项目会跳过这个问题。
+Quick 改动跳过这组提问，且默认不提交；只有当次请求明确要求提交时才会提交，且只提交本次改动的文件。
 
 ## 使用 ezreview 进行 HTML 文档审查（可选）
 

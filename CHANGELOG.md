@@ -5,6 +5,19 @@ Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- **Three workflow lanes (`Quick`, `Standard`, and `Project`)** under `workflow-orchestrator`, plus `/aipilot quick <request>` for trivial, bounded changes that pass all admission checks in `references/quick-lane.md`.
+- Quick changes skip Gate 1, work-items, planning, and independent code review while still requiring verification, edit-by-edit rollback on unexpected failure, in-place literal spec updates with version bumps when needed, and a `[quick]` entry in `CHANGELOG.md`.
+- `release-builder` includes `[quick]` lines since the last `RELEASE` marker in release notes, allows quick-only releases, keeps the accounting gate work-item-only, and excludes `[quick]` lines from `pending`.
+- Structured offline evaluation `benchmarks/quick-lane.js` covering seven quick-lane admission, preservation, and rollback scenarios.
+
+### Changed
+
+- **Unified Gate 1 intake** for existing-project Standard and Project changes: execution mode, reporting granularity (except under Goal Wrap), commit policy (when Git is present, never persisted across changes), and unrecorded test tiers are asked once up front. `dev-plan-builder` asks only for missing items, keeping Story 0 stop questions under mode (a) and granularity confirmation when resuming an existing work-item in a new session.
+- **Reference-only Design sections** now apply to all UI work-items (not only phase-derived items) when `design-spec.md` already covers every affected screen, nothing in it changes, and the Requirement has no `[design]` deferred choices.
+- Cold start now returns to `workflow-orchestrator` to select the lane instead of routing unconditionally to `product-spec-builder`, and work-item-less bugs route to `workflow-orchestrator` first to select the lane.
+
 ## [2.13.0] - 2026-12-23
 
 ### Added

@@ -72,10 +72,26 @@ Inicie o reanude el trabajo utilizando un comando de barra inclinada (slash comm
 ```
 *o*
 ```text
+/aipilot quick Alinear a la izquierda el título de ajustes
+```
+*o*
+```text
 Usar AIPilot para construir una aplicación de lista de tareas TODO.
 ```
 
 En **Codex**, seleccione AIPilot en la lista de plugins o elija `Aipilot: Workflow Orchestrator` como punto de entrada.
+
+AIPilot dirige cada nueva solicitud a uno de tres carriles (lanes):
+
+| Carril | Cuándo se usa | Fases | Revisión de código | Registro |
+| --- | --- | --- | --- | --- |
+| **Quick** | Cambios triviales y acotados que cumplen todas las comprobaciones de `quick-lane.md` | cambio → verificación | ninguna | una línea `[quick]` en `CHANGELOG.md` |
+| **Standard** | Cualquier otro cambio acotado | requisito → (diseño) → plan → implementación ⇄ revisión → fusión | sí | un work-item |
+| **Project** | Un producto nuevo o una dependencia de verificación | hoja de ruta y luego Standard para cada fase | sí | hoja de ruta y un work-item por fase |
+
+`/aipilot quick <solicitud>` solicita el carril Quick sin omitir ninguna comprobación. Si una comprobación falla en una solicitud explícita `/aipilot quick`, AIPilot indica qué falló, no modifica archivos y pregunta si pasar a Standard (recomendado) o reducir el alcance. En una solicitud detectada automáticamente, cualquier fallo pasa directamente a Standard.
+
+En cambios de interfaz dentro de Standard o Project, si `design-spec.md` ya cubre todas las pantallas afectadas, el cambio no altera su contenido y no hay elementos `[design]` diferidos, `dev-plan-builder` escribe una sección Design solo con referencias `D-n` y omite `design-spec-builder`.
 
 ```mermaid
 flowchart LR
@@ -94,23 +110,23 @@ flowchart LR
 
 ## Elección de cuántas veces se detiene AIPilot
 
-Para un cambio en un proyecto existente, AIPilot primero pregunta cómo ejecutarlo. La respuesta vale para la sesión actual.
+Para un cambio Standard o Project en un proyecto existente (no Quick), AIPilot pregunta una sola vez al principio, en un único lote inicial, el modo de ejecución, la granularidad de informes (no aplica en (c)), la política de commits (se omite sin Git) y los niveles de pruebas (se omite si ya constan). El modo de ejecución vale para la sesión actual.
 
 | Modo | Qué ocurre |
 | --- | --- |
-| **(a) Detenerse después de cada fase** (recomendado) | AIPilot se detiene después del requisito, el diseño y el plan, para que pueda revisar y confirmar cada uno. |
-| **(b) Detenerse una vez, después del plan** | AIPilot pregunta la configuración de construcción al principio y pide su confirmación una sola vez, después del plan. |
-| **(c) Modo objetivo (goal mode)** | AIPilot pregunta la configuración de construcción una vez y luego trabaja hasta el final sin preguntas. Registra cada incógnita como una suposición, y su informe final enumera todas las suposiciones, los diseños inferidos y los errores encontrados por el camino. |
+| **(a) Detenerse después de cada fase** (recomendado) | AIPilot se detiene después del requisito, el diseño (cuando hace falta) y el plan, para que pueda revisar y confirmar cada uno. Si el plan añade una página nueva, sigue preguntando una vez si mantener la pausa de confirmación visual. |
+| **(b) Detenerse una vez, después del plan** | AIPilot pide su confirmación una sola vez, después del plan. |
+| **(c) Modo objetivo (goal mode)** | AIPilot trabaja hasta el final sin preguntas. Registra cada incógnita como una suposición, y su informe final enumera todas las suposiciones, los diseños inferidos y los errores encontrados por el camino. |
 
-En todos los modos, AIPilot corrige las observaciones de la revisión de código y vuelve a revisar sin detenerse a preguntar. El modo objetivo se detiene igualmente ante un bloqueo que solo usted puede resolver, como una acción destructiva o un defecto que no logra reproducir. Para ejecutar varias fases del roadmap de una vez, pida a AIPilot que haga todas las fases restantes: le propondrá el modo objetivo y empezará solo cuando usted lo confirme.
+Los productos nuevos conservan el valor predeterminado (a) sin lote inicial. Al reanudar un work-item existente en una nueva sesión, AIPilot sigue confirmando la granularidad antes de implementar. En todos los modos, AIPilot corrige las observaciones de la revisión de código y vuelve a revisar sin detenerse a preguntar. El modo objetivo se detiene igualmente ante un bloqueo que solo usted puede resolver, como una acción destructiva o un defecto que no logra reproducir. Para ejecutar varias fases del roadmap de una vez, pida a AIPilot que haga todas las fases restantes: le propondrá el modo objetivo y empezará solo cuando usted lo confirme.
 
-Antes de construir, AIPilot también pregunta cómo hacer commits:
+El lote inicial incluye cómo hacer commits (nunca se recuerda entre cambios y se omite en proyectos sin Git):
 
 - `manual` (recomendado): AIPilot nunca hace commits; usted revisa el árbol de trabajo y hace el commit.
 - `branch`: AIPilot hace commits en una rama `aipilot/<work-item>`, incluidas las últimas actualizaciones de documentos, y usted hace el git merge.
 - `auto`: AIPilot hace un commit en la rama actual después de cada revisión de código aprobada.
 
-Un proyecto sin Git omite esta pregunta.
+Los cambios Quick omiten este lote inicial y nunca hacen commit por defecto. Solo hacen commit si la solicitud actual lo pide de forma explícita, incluyendo únicamente los archivos modificados por ese cambio Quick.
 
 ## Revisión de documentos en HTML con ezreview (opcional)
 

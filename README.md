@@ -91,8 +91,24 @@ Start or resume work using a slash command or natural language prompt:
 ```
 *or*
 ```text
+/aipilot quick Align the settings title left
+```
+*or*
+```text
 Use AIPilot to build a TODO list app.
 ```
+
+AIPilot routes every new request into one of three lanes:
+
+| Lane | When | Stages | Code review | Record |
+| --- | --- | --- | --- | --- |
+| **Quick** | Trivial, bounded changes that pass every check in `quick-lane.md` | change → verify | none | one `[quick]` line in `CHANGELOG.md` |
+| **Standard** | Any other bounded change | requirement → (design) → plan → build ⇄ review → merge-back | yes | one work-item |
+| **Project** | A new product, or a verification dependency | roadmap, then Standard for each phase | yes | a roadmap and one work-item per phase |
+
+`/aipilot quick <request>` requests the quick lane without waiving any check. If a check fails on an explicit `/aipilot quick` request, AIPilot names the failed check, changes no files, and asks whether to switch to Standard (recommended) or narrow the scope. On an auto-detected request, a failed check falls straight back to Standard.
+
+For UI changes in Standard or Project, AIPilot runs `design-spec-builder` only when the change alters `design-spec.md`, touches an uncovered screen, or has `[design]` deferred choices. Otherwise, `dev-plan-builder` writes a reference-only Design section citing existing `D-n` criteria.
 
 ```mermaid
 flowchart LR
@@ -108,23 +124,23 @@ flowchart LR
 
 ## Choose how often AIPilot stops
 
-For a change to an existing project, AIPilot first asks how to run it. The answer holds for the current session.
+For a Standard or Project change to an existing project (not Quick), AIPilot asks once up front in a single intake batch for the execution mode, reporting granularity (not applicable under (c)), commit policy (skipped without Git), and test tiers (skipped when already recorded). The execution mode holds for the current session.
 
 | Mode | What happens |
 | --- | --- |
-| **(a) Stop after each stage** (recommended) | AIPilot stops after the requirement, the design, and the plan, so you can review and confirm each one. |
-| **(b) Stop once, after the plan** | AIPilot asks the build settings up front and asks for your confirmation only once, after the plan. |
-| **(c) Goal mode** | AIPilot asks the build settings once, then runs to the end without questions. It records each unknown as an assumption, and its final report lists every assumption, inferred design, and bug found in passing. |
+| **(a) Stop after each stage** (recommended) | AIPilot stops after the requirement, the design (when needed), and the plan, so you can review and confirm each one. If the plan adds a new page, it still asks once whether to keep the visual confirmation stop. |
+| **(b) Stop once, after the plan** | AIPilot asks for your confirmation only once, after the plan. |
+| **(c) Goal mode** | AIPilot runs to the end without questions. It records each unknown as an assumption, and its final report lists every assumption, inferred design, and bug found in passing. |
 
-In every mode, AIPilot fixes code review findings and reviews again without stopping to ask. Goal mode still stops for a blocker that only you can resolve, such as a destructive action or a defect it cannot reproduce. To run several roadmap phases in one go, ask AIPilot to do all remaining phases: it offers goal mode and starts only after you confirm.
+New products keep the existing default of (a) without an upfront intake batch. When resuming an existing work-item in a new session, AIPilot still confirms reporting granularity before building. In every mode, AIPilot fixes code review findings and reviews again without stopping to ask. Goal mode still stops for a blocker that only you can resolve, such as a destructive action or a defect it cannot reproduce. To run several roadmap phases in one go, ask AIPilot to do all remaining phases: it offers goal mode and starts only after you confirm.
 
-Before building, AIPilot also asks how to commit:
+The intake batch includes how to commit (never remembered across changes, and skipped in projects without Git):
 
 - `manual` (recommended): AIPilot never commits; you check and commit the working tree.
 - `branch`: AIPilot commits on an `aipilot/<work-item>` branch, including the final document updates, and you do the git merge.
 - `auto`: AIPilot commits on the current branch after each passing code review.
 
-A project without Git skips this question.
+Quick changes skip this intake batch and never commit by default. They commit only when the current request explicitly asks for a commit, staging only the files that the quick change touched.
 
 ## Review documents in HTML with ezreview (optional)
 
