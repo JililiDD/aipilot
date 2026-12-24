@@ -108,7 +108,7 @@ const statusOf = run => run.issues.length ? 'unmeasured' : passed(run.checks) ? 
 
 // `cases` holds the scenarios of one evaluation, with their requests, fixture projects and graders.
 function evaluation({ name, title, cases }) {
-  const { scenarios, project, prompt, grade, requiredReads, fixtureHash, skillOf, rulesOf } = cases;
+  const { scenarios, project, prompt, grade, requiredReads, fixtureHash, skillOf, rulesOf, setupWorkspace } = cases;
   const root = path.join(results, name);
   // A grader reads saved files only, so `report` can repeat it.
   const gradeRun = (id, dir) => grade(id, path.join(dir, 'project'), {
@@ -151,6 +151,7 @@ function evaluation({ name, title, cases }) {
     const files = project(id);
     const monitor = sessionMonitor({ model: plan.model, allowance });
     return withWorkspace(plugin, { files }, async dirs => {
+      setupWorkspace?.(id, dirs.project);
       fs.writeFileSync(path.join(dirs.home, 'settings.json'), JSON.stringify({ retry: { enabled: false }, compaction: { enabled: false } }));
       const began = performance.now();
       const issue = await runPi(binary, dirs, plugin, plan, prompt(id), monitor, signal);

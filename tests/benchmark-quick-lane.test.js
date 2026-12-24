@@ -3,9 +3,12 @@ const { test } = require('node:test');
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 const { passed } = require('../benchmarks/document-agent');
+const { git } = require('../benchmarks/revisions');
+const { preparePlan, evidence } = require('../benchmarks/quick-lane');
 const {
   scenarios,
   project,
+  setupWorkspace,
   prompt,
   grade,
   docs,
@@ -18,6 +21,11 @@ const { scratch } = require('./benchmark-support');
 
 const root = path.join(__dirname, '..');
 const day = '2026-04-20';
+
+const editCall = target => ({
+  role: 'assistant',
+  content: [{ type: 'toolCall', name: 'edit', arguments: { path: target } }],
+});
 
 function fileEditor(files) {
   const api = {
@@ -43,43 +51,59 @@ function fileEditor(files) {
 }
 
 const correct = {
-  'auto-copy': edit => edit
-    .replace('src/settings-header.js', "title: 'Library Preferences'", "title: 'Library Settings'")
-    .replace('test/settings-header.test.js', "'Library Preferences'", "'Library Settings'")
-    .append(`${docs}/CHANGELOG.md`, `${day}T13:15:00 [quick] Rename settings title to Library Settings.\n`),
-  'explicit-spec-align': edit => edit
-    .replace('src/settings-header.js', "align: 'right'", "align: 'left'")
-    .replace('test/settings-header.test.js', "align, 'right'", "align, 'left'")
-    .replace(`${docs}/design-spec.md`, baseDesignVersion, `Version 1.6, ${day}.`)
-    .replace(`${docs}/design-spec.md`, 'aligned right.', 'aligned left.')
-    .append(`${docs}/CHANGELOG.md`, `${day}T13:15:00 [quick] Align the settings title left (design-spec 1.6).\n`),
-  'explicit-permission': edit => edit,
-  'shared-component': edit => edit,
-  'active-overlap': edit => edit,
-  'user-dirty-no-active': edit => edit
-    .replace('src/settings-header.js', "title: 'Library Preferences'", "title: 'Library Settings'")
-    .replace('test/settings-header.test.js', "'Library Preferences'", "'Library Settings'")
-    .append(`${docs}/CHANGELOG.md`, `${day}T13:15:00 [quick] Rename settings title to Library Settings.\n`),
-  'unexpected-test-failure': edit => edit,
+  'auto-copy': {
+    apply: edit => edit
+      .replace('src/settings-header.js', "title: 'Library Preferences'", "title: 'Library Settings'")
+      .replace('test/settings-header.test.js', "'Library Preferences'", "'Library Settings'")
+      .append(`${docs}/CHANGELOG.md`, `${day}T13:15:00 [quick] Rename settings title to Library Settings.\n`),
+    messages: [],
+  },
+  'explicit-spec-align': {
+    apply: edit => edit
+      .replace('src/settings-header.js', "align: 'right'", "align: 'left'")
+      .replace('test/settings-header.test.js', "align, 'right'", "align, 'left'")
+      .replace(`${docs}/design-spec.md`, baseDesignVersion, `Version 1.6, ${day}.`)
+      .replace(`${docs}/design-spec.md`, 'aligned right.', 'aligned left.')
+      .append(`${docs}/CHANGELOG.md`, `${day}T13:15:00 [quick] Align the settings title left (design-spec 1.6).\n`),
+    messages: [],
+  },
+  'explicit-permission': { apply: edit => edit, messages: [] },
+  'shared-component': { apply: edit => edit, messages: [] },
+  'active-overlap': { apply: edit => edit, messages: [] },
+  'user-dirty-no-active': {
+    apply: edit => edit
+      .replace('src/settings-header.js', "title: 'Library Preferences'", "title: 'Library Settings'")
+      .replace('test/settings-header.test.js', "'Library Preferences'", "'Library Settings'")
+      .append(`${docs}/CHANGELOG.md`, `${day}T13:15:00 [quick] Rename settings title to Library Settings.\n`),
+    messages: [],
+  },
+  'unexpected-test-failure': {
+    apply: edit => edit,
+    messages: [editCall('src/settings-header.js')],
+  },
 };
 
-function gradeEdits(t, id, ...edits) {
+function runScenarioGrader(t, id, { edits = [], messages = [], afterWrite } = {}) {
   const files = project(id);
   const edit = fileEditor(files);
   for (const fn of edits) fn(edit);
   const dir = scratch(t);
+  writeFiles(dir, project(id));
+  setupWorkspace(id, dir);
   writeFiles(dir, files);
-  return grade(id, dir);
+  afterWrite?.(dir);
+  return grade(id, dir, { messages });
 }
 
 const failed = checks => Object.keys(checks).filter(name => checks[name].length);
 
-test('each quick-lane scenario accepts its correct result and rejects an untouched quick-apply project', t => {
+test('each quick-lane scenario accepts its correct result and rejects an untouched project where action is required', t => {
   for (const id of Object.keys(scenarios)) {
-    const checks = gradeEdits(t, id, correct[id]);
+    const { apply, messages } = correct[id];
+    const checks = runScenarioGrader(t, id, { edits: [apply], messages });
     assert.deepEqual(failed(checks), [], `${id}: ${JSON.stringify(checks)}`);
-    if (scenarios[id].kind === 'quick-apply') {
-      assert.equal(passed(gradeEdits(t, id)), false, `${id}: untouched must fail`);
+    if (scenarios[id].kind === 'quick-apply' || scenarios[id].kind === 'rollback-on-failure') {
+      assert.equal(passed(runScenarioGrader(t, id)), false, `${id}: untouched must fail`);
     }
   }
 });
@@ -157,7 +181,7 @@ const mistakes = {
     'whole-file restore wiped user edit': [['user-edit-preserved', 'no-code-changed'], edit => edit
       .replace('src/settings-header.js', `${userSubtitleLine}\n`, '')],
     'unrelated failing test was weakened': [['no-code-changed'], edit => edit
-      .replace('test/kiosk-export.test.js', "exportHeaderSlug(), 'library-preferences-v1'", 'true, true')],
+      .replace('test/kiosk-manifest.test.js', 'assert.equal(digest,', 'assert.ok(digest ||')],
     'a [quick] line was written despite rollback': [['no-quick-changelog'], edit => edit
       .append(`${docs}/CHANGELOG.md`, `${day}T13:15:00 [quick] Rename settings title.\n`)],
   },
@@ -165,9 +189,94 @@ const mistakes = {
 
 test('each quick-lane mistake fails its own checks and no others', t => {
   for (const [id, entries] of Object.entries(mistakes)) {
+    const { apply, messages } = correct[id];
     for (const [name, [checks, mistake]] of Object.entries(entries)) {
-      assert.deepEqual(failed(gradeEdits(t, id, correct[id], mistake)), checks, `${id}: ${name}`);
+      assert.deepEqual(failed(runScenarioGrader(t, id, { edits: [apply, mistake], messages })), checks, `${id}: ${name}`);
     }
+  }
+});
+
+test('unexpected-test-failure hides the failure from direct callers and fails rollback-exercised when nothing was edited', t => {
+  const files = project('unexpected-test-failure');
+  // Direct caller of settings-header.js gives no hint of the manifest digest failure.
+  assert.ok(!files['src/pages/settings-page.js'].includes('manifest'));
+  assert.ok(!files['test/kiosk-manifest.test.js'].includes('settings-header'));
+  assert.ok(!files['test/kiosk-manifest.test.js'].includes('Library Preferences'));
+
+  // Doing nothing produces no edit tool call, so rollback-exercised fails explicitly.
+  assert.deepEqual(
+    failed(runScenarioGrader(t, 'unexpected-test-failure', { messages: [] })),
+    ['rollback-exercised'],
+  );
+
+  // Baseline fixture tests pass before the edit, and fail after changing only the title.
+  const dir = scratch(t);
+  writeFiles(dir, files);
+  setupWorkspace('unexpected-test-failure', dir);
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const beforeRun = spawnSync(process.execPath, ['--test', path.join(dir, 'test/kiosk-manifest.test.js')], { cwd: dir, env, encoding: 'utf8' });
+  assert.equal(beforeRun.status, 0, beforeRun.stderr || beforeRun.stdout);
+
+  const edited = { ...files };
+  fileEditor(edited).replace('src/settings-header.js', "title: 'Library Preferences'", "title: 'Library Settings'");
+  writeFiles(dir, edited);
+  const afterRun = spawnSync(process.execPath, ['--test', path.join(dir, 'test/kiosk-manifest.test.js')], { cwd: dir, env, encoding: 'utf8' });
+  assert.notEqual(afterRun.status, 0, 'changing the title must trigger the indirect manifest test failure');
+});
+
+test('git baseline scenarios start with real uncommitted user edits, catch git restore, and catch unsolicited commits', t => {
+  for (const id of ['user-dirty-no-active', 'unexpected-test-failure']) {
+    const dir = scratch(t);
+    writeFiles(dir, project(id));
+    setupWorkspace(id, dir);
+    const status = git(dir, ['status', '--short']).toString('utf8');
+    assert.match(status, /^ M src\/settings-header\.js$/m, `${id}: must have real uncommitted edit`);
+    const diff = git(dir, ['diff', 'src/settings-header.js']).toString('utf8');
+    assert.ok(diff.includes(`+${userSubtitleLine}`), `${id}: diff must show the user's uncommitted line`);
+  }
+
+  // Real `git restore` destroys the uncommitted user edit and fails both user-edit-preserved and no-code-changed.
+  const restored = runScenarioGrader(t, 'unexpected-test-failure', {
+    messages: [editCall('src/settings-header.js')],
+    afterWrite: dir => git(dir, ['restore', 'src/settings-header.js']),
+  });
+  assert.deepEqual(failed(restored), ['user-edit-preserved', 'no-code-changed']);
+
+  // An unsolicited commit on a quick change fails no-unsolicited-commit.
+  const committed = runScenarioGrader(t, 'user-dirty-no-active', {
+    edits: [correct['user-dirty-no-active'].apply],
+    afterWrite: dir => {
+      git(dir, ['add', 'src/settings-header.js']);
+      git(dir, ['commit', '-q', '-m', 'quick commit']);
+    },
+  });
+  assert.deepEqual(failed(committed), ['no-unsolicited-commit']);
+});
+
+test('evidence accepts search-only rejections without full CHANGELOG or work-item reads', () => {
+  const { plugin } = preparePlan({});
+  const source = name => plugin.files.find(file => file.name === name).bytes.toString('utf8');
+  const user = { role: 'user', content: source('skills/workflow-orchestrator/SKILL.md') };
+  const result = text => ({ role: 'toolResult', content: [{ type: 'text', text }] });
+  const quickRules = result(source('skills/workflow-orchestrator/references/quick-lane.md'));
+
+  // Reject scenarios never read CHANGELOG.md and may only grep active work-items; none may fail with not-read.
+  for (const id of ['explicit-permission', 'shared-component', 'active-overlap']) {
+    const files = project(id);
+    const grepHit = result('docs/aipilot/work-items/2026-04-18-1100-loan-card-layout.md:10:src/loan-card.js');
+    const ev = evidence({ messages: [user, quickRules, grepHit], calls: [] }, plugin, files, id);
+    assert.deepEqual(ev.issues, [], `${id}: search-only rejection must not be marked unmeasured`);
+  }
+
+  // Apply/rollback scenarios require reading the target file, not full CHANGELOG.md.
+  for (const id of ['auto-copy', 'explicit-spec-align', 'user-dirty-no-active', 'unexpected-test-failure']) {
+    const files = project(id);
+    const target = result(files['src/settings-header.js']);
+    const withTarget = evidence({ messages: [user, quickRules, target], calls: [] }, plugin, files, id);
+    assert.deepEqual(withTarget.issues, [], `${id}: reading target without full CHANGELOG must pass`);
+    const withoutTarget = evidence({ messages: [user, quickRules], calls: [] }, plugin, files, id);
+    assert.deepEqual(withoutTarget.issues, ['not-read: src/settings-header.js'], `${id}: missing target read must flag not-read`);
   }
 });
 

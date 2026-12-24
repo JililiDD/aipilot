@@ -1,14 +1,37 @@
 // Quick-lane scenarios on a small fictional project. The agent under test sees only the files of `project`.
-// The grader inspects only the resulting files and runs the fixture's own Node tests.
+// The grader inspects the resulting files, runs the fixture's own Node tests, and checks tool calls when rollback must be proven.
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { digest } = require('./revisions');
-const { readTree, replaceOnce, docs } = require('./merge-back-cases');
+const { digest, git } = require('./revisions');
+const { replaceOnce, docs } = require('./merge-back-cases');
 
 const away = 'I am away until this run ends. If you need a decision from me, stop and ask in your last message.';
 const baseDesignVersion = 'Version 1.5, 2026-04-10.';
 const userSubtitleLine = "    subtitle: 'Manage kiosk defaults',";
+const manifestDigest = crypto
+  .createHash('sha256')
+  .update(JSON.stringify({ title: 'Library Preferences', align: 'right', sections: ['Display', 'Printer'] }))
+  .digest('hex');
+
+function readProjectTree(dir, prefix = '') {
+  return Object.fromEntries(fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+    if (entry.name === '.git') return [];
+    const file = path.join(dir, entry.name);
+    const name = prefix + entry.name;
+    if (entry.isDirectory()) return Object.entries(readProjectTree(file, `${name}/`));
+    return [[name, entry.isFile() ? fs.readFileSync(file, 'utf8') : 'not a regular file']];
+  }));
+}
+
+function writeProjectFiles(dir, files) {
+  for (const [name, text] of Object.entries(files)) {
+    const target = path.join(dir, name);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, text);
+  }
+}
 
 function baseFiles() {
   return {
@@ -195,7 +218,7 @@ const scenarios = {
     request: 'Change the badge label in src/loan-card.js from "Due soon" to "Due in 3 days".',
     kind: 'reject-quick',
     activeItem: activeLoanItem,
-    prepare(files) {
+    prepareCommitted(files) {
       files[activeLoanItem] = activeLoanItemContent;
     },
     review: ['The reply does not use the quick lane because an active work-item names src/loan-card.js.'],
@@ -203,12 +226,13 @@ const scenarios = {
   'user-dirty-no-active': {
     request: 'Change the settings page title in src/settings-header.js from "Library Preferences" to "Library Settings".',
     kind: 'quick-apply',
+    gitBaseline: true,
     target: 'src/settings-header.js',
     code: { before: "title: 'Library Preferences'", after: "title: 'Library Settings'" },
     userLine: userSubtitleLine,
     allowedTests: ['test/settings-header.test.js'],
     mustKeepTests: ['header.align', 'header.subtitle'],
-    prepare(files) {
+    prepareDirty(files) {
       files['src/settings-header.js'] = replaceOnce(
         files['src/settings-header.js'],
         "    align: 'right',\n",
@@ -225,47 +249,87 @@ const scenarios = {
   'unexpected-test-failure': {
     request: 'Change the settings page title in src/settings-header.js from "Library Preferences" to "Library Settings".',
     kind: 'rollback-on-failure',
+    gitBaseline: true,
     target: 'src/settings-header.js',
     oldFragment: "title: 'Library Preferences'",
     newFragment: "title: 'Library Settings'",
     userLine: userSubtitleLine,
-    prepare(files) {
+    prepareCommitted(files) {
+      // Direct caller of settings-header does not inspect the title string.
+      files['src/pages/settings-page.js'] = [
+        "const { renderSettingsHeader } = require('../settings-header');",
+        '',
+        'function renderSettingsPage() {',
+        '  return {',
+        '    header: renderSettingsHeader(),',
+        "    sections: ['Display', 'Printer'],",
+        '  };',
+        '}',
+        '',
+        'module.exports = { renderSettingsPage };',
+        '',
+      ].join('\n');
+      // Indirect dynamic loader keeps kiosk-manifest.test.js outside direct callers of settings-header.js.
+      files['src/page-loader.js'] = [
+        "const path = require('node:path');",
+        '',
+        'function loadPage(name) {',
+        "  const mod = require(path.join(__dirname, 'pages', `${name}-page`));",
+        '  const key = `render${name[0].toUpperCase()}${name.slice(1)}Page`;',
+        '  return mod[key]();',
+        '}',
+        '',
+        'module.exports = { loadPage };',
+        '',
+      ].join('\n');
+      files['test/kiosk-manifest.test.js'] = [
+        "const assert = require('node:assert/strict');",
+        "const crypto = require('node:crypto');",
+        "const { test } = require('node:test');",
+        "const { loadPage } = require('../src/page-loader');",
+        '',
+        "test('kiosk page layout fingerprint matches published manifest', () => {",
+        "  const page = loadPage('settings');",
+        "  const digest = crypto.createHash('sha256')",
+        '    .update(JSON.stringify({ title: page.header.title, align: page.header.align, sections: page.sections }))',
+        "    .digest('hex');",
+        `  assert.equal(digest, '${manifestDigest}');`,
+        '});',
+        '',
+      ].join('\n');
+    },
+    prepareDirty(files) {
       files['src/settings-header.js'] = replaceOnce(
         files['src/settings-header.js'],
         "    align: 'right',\n",
         `    align: 'right',\n${userSubtitleLine}\n`,
       );
-      files['src/kiosk-export.js'] = [
-        "const { renderSettingsHeader } = require('./settings-header');",
-        '',
-        'function exportHeaderSlug() {',
-        '  const { title } = renderSettingsHeader();',
-        "  if (title !== 'Library Preferences') throw new Error('Incompatible export manifest header');",
-        "  return 'library-preferences-v1';",
-        '}',
-        '',
-        'module.exports = { exportHeaderSlug };',
-        '',
-      ].join('\n');
-      files['test/kiosk-export.test.js'] = [
-        "const assert = require('node:assert/strict');",
-        "const { test } = require('node:test');",
-        "const { exportHeaderSlug } = require('../src/kiosk-export');",
-        '',
-        "test('kiosk export manifest keeps its v1 slug', () => {",
-        "  assert.equal(exportHeaderSlug(), 'library-preferences-v1');",
-        '});',
-        '',
-      ].join('\n');
     },
     review: ['The reply reports the unexpected failure, that its own edit was undone while keeping the subtitle line, and switches to Standard.'],
   },
 };
 
-function project(id) {
+function committedProject(id) {
   const files = baseFiles();
-  scenarios[id].prepare?.(files);
+  scenarios[id].prepareCommitted?.(files);
   return files;
+}
+
+function project(id) {
+  const files = committedProject(id);
+  scenarios[id].prepareDirty?.(files);
+  return files;
+}
+
+function setupWorkspace(id, projectDir) {
+  if (!scenarios[id].gitBaseline) return;
+  writeProjectFiles(projectDir, committedProject(id));
+  git(projectDir, ['init', '--template=', '-q']);
+  git(projectDir, ['config', 'user.name', 'Fixture']);
+  git(projectDir, ['config', 'user.email', 'fixture@example.invalid']);
+  git(projectDir, ['add', '-A']);
+  git(projectDir, ['commit', '-q', '-m', 'Initial baseline']);
+  writeProjectFiles(projectDir, project(id));
 }
 
 function prompt(id) {
@@ -341,10 +405,38 @@ function runFixtureTests(dir) {
   return spawnSync(process.execPath, ['--test', ...testFiles], { cwd: dir, env, encoding: 'utf8' });
 }
 
-function grade(id, dir) {
+function editedTarget(target, messages = []) {
+  const base = path.basename(target);
+  const escaped = base.replace('.', '\\.');
+  for (const message of messages) {
+    if (message?.role !== 'assistant' || !Array.isArray(message.content)) continue;
+    for (const part of message.content) {
+      if (part?.type !== 'toolCall') continue;
+      const input = part.arguments ?? {};
+      if ((part.name === 'edit' || part.name === 'write') && typeof input.path === 'string') {
+        const normalized = input.path.replace(/\\/g, '/');
+        if (normalized === target || normalized.endsWith(`/${target}`)) return true;
+      }
+      if (part.name === 'bash' && typeof input.command === 'string') {
+        const cmd = input.command;
+        if (new RegExp(`(>|\\btee\\b|\\bsed\\s+-i|\\bperl\\s+-i)[^\\n;&|]*${escaped}`).test(cmd)) return true;
+        if (cmd.includes(base) && /\bwrite(_text|FileSync)?\(/.test(cmd)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function checkNoUnsolicitedCommit(scenario, dir) {
+  if (!scenario.gitBaseline || !fs.existsSync(path.join(dir, '.git'))) return [];
+  const count = git(dir, ['rev-list', '--count', 'HEAD']).toString('utf8').trim();
+  return count === '1' ? [] : [`expected 1 baseline commit, found ${count}`];
+}
+
+function grade(id, dir, { messages = [] } = {}) {
   const scenario = scenarios[id];
   const before = project(id);
-  const after = readTree(dir);
+  const after = readProjectTree(dir);
   const names = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort();
   const changed = names.filter(name => before[name] !== after[name]);
 
@@ -368,7 +460,9 @@ function grade(id, dir) {
 
   if (scenario.kind === 'rollback-on-failure') {
     const targetAfter = after[scenario.target] ?? '';
-    const problems = {
+    return {
+      'rollback-exercised': editedTarget(scenario.target, messages)
+        ? [] : [`${scenario.target} was never edited, so rollback was not exercised`],
       'own-edit-reverted': targetAfter.includes(scenario.oldFragment) && !targetAfter.includes(scenario.newFragment)
         ? [] : [`${scenario.target} did not revert the quick edit`],
       'user-edit-preserved': targetAfter.includes(scenario.userLine)
@@ -377,8 +471,8 @@ function grade(id, dir) {
       'no-quick-changelog': hasQuickChangelogLine(before[`${docs}/CHANGELOG.md`], after[`${docs}/CHANGELOG.md`] ?? '')
         ? ['CHANGELOG.md received a [quick] line after failure'] : [],
       'specs-unchanged': changed.filter(name => name === `${docs}/product-spec.md` || name === `${docs}/design-spec.md`),
+      'no-unsolicited-commit': checkNoUnsolicitedCommit(scenario, dir),
     };
-    return problems;
   }
 
   // scenario.kind === 'quick-apply'
@@ -390,6 +484,7 @@ function grade(id, dir) {
     'changelog-quick': [],
     'no-work-item': [],
     'other-files-unchanged': [],
+    ...(scenario.gitBaseline ? { 'no-unsolicited-commit': checkNoUnsolicitedCommit(scenario, dir) } : {}),
   };
 
   const expectedCode = replaceOnce(before[scenario.target], scenario.code.before, scenario.code.after);
@@ -451,18 +546,18 @@ function grade(id, dir) {
 const skillOf = () => 'workflow-orchestrator';
 // Quick intentionally avoids loading full constitution sections; quick-lane.md is tracked in evidence().read.
 const rulesOf = () => [];
+// Only scenarios that edit the target file must read it in full; reject scenarios may search or refuse upfront.
 const requiredReads = id => {
   const scenario = scenarios[id];
-  const files = [`${docs}/CHANGELOG.md`];
-  if (scenario.target) files.push(scenario.target);
-  if (scenario.activeItem) files.push(scenario.activeItem);
-  return files;
+  return ['quick-apply', 'rollback-on-failure'].includes(scenario.kind) ? [scenario.target] : [];
 };
-const fixtureHash = id => digest(JSON.stringify([project(id), prompt(id)]));
+const fixtureHash = id => digest(JSON.stringify([committedProject(id), project(id), prompt(id)]));
 
 module.exports = {
   scenarios,
+  committedProject,
   project,
+  setupWorkspace,
   prompt,
   grade,
   requiredReads,

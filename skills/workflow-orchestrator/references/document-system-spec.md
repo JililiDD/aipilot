@@ -16,8 +16,8 @@ While a change is in flight, it never edits the state documents, except memory (
 
 | Document | Layer | Purpose | Written by |
 |---|---|---|---|
-| `product-spec.md` | State | What the product does now | `product-spec-builder` (new product / core re-scoping); `workflow-orchestrator` (merge-back, or quick-change literal updates) |
-| `design-spec.md` | State | How it looks and interacts | `design-spec-builder` (0-to-1 Mode); `workflow-orchestrator` (merge-back of Design sections, or quick-change literal updates) |
+| `product-spec.md` | State | What the product does now | `product-spec-builder` (new product / core re-scoping); `workflow-orchestrator` (merge-back); `dev-builder` (quick-change literal updates, or `workflow-orchestrator` for external roots) |
+| `design-spec.md` | State | How it looks and interacts | `design-spec-builder` (0-to-1 Mode); `workflow-orchestrator` (merge-back of Design sections); `dev-builder` (quick-change literal updates, or `workflow-orchestrator` for external roots) |
 | `architecture.md` | State | How the system is built: its elements and their relationships, as architecture views (§7) | `dev-plan-builder` (Roadmap Mode for a new product; Architecture Baseline Mode); `workflow-orchestrator` (merge-back of Architecture subsections) |
 | `dev-phase-plan.md` | State | Phase map only: order, dependencies, risks, and testing and code review strategy. It holds no stories or tasks. | `dev-plan-builder` Roadmap Mode. Phase pointers are backfilled as phases start and reach `merged`. |
 | `memory/decisions.md` | State | Choices that bind future work-items and that no other state document states ("Redis for caching" yes; "this button is red" no). Entry heading: `## YYYY-MM-DD <title>`. | The stage that made the choice: `product-spec-builder`, `design-spec-builder`, `dev-plan-builder`, `dev-builder`; `note-keeper` |
@@ -26,7 +26,7 @@ While a change is in flight, it never edits the state documents, except memory (
 | `memory/archive.md` | History | Memory entries that left the three files above, each with its date and reason. It is never guidance. | Every skill that writes memory; `workflow-orchestrator` (merge-back) |
 | `work-items/*.md` | Change | One bounded change, full lifecycle | Five sections, one owner each (§3) |
 | `work-items/merged/` | Change archive | Merged work-items. They are the detailed history. | `workflow-orchestrator` (merge-back) |
-| `CHANGELOG.md` | History | One line per merge-back (timestamp, summary, work-item filename). One `[quick]` line per quick change (below). One marker per confirmed release (below). | `workflow-orchestrator`; `release-builder` (marker line only) |
+| `CHANGELOG.md` | History | One line per merge-back (timestamp, summary, work-item filename). One `[quick]` line per quick change (below). One marker per confirmed release (below). | `workflow-orchestrator` (merge-back, or external quick-change lines); `dev-builder` (`[quick]` lines); `release-builder` (marker line only) |
 | `BACKLOG.md` | Pre-requirement | Deferred ideas. They are not requirements until `product-spec-builder` promotes them. | Any stage, with the user's explicit confirmation |
 | `design-assets/` | Design evidence | Direction-exploration artifacts referenced by the Design Spec or a Design section | `design-spec-builder` |
 

@@ -4,18 +4,19 @@ This file is the single authority for the quick lane. Quick skips Gate 1, work-i
 
 ## Reading Scope
 
-Read only these plugin and project files:
+**Plugin rules**: read only these plugin files or sections:
 
 - this file (`quick-lane.md`);
 - `engineering-rules.md` next to this file;
-- the active memory files (`decisions.md`, `lessons.md`, `agent-guideline.md`) when present, never `memory/archive.md`.
+- in `document-system-spec.md`, search only four §7 rules: Write authority, Document root resolution, UI requests, and Timestamps (never read the full constitution);
+- outside Pi when `~/.aipilot/` exists, read only the `## Stage handoff` section of `agent-routing.md`;
+- `cold-start.md`, only when no pointer and no `docs/aipilot/` exist.
 
-Do not read the full constitution. Search `document-system-spec.md` only for these four §7 rules:
+**Project files**: read only what the checks below need:
 
-- Write authority;
-- Document root resolution;
-- UI requests;
-- Timestamps.
+- active memory files (`decisions.md`, `lessons.md`, `agent-guideline.md`) when present, never `memory/archive.md`;
+- the target file, its direct callers, and related tests;
+- search active `work-items/`, `product-spec.md`, `design-spec.md`, and `CHANGELOG.md` for relevant lines instead of reading them in full.
 
 Check write authority first. In a read-only request or environment, write nothing and follow `workflow-orchestrator` Start step 2.
 
@@ -43,16 +44,16 @@ When any check fails:
 
 ## Execution
 
-If the host offers a stage tool (`aipilot_stage`, `mcp__aipilot__stage`, or Codex `stage`), declare `dev-builder` once before editing. Outside Pi, if `~/.aipilot/` exists, follow Stage handoff in `agent-routing.md`. Never run a judge tool on the quick lane.
+If the host offers a stage tool (`aipilot_stage`, `mcp__aipilot__stage`, or Codex `stage`), declare `dev-builder` once before editing. Outside Pi, if `~/.aipilot/` exists, follow only the `## Stage handoff` section of `agent-routing.md`. Never run a judge tool on the quick lane.
 
 1. **Inspect and re-check**: read the target file, its direct callers, and related tests. Re-check all eight admission checks. If the change crosses any boundary, stop before editing and switch to the standard lane (or ask on explicit `/aipilot quick`).
 2. **Edit minimally**: change only the necessary lines and preserve existing user changes. Follow `engineering-rules.md` Code naming, Code text, and Code layout on changed lines. Self-review the diff.
 3. **Verify**: run checks for the affected scope. You may update tests that hardcode the replaced copy literal. Do not alter any other test.
 4. **Rollback on unexpected failure**: if a check fails unexpectedly, undo each of your own edits individually and switch to the standard lane. Never run `git checkout` or `git restore` on a whole file, because that destroys existing user changes.
-5. **Update literal spec values**: if `product-spec.md` or `design-spec.md` hardcodes the old copy or value, rewrite that literal in place. If that spec has a version line, raise its number by one, matching the date of the `CHANGELOG.md` line.
-6. **Record in `CHANGELOG.md`**: append one `[quick]` line in the format of constitution §2, using a §7 timestamp. Name each updated spec and new version when step 5 ran.
+5. **Update literal spec text**: if `product-spec.md` or `design-spec.md` hardcodes the old copy or value, rewrite that literal in place. Do not change its version line yet.
+6. **Record in `CHANGELOG.md`, then bump spec version**: append one `[quick]` line in the format of constitution §2, using a §7 timestamp. Name each updated spec and its next version number first in that line. Only then, raise each updated spec's version line to match that number and date.
 7. **Report**: state the changed files, the verification command and decisive output, that no independent code review ran, and anything that needs visual confirmation. Also list any other language files that still hold the unchanged copy.
 
 **Commits**: do not commit by default. Commit only when the current request explicitly asks for a commit, and stage only the files this quick change touched.
 
-**Routed CLI**: a routed CLI may lack write access to an external documents root. In that case, skip steps 5–6 and report the exact spec update and `[quick]` line. The outer host applies both after inspecting the report.
+**Routed CLI**: a routed CLI may lack write access to an external documents root. In that case, skip steps 5–6 and report the exact spec literal update, version number, and `[quick]` line. The outer host applies them in the same order after inspecting the report.

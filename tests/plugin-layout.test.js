@@ -1824,12 +1824,36 @@ test('the lane table lives only in workflow-orchestrator, and quick admission li
   const quickLanePath = path.join(root, 'skills/workflow-orchestrator/references/quick-lane.md');
   assert.ok(fs.statSync(quickLanePath).size <= 6144, 'quick-lane.md must stay at or below 6 KB');
 
-  const quickReadBytes = [
+  const constitution = read(CONSTITUTION);
+  const extract = (text, start, end) => {
+    const i = text.indexOf(start);
+    const j = text.indexOf(end, i + start.length);
+    assert.ok(i >= 0 && j > i, `missing excerpt: ${start}`);
+    return text.slice(i, j);
+  };
+  const fourConstitutionRulesBytes = [
+    extract(constitution, '- **Write authority (all skills)**:', '- **Document root resolution**:'),
+    extract(constitution, '- **Document root resolution**:', '- **Ask before acting (all skills)**:'),
+    extract(constitution, '- **UI requests (all skills)**:', '- **Engineering rules'),
+    extract(constitution, '- **Timestamps**', '\n## 8.'),
+  ].reduce((sum, part) => sum + Buffer.byteLength(part, 'utf8'), 0);
+
+  const stageHandoffBytes = Buffer.byteLength(
+    extract(read('skills/workflow-orchestrator/references/agent-routing.md'), '## Stage handoff', '## Judge handoff'),
+    'utf8',
+  );
+
+  const baseQuickReadBytes = [
     'skills/workflow-orchestrator/SKILL.md',
     'skills/workflow-orchestrator/references/quick-lane.md',
     'skills/workflow-orchestrator/references/engineering-rules.md',
-  ].reduce((sum, file) => sum + fs.statSync(path.join(root, file)).size, 0);
-  assert.ok(quickReadBytes <= 40960, `Quick path plugin rules must stay at or below 40 KB (got ${quickReadBytes})`);
+  ].reduce((sum, file) => sum + fs.statSync(path.join(root, file)).size, 0) + fourConstitutionRulesBytes;
+
+  assert.ok(baseQuickReadBytes <= 40960, `Quick path plugin rules without routing must stay <= 40 KB (got ${baseQuickReadBytes})`);
+  assert.ok(
+    baseQuickReadBytes + stageHandoffBytes <= 40960,
+    `Quick path plugin rules with ~/.aipilot/ Stage handoff must stay <= 40 KB (got ${baseQuickReadBytes + stageHandoffBytes})`,
+  );
 });
 
 test('lane selection runs before reading the constitution, while configuration and read-only requests stay side-effect-free', () => {
@@ -1845,7 +1869,11 @@ test('lane selection runs before reading the constitution, while configuration a
   assert.ok(configIndex >= 0 && laneSelectIndex > configIndex && readConstIndex > laneSelectIndex);
   assert.ok(orchestrator.includes('Configuration requests and read-only requests never enter lane selection.'));
 
-  assert.ok(quickLane.includes('Do not read the full constitution. Search `document-system-spec.md` only for these four §7 rules:'));
+  assert.ok(quickLane.includes('**Plugin rules**: read only these plugin files or sections:'));
+  assert.ok(quickLane.includes('**Project files**: read only what the checks below need:'));
+  assert.ok(quickLane.includes('search only four §7 rules: Write authority, Document root resolution, UI requests, and Timestamps'));
+  assert.ok(quickLane.includes('read only the `## Stage handoff` section of `agent-routing.md`'));
+  assert.ok(quickLane.includes('search active `work-items/`, `product-spec.md`, `design-spec.md`, and `CHANGELOG.md` for relevant lines instead of reading them in full'));
   assert.ok(quickLane.includes('Check write authority first. In a read-only request or environment, write nothing'));
   assert.ok(quickLane.includes('run `cold-start.md` first'));
   assert.ok(coldStart.includes("Return to `workflow-orchestrator` to select the lane for the user's request."));
@@ -1854,11 +1882,12 @@ test('lane selection runs before reading the constitution, while configuration a
   assert.ok(productSpecBuilder.includes('If it chooses the quick lane, the work stays there and never returns here.'));
   assert.ok(productSpecBuilder.includes('**Fast track** means fewer questions inside the standard lane'));
 
-  // Direct dev-builder handoffs respect Quick and isolate quick-change files from Standard work-items.
+  // Direct dev-builder handoffs respect Quick and isolate quick-only files without dropping shared-file work-item edits.
   assert.ok(devBuilder.includes('If the handoff specifies the quick lane, follow only `../workflow-orchestrator/references/quick-lane.md`'));
   assert.ok(devBuilder.includes('route to `workflow-orchestrator` first to select the lane'));
-  assert.ok(devBuilder.includes('never files touched by a separate quick change'));
-  assert.ok(devBuilder.includes('Exclude files touched by a separate quick change from the review scope and `files` list.'));
+  assert.ok(devBuilder.includes('exclude files touched only by a separate quick change. Never drop a file that this work-item also edited.'));
+  assert.ok(devBuilder.includes('Exclude files touched only by a separate quick change from the review scope and `files` list.'));
+  assert.ok(devBuilder.includes('If this work-item also edited such a file, keep it in scope and state which lines came from the quick change.'));
 });
 
 test('the quick lane skips Gate 1 and code review without waiving verification, CHANGELOG, or Standard/Project review', () => {
@@ -1873,6 +1902,8 @@ test('the quick lane skips Gate 1 and code review without waiving verification, 
 
   assert.ok(quickLane.includes('Quick skips Gate 1, work-items, planning, and independent code review. It never skips verification or the `CHANGELOG.md` entry.'));
   assert.ok(quickLane.includes('Never run `git checkout` or `git restore` on a whole file'));
+  assert.ok(quickLane.includes('Do not change its version line yet.'));
+  assert.ok(quickLane.includes('Name each updated spec and its next version number first in that line. Only then, raise each updated spec\'s version line to match that number and date.'));
   assert.ok(quickLane.includes('do not commit by default'));
   assert.ok(quickLane.includes('no independent code review ran'));
 });
@@ -1881,6 +1912,8 @@ test('quick-change CHANGELOG lines enter release notes and never enter pending',
   const constitution = read(CONSTITUTION);
   const releaseBuilder = read('skills/release-builder/SKILL.md');
 
+  assert.ok(constitution.includes('`dev-builder` (quick-change literal updates, or `workflow-orchestrator` for external roots)'));
+  assert.ok(constitution.includes('`dev-builder` (`[quick]` lines)'));
   assert.ok(constitution.includes('**Quick-change line**: `<timestamp> [quick] <summary>`'));
   assert.ok(constitution.includes('2026-12-24T13:15:00 [quick] Align the settings title left (design-spec 1.6).'));
   assert.ok(constitution.includes('Only merge-back and `[quick]` lines count as new work'));
