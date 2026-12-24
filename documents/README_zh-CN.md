@@ -145,7 +145,7 @@ flowchart LR
 - `branch`：AIPilot 在 `aipilot/<work-item>` 分支上提交，包括最后的文档更新，由你做 git merge。
 - `auto`：每次 code review 通过后，AIPilot 在当前分支上提交。
 
-Quick 改动跳过这组提问，且默认不提交；只有当次请求明确要求提交时才会提交，且只提交本次改动的文件。
+Quick 改动跳过这组提问，且默认不提交；只有当次请求明确要求提交时才会提交，且只提交本次改动的内容，不会带上你之前未提交的改动。
 
 ## 使用 ezreview 进行 HTML 文档审查（可选）
 

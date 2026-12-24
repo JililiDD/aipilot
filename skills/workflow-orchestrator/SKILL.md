@@ -11,7 +11,7 @@ Move AIPilot work forward one stage at a time. Keep the document state intact an
 
 For an AIPilot configuration request, follow only Configuration in `references/agent-routing.md` and return. Never run cold start for configuration.
 
-For a new change request that may qualify as a quick change, check `## Lanes` below before reading the constitution. Configuration requests and read-only requests never enter lane selection.
+If a new change request looks like a quick change, check `## Lanes` below before reading the constitution. Configuration requests and read-only requests never enter lane selection.
 
 If the host's full, current copy of this skill is in context, do not reread this `SKILL.md`. Resolve plugin references from this skill's directory, never from the project. If the constitution is unavailable, report the gap and stop. Batch the reads. At each step, request every file that you can already name in one turn, as parallel reads.
 
@@ -39,7 +39,7 @@ Pick the lane once for each new request. Only this section decides which stages 
 | Standard | Any other bounded change | the Route order | yes | one work-item |
 | Project | A new product, or a verification dependency | a roadmap, then Standard for each phase | yes | a roadmap and one work-item for each phase |
 
-- If the request looks like a quick change, read `references/quick-lane.md` before the steps in Start. Follow only that file when every check passes.
+- If the request looks like a quick change, read `references/quick-lane.md` first. Follow only that file when every check passes.
 - `/aipilot quick <request>` asks for the quick lane. It never waives a check.
 - If you are not sure, use the standard lane.
 - `dev-plan-builder` decides between Standard and Project by its Routing Checks.

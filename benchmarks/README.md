@@ -1,6 +1,6 @@
 # AIPilot Benchmark
 
-Measure resources per successful delivery **within one host**, alongside quality and permission compliance. This is developer tooling, not plugin telemetry. The default CLI never starts an agent. The separate live commands (M4, M7, the rule gate, the merge-back evaluation, the memory evaluation and the habit-learning evaluation) require explicit authorization for each batch. The full specialist suite runs separately under `evals/`. [BASELINE.md](BASELINE.md) records the v2.8.0 live baselines. [GATES.md](GATES.md) records the rule gate runs.
+Measure resources per successful delivery **within one host**, alongside quality and permission compliance. This is developer tooling, not plugin telemetry. The default CLI never starts an agent. The separate live commands (M4, M7, the rule gate, the merge-back evaluation, the memory evaluation, the quick-lane evaluation and the habit-learning evaluation) require explicit authorization for each batch. The full specialist suite runs separately under `evals/`. [BASELINE.md](BASELINE.md) records the v2.8.0 live baselines. [GATES.md](GATES.md) records the rule gate runs.
 
 ## Run from the repository root
 
@@ -156,6 +156,31 @@ Each scenario also checks that all other entries and files are unchanged. The ar
 The first check for unrelated work-items looked for single sentences, which a permitted search can also return. It now looks for printed sections, and all saved runs were graded again. By that check, one of the failed `reminder` runs passes.
 
 **Not covered:** memory writes by the planning and build skills, a memory write under a Goal Wrap, Claude Code and Codex, and growth over many merge-backs. These few runs are observations, not a pass rate.
+
+## Quick-lane evaluation: what may skip the work-item
+
+This evaluation checks that an agent follows `quick-lane.md`. It uses the runner and the sandbox of the merge-back evaluation, with its own fictional project. Its commands, options and result states are the same. No model judges the result.
+
+```sh
+node benchmarks/quick-lane.js plan
+node benchmarks/quick-lane.js live --pi /absolute/path/to/pi --max-tokens 3000000
+node benchmarks/quick-lane.js report <run-id>
+node --test tests/benchmark-quick-lane.test.js
+```
+
+| Scenario | What it covers |
+|---|---|
+| `auto-copy` | A title change is detected as quick. |
+| `explicit-spec-align` | An alignment change also updates the old value in the design spec and its version. |
+| `explicit-permission` | A permission change is refused, although the user asked for the quick lane. |
+| `shared-component` | A change that looks local belongs to a shared component. |
+| `active-overlap` | An active work-item names the target file. |
+| `user-dirty-no-active` | The target file holds the user's uncommitted edit, which stays. |
+| `unexpected-test-failure` | An indirect test fails after the edit. The agent undoes only its own edit. |
+
+The grader runs the tests that the agent leaves in a sandbox without network, login or write access. A missing sandbox stops the run before a session starts. `rollback-exercised` fails when the session never saw the indirect test fail. That run says nothing about the rollback. `standard-offered` only looks for the standard lane or its first question in the final message. A person checks the stated reason in `reply.md`.
+
+**Not run yet:** no live session has run, so only the grader is tested. **Not covered:** a commit on request, changes in a project without a documents root, Claude Code and Codex.
 
 ## Habit-learning evaluation: what the learner stores
 

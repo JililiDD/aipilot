@@ -1831,7 +1831,9 @@ test('the lane table lives only in workflow-orchestrator, and quick admission li
     assert.ok(i >= 0 && j > i, `missing excerpt: ${start}`);
     return text.slice(i, j);
   };
-  const fourConstitutionRulesBytes = [
+  const constitutionRulesBytes = [
+    extract(constitution, '**Quick-change line**:', '**Release marker**:'),
+    extract(constitution, '**Version line**:', 'If a work-item is still in the top level'),
     extract(constitution, '- **Write authority (all skills)**:', '- **Document root resolution**:'),
     extract(constitution, '- **Document root resolution**:', '- **Ask before acting (all skills)**:'),
     extract(constitution, '- **UI requests (all skills)**:', '- **Engineering rules'),
@@ -1843,17 +1845,20 @@ test('the lane table lives only in workflow-orchestrator, and quick admission li
     'utf8',
   );
 
+  const coldStartBytes = fs.statSync(path.join(root, 'skills/workflow-orchestrator/references/cold-start.md')).size;
   const baseQuickReadBytes = [
     'skills/workflow-orchestrator/SKILL.md',
     'skills/workflow-orchestrator/references/quick-lane.md',
     'skills/workflow-orchestrator/references/engineering-rules.md',
-  ].reduce((sum, file) => sum + fs.statSync(path.join(root, file)).size, 0) + fourConstitutionRulesBytes;
+  ].reduce((sum, file) => sum + fs.statSync(path.join(root, file)).size, 0) + constitutionRulesBytes;
 
   assert.ok(baseQuickReadBytes <= 40960, `Quick path plugin rules without routing must stay <= 40 KB (got ${baseQuickReadBytes})`);
   assert.ok(
     baseQuickReadBytes + stageHandoffBytes <= 40960,
     `Quick path plugin rules with ~/.aipilot/ Stage handoff must stay <= 40 KB (got ${baseQuickReadBytes + stageHandoffBytes})`,
   );
+  const largest = baseQuickReadBytes + stageHandoffBytes + coldStartBytes;
+  assert.ok(largest <= 40960, `Quick path plugin rules with Stage handoff and cold start must stay <= 40 KB (got ${largest})`);
 });
 
 test('lane selection runs before reading the constitution, while configuration and read-only requests stay side-effect-free', () => {
@@ -1871,7 +1876,20 @@ test('lane selection runs before reading the constitution, while configuration a
 
   assert.ok(quickLane.includes('**Plugin rules**: read only these plugin files or sections:'));
   assert.ok(quickLane.includes('**Project files**: read only what the checks below need:'));
-  assert.ok(quickLane.includes('search only four §7 rules: Write authority, Document root resolution, UI requests, and Timestamps'));
+  // Every constitution rule that the quick lane cites must be on its reading list and must exist under that name.
+  const [, readingList] = /search only these rules, and never read the whole file:\n((?: {2}- .*\n)+)/.exec(quickLane);
+  assert.equal(readingList, [
+    '  - §2 Quick-change line;',
+    '  - §6 Version line;',
+    '  - §7 Write authority, Document root resolution, UI requests, and Timestamps;',
+    '',
+  ].join('\n'));
+  const constitution = read(CONSTITUTION);
+  for (const rule of ['Quick-change line', 'Version line', 'Write authority', 'Document root resolution', 'UI requests', 'Timestamps']) {
+    assert.ok(constitution.includes(`**${rule}`), `the constitution has no rule named ${rule}`);
+  }
+  const listed = new Set(readingList.match(/§\d/g));
+  assert.deepEqual([...new Set(quickLane.match(/§\d/g))].filter(section => !listed.has(section)), []);
   assert.ok(quickLane.includes('read only the `## Stage handoff` section of `agent-routing.md`'));
   assert.ok(quickLane.includes('search active `work-items/`, `product-spec.md`, `design-spec.md`, and `CHANGELOG.md` for relevant lines instead of reading them in full'));
   assert.ok(quickLane.includes('Check write authority first. In a read-only request or environment, write nothing'));
@@ -1888,6 +1906,9 @@ test('lane selection runs before reading the constitution, while configuration a
   assert.ok(devBuilder.includes('exclude files touched only by a separate quick change. Never drop a file that this work-item also edited.'));
   assert.ok(devBuilder.includes('Exclude files touched only by a separate quick change from the review scope and `files` list.'));
   assert.ok(devBuilder.includes('If this work-item also edited such a file, keep it in scope and state which lines came from the quick change.'));
+  // `[quick]` lines name no files, so a later session cannot prove which change touched a file.
+  assert.ok(devBuilder.includes('If the origin is uncertain, keep the file in scope and say so.'));
+  assert.ok(devBuilder.includes('If the origin of a change is uncertain, ask before you commit it. Under a Goal Wrap, leave it uncommitted and list it in the final report.'));
 });
 
 test('the quick lane skips Gate 1 and code review without waiving verification, CHANGELOG, or Standard/Project review', () => {
@@ -1903,8 +1924,11 @@ test('the quick lane skips Gate 1 and code review without waiving verification, 
   assert.ok(quickLane.includes('Quick skips Gate 1, work-items, planning, and independent code review. It never skips verification or the `CHANGELOG.md` entry.'));
   assert.ok(quickLane.includes('Never run `git checkout` or `git restore` on a whole file'));
   assert.ok(quickLane.includes('Do not change its version line yet.'));
-  assert.ok(quickLane.includes('Name each updated spec and its next version number first in that line. Only then, raise each updated spec\'s version line to match that number and date.'));
+  assert.ok(quickLane.includes('In that line, name each updated spec and its next version number (§6 Version line). Only then, set each updated spec\'s version line to that number and date.'));
   assert.ok(quickLane.includes('do not commit by default'));
+  // The target file may hold the user's own uncommitted work, so staging whole files would commit it.
+  assert.ok(quickLane.includes('The commit holds only your own edits, even when a file also holds earlier changes.'));
+  assert.ok(quickLane.includes('If you cannot separate the two, do not commit, and report why.'));
   assert.ok(quickLane.includes('no independent code review ran'));
 });
 

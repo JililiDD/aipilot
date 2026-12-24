@@ -6,25 +6,27 @@ This file is the single authority for the quick lane. Quick skips Gate 1, work-i
 
 **Plugin rules**: read only these plugin files or sections:
 
-- this file (`quick-lane.md`);
-- `engineering-rules.md` next to this file;
-- in `document-system-spec.md`, search only four §7 rules: Write authority, Document root resolution, UI requests, and Timestamps (never read the full constitution);
+- this file and `engineering-rules.md`;
+- in the constitution (`document-system-spec.md`), search only these rules, and never read the whole file:
+  - §2 Quick-change line;
+  - §6 Version line;
+  - §7 Write authority, Document root resolution, UI requests, and Timestamps;
 - outside Pi when `~/.aipilot/` exists, read only the `## Stage handoff` section of `agent-routing.md`;
 - `cold-start.md`, only when no pointer and no `docs/aipilot/` exist.
 
 **Project files**: read only what the checks below need:
 
-- active memory files (`decisions.md`, `lessons.md`, `agent-guideline.md`) when present, never `memory/archive.md`;
+- `decisions.md`, `lessons.md`, and `agent-guideline.md` in `memory/`, when present;
 - the target file, its direct callers, and related tests;
 - search active `work-items/`, `product-spec.md`, `design-spec.md`, and `CHANGELOG.md` for relevant lines instead of reading them in full.
 
-Check write authority first. In a read-only request or environment, write nothing and follow `workflow-orchestrator` Start step 2.
+Check write authority first. In a read-only request or environment, write nothing and follow Start step 2 of `SKILL.md`.
 
-Resolve the documents root by Document root resolution. If no pointer and no `docs/aipilot/` exist, run `cold-start.md` first. Ask once where project documents live, then return here.
+Resolve the documents root. If there is none, run `cold-start.md` first, then return here.
 
 ## Admission Checks
 
-A request qualifies for the quick lane only when **every** check below passes:
+The quick lane requires **every** check below to pass:
 
 1. **Write authority and clear target**: you have write authority, and the request states the exact change to make.
 2. **Trivial surface**: the change covers only display copy, alignment, spacing, local styling, comments, or typos. For a bug, the cause is obvious on sight.
@@ -39,21 +41,21 @@ A request qualifies for the quick lane only when **every** check below passes:
 
 When any check fails:
 
-- **Auto-detected request**: switch straight to the standard lane without asking.
-- **Explicit `/aipilot quick` request**: name each failed check and change no files. Ask (constitution §7) whether to use the standard lane (recommended) or narrow the scope.
+- **Auto-detected request**: switch to the standard lane without asking.
+- **Explicit `/aipilot quick` request**: name each failed check and change no files. Ask whether to use the standard lane (recommended) or narrow the scope.
 
 ## Execution
 
-If the host offers a stage tool (`aipilot_stage`, `mcp__aipilot__stage`, or Codex `stage`), declare `dev-builder` once before editing. Outside Pi, if `~/.aipilot/` exists, follow only the `## Stage handoff` section of `agent-routing.md`. Never run a judge tool on the quick lane.
+If the host offers a stage tool (`aipilot_stage`, `mcp__aipilot__stage`, or Codex `stage`), declare `dev-builder` once before editing. Follow Stage handoff where the Reading Scope lists it. Never run a judge tool on the quick lane.
 
-1. **Inspect and re-check**: read the target file, its direct callers, and related tests. Re-check all eight admission checks. If the change crosses any boundary, stop before editing and switch to the standard lane (or ask on explicit `/aipilot quick`).
+1. **Inspect and re-check**: read the target file, its direct callers, and related tests. Re-check all eight admission checks. If one fails, stop before editing and follow "When any check fails".
 2. **Edit minimally**: change only the necessary lines and preserve existing user changes. Follow `engineering-rules.md` Code naming, Code text, and Code layout on changed lines. Self-review the diff.
 3. **Verify**: run checks for the affected scope. You may update tests that hardcode the replaced copy literal. Do not alter any other test.
-4. **Rollback on unexpected failure**: if a check fails unexpectedly, undo each of your own edits individually and switch to the standard lane. Never run `git checkout` or `git restore` on a whole file, because that destroys existing user changes.
-5. **Update literal spec text**: if `product-spec.md` or `design-spec.md` hardcodes the old copy or value, rewrite that literal in place. Do not change its version line yet.
-6. **Record in `CHANGELOG.md`, then bump spec version**: append one `[quick]` line in the format of constitution §2, using a §7 timestamp. Name each updated spec and its next version number first in that line. Only then, raise each updated spec's version line to match that number and date.
-7. **Report**: state the changed files, the verification command and decisive output, that no independent code review ran, and anything that needs visual confirmation. Also list any other language files that still hold the unchanged copy.
+4. **Rollback on unexpected failure**: if a check fails unexpectedly, undo each of your own edits individually and switch to the standard lane. Never run `git checkout` or `git restore` on a whole file, because that destroys user changes.
+5. **Update literal spec text**: if `product-spec.md` or `design-spec.md` hardcodes the old copy or value, rewrite it in place. Do not change its version line yet.
+6. **Record, then set versions**: append one `[quick]` line to `CHANGELOG.md` in the format of constitution §2 Quick-change line, with a §7 timestamp. In that line, name each updated spec and its next version number (§6 Version line). Only then, set each updated spec's version line to that number and date.
+7. **Report**: state the changed files, the verification command and decisive output, that no independent code review ran, and what needs visual confirmation. Also list other language files that still hold the old copy.
 
-**Commits**: do not commit by default. Commit only when the current request explicitly asks for a commit, and stage only the files this quick change touched.
+**Commits**: do not commit by default. Commit only when the current request explicitly asks for a commit. The commit holds only your own edits, even when a file also holds earlier changes. Leave out everything the user changed or staged before. If you cannot separate the two, do not commit, and report why.
 
-**Routed CLI**: a routed CLI may lack write access to an external documents root. In that case, skip steps 5–6 and report the exact spec literal update, version number, and `[quick]` line. The outer host applies them in the same order after inspecting the report.
+**Routed CLI**: if it cannot write to an external documents root, skip steps 5–6. Report the exact spec update, version number, and `[quick]` line. The outer host inspects the report and applies them in the same order.

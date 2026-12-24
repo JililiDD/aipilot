@@ -108,7 +108,7 @@ const statusOf = run => run.issues.length ? 'unmeasured' : passed(run.checks) ? 
 
 // `cases` holds the scenarios of one evaluation, with their requests, fixture projects and graders.
 function evaluation({ name, title, cases }) {
-  const { scenarios, project, prompt, grade, requiredReads, fixtureHash, skillOf, rulesOf, setupWorkspace } = cases;
+  const { scenarios, project, prompt, grade, requiredReads, fixtureHash, skillOf, rulesOf, ruleFiles = () => [], setupWorkspace } = cases;
   const root = path.join(results, name);
   // A grader reads saved files only, so `report` can repeat it.
   const gradeRun = (id, dir) => grade(id, path.join(dir, 'project'), {
@@ -138,7 +138,7 @@ function evaluation({ name, title, cases }) {
     const rules = rulesOf(id).map(heading => sections.find(section => section.startsWith(heading)));
     const issues = [];
     if (!user.includes(skillBody)) issues.push('skill-not-loaded');
-    if (!rules.every(section => section && delivered(section))) issues.push('rules-not-read');
+    if (!rules.every(section => section && delivered(section)) || !ruleFiles(id).every(name => delivered(source(name)))) issues.push('rules-not-read');
     for (const name of requiredReads(id)) if (!delivered(files[name])) issues.push(`not-read: ${name}`);
     const names = plugin.files.map(file => file.name);
     const read = names.filter(name => /^skills\/.*\.md$/.test(name) && delivered(source(name)));

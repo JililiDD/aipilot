@@ -140,7 +140,7 @@ The intake batch includes how to commit (never remembered across changes, and sk
 - `branch`: AIPilot commits on an `aipilot/<work-item>` branch, including the final document updates, and you do the git merge.
 - `auto`: AIPilot commits on the current branch after each passing code review.
 
-Quick changes skip this intake batch and never commit by default. They commit only when the current request explicitly asks for a commit, staging only the files that the quick change touched.
+Quick changes skip this intake batch and never commit by default. They commit only when the current request explicitly asks for a commit, and the commit holds only the edits of that quick change, never your earlier uncommitted work.
 
 ## Review documents in HTML with ezreview (optional)
 

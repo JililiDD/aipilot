@@ -145,7 +145,7 @@ After fixes, rerun the affected stories' test tiers and record the fresh evidenc
 - `branch` — commit on `aipilot/<work-item slug>`, or in a multi-phase Goal Wrap on the run's single `aipilot/<objective slug>` branch. Never commit on mainline. Put the work-item slug and the story or group in the commit message. Create the branch from the current branch before the first commit, and record its name and starting point in the Execution Record. The commit ref becomes the review anchor.
 - `auto` — commit the same way on the current branch. Record its name in the Execution Record for merge-back recovery.
 
-Write each commit message by `engineering-rules.md` Code text. Under `branch` or `auto`, exclude files touched only by a separate quick change. Never drop a file that this work-item also edited.
+Write each commit message by `engineering-rules.md` Code text. Under `branch` or `auto`, exclude files touched only by a separate quick change. Never drop a file that this work-item also edited. If the origin of a change is uncertain, ask before you commit it. Under a Goal Wrap, leave it uncommitted and list it in the final report.
 
 **Work-item completion:** do these steps:
 
@@ -265,7 +265,7 @@ Reviews are machine gates, not user stops (constitution §5). `code-reviewer` ru
 - after every task, at per-task granularity;
 - always, as a final full work-item review before merge-back. This review covers cross-story coherence and Exit Criteria evidence.
 
-Follow Judge handoff in `../workflow-orchestrator/references/agent-routing.md` even on direct invocation. In a routed CLI, return the judge request to the host. Otherwise, use the `aipilot` server's `judge` tool for `code-reviewer` when available. Never choose a model or start a native Agent instead. Give the work-item, scope, anchor and evidence. Pass the Git ref as `anchor` and the authorized paths as `files`. Exclude files touched only by a separate quick change from the review scope and `files` list. If this work-item also edited such a file, keep it in scope and state which lines came from the quick change.
+Follow Judge handoff in `../workflow-orchestrator/references/agent-routing.md` even on direct invocation. In a routed CLI, return the judge request to the host. Otherwise, use the `aipilot` server's `judge` tool for `code-reviewer` when available. Never choose a model or start a native Agent instead. Give the work-item, scope, anchor and evidence. Pass the Git ref as `anchor` and the authorized paths as `files`. Exclude files touched only by a separate quick change from the review scope and `files` list. If this work-item also edited such a file, keep it in scope and state which lines came from the quick change. A `[quick]` line names no files, so it never proves the origin of a change. If the origin is uncertain, keep the file in scope and say so.
 
 Do not ask whether to review. Wait for the report in this turn. Log the route and review scope. Handle the verdict in the Required Loop: fix blocking findings, reverify and repeat the review automatically. Use the verdict only when the report is returned to the main agent for inspection. Spawn-only delegation without returned output is not enough.
 

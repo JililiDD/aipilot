@@ -126,7 +126,7 @@ El lote inicial incluye cómo hacer commits (nunca se recuerda entre cambios y s
 - `branch`: AIPilot hace commits en una rama `aipilot/<work-item>`, incluidas las últimas actualizaciones de documentos, y usted hace el git merge.
 - `auto`: AIPilot hace un commit en la rama actual después de cada revisión de código aprobada.
 
-Los cambios Quick omiten este lote inicial y nunca hacen commit por defecto. Solo hacen commit si la solicitud actual lo pide de forma explícita, incluyendo únicamente los archivos modificados por ese cambio Quick.
+Los cambios Quick omiten este lote inicial y nunca hacen commit por defecto. Solo hacen commit si la solicitud actual lo pide de forma explícita, y el commit incluye únicamente las ediciones de ese cambio Quick, nunca su trabajo anterior sin commit.
 
 ## Revisión de documentos en HTML con ezreview (opcional)
 
