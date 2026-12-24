@@ -190,7 +190,7 @@ After you write the Requirement content, give the stage report in the orchestrat
 
 Recommend the next stage as follows:
 
-- If the requirement has a UI surface, recommend `design-spec-builder` for the work-item's Design section.
+- If the work-item needs a new or changed Design section (constitution §3), recommend `design-spec-builder`.
 - Otherwise, recommend `dev-plan-builder` for the work-item's Plan.
 
 Apply the canonical constitution §8 at the stage boundary. Do not restate or bypass its browser review and confirmation policy.

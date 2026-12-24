@@ -63,18 +63,18 @@ Write or update `dev-phase-plan.md` per `references/roadmap-template.md`. Write 
 1. First, ensure `work-items/` and `work-items/merged/` exist. If either directory is missing, repair it.
 2. Create the work-item per the file convention: the phase in the slug, `phase: <n>` in the frontmatter, and the canonical skeleton.
 3. Derive the **Quick Overview and Requirement** from `product-spec.md`, or from the deferred lists after Escalation. Trace each AC to its source. Never invent scope or criteria.
-4. Give a phase with a UI surface its Design section, by constitution §3 Phase-derived items. Write a reference-only Design section yourself. Route any other Design section to `design-spec-builder` before breakdown. Examples are a phase that deviates from `design-spec.md`, and a phase that adds a screen that `design-spec.md` does not cover.
+4. Give a phase with a UI surface its Design section, by constitution §3 Design section. Write a reference-only Design section yourself when the conditions hold. Route any other Design section to `design-spec-builder` before breakdown. Examples are a phase that deviates from `design-spec.md`, and a phase that adds a screen that `design-spec.md` does not cover.
 5. Run Breakdown Mode for its Plan.
 6. Backfill the roadmap pointer.
 7. Flip the phase status to `in-progress`.
 
 ## Breakdown Mode
 
-Fill the **Plan section** of the target work-item. Follow `references/plan-section-template.md` and the Story and Task Discipline in `planning-rules.md`. This mode produces plans, never code. Write no implementation and no file-by-file checklists, because those belong to `dev-builder`. If the Requirement section is missing or not buildable, route to its owner and stop. Under a Goal Wrap, follow constitution §7 Routing instead. For UI work, apply the same rule to the Design section.
+Fill the **Plan section** of the target work-item. Follow `references/plan-section-template.md` and the Story and Task Discipline in `planning-rules.md`. This mode produces plans, never code. Write no implementation and no file-by-file checklists, because those belong to `dev-builder`. If the Requirement section is missing or not buildable, route to its owner and stop. Under a Goal Wrap, follow constitution §7 Routing instead. For a UI work-item, check the Design section (constitution §3 Design section). If it is missing and the reference-only conditions hold, write a reference-only Design section yourself. Otherwise, if it is missing or not buildable, route to `design-spec-builder` and stop. Under a Goal Wrap, follow constitution §7 Routing instead.
 
 - **Story 0** is required when the change introduces a new page or screen. Its direction source and markers follow `planning-rules.md`.
 - **Architecture subsection** is required when the change alters an architecture view. Its trigger, content, and the missing-baseline steps follow `planning-rules.md` Architecture Views.
-- **Execution granularity default** — ask one structured low-risk question batch before `dev-builder` starts. Record every answer in the Plan. Under execution mode (b), apply the answers from the orchestrator's (b) intake instead. Inside a Goal Wrap, apply the answers it collected up front, and record whole-work-item granularity. The batch has these questions:
+- **Execution granularity default** — apply the answers collected at the orchestrator's Gate 1 intake, and record every answer in the Plan. Ask one structured low-risk question batch before `dev-builder` starts only for items not yet answered. Under execution mode (b), ask nothing here so the Plan stop asks only the review offer and confirmation. Inside a Goal Wrap, apply the answers it collected up front, and record whole-work-item granularity. The batch covers these items when missing:
   - Granularity. Offer three options:
     - whole work-item, recommended for small bug fixes;
     - per user story/task group, recommended for ordinary features;
@@ -83,7 +83,7 @@ Fill the **Plan section** of the target work-item. Follow `references/plan-secti
     - `manual` (recommended). The agent never commits. After each passing code review, the agent leaves the working tree for the user to check and commit.
     - `branch`. The agent commits freely on a work-item branch, never on mainline. The user reviews the branch and does the git merge.
     - `auto`. The agent commits after each passing code review.
-  - Story 0 stop, when the Plan has a Story 0. Ask whether to keep its confirmation stop or waive it. Recommend keeping it. Record the answer as `[stop: user-confirm]` or `[stop: skip]`.
+  - Story 0 stop, when the Plan has a Story 0 and execution mode is (a). Ask whether to keep its confirmation stop or waive it. Recommend keeping it. Record the answer as `[stop: user-confirm]` or `[stop: skip]`.
   - Test tiers, when `memory/decisions.md` records no test tiers yet. Discover the fast and full tiers per `planning-rules.md` Test Tiers. Have the user confirm them before you record them.
 - **Acceptance-criteria traceability (excluded middle)**: every story or task AC traces to a criterion in the Requirement or Design section. A criterion with no source is one of two things:
   - a missing requirement: route to `product-spec-builder` or `design-spec-builder`;

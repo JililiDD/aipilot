@@ -51,7 +51,8 @@ test('implementation granularity is confirmed at first dev-builder entry each se
     'utf8',
   );
   const devPlanBuilder = fs.readFileSync(path.join(root, 'skills/dev-plan-builder/SKILL.md'), 'utf8');
-  assert.ok(devPlanBuilder.includes('**Execution granularity default** — ask one structured low-risk question'));
+  assert.ok(devPlanBuilder.includes("**Execution granularity default** — apply the answers collected at the orchestrator's Gate 1 intake"));
+  assert.ok(devPlanBuilder.includes('Ask one structured low-risk question batch before `dev-builder` starts only for items not yet answered.'));
   assert.ok(constitution.includes('Granularity changes *reporting stops*, never rigor'));
   assert.ok(!constitution.includes('Before implementation starts, `dev-builder` asks'));
 });
@@ -508,11 +509,13 @@ test('the execution mode decides which stops happen, for mode (b) as much as for
   assert.ok(orchestrator.includes('mode (b) continues until its Plan stop'));
   assert.ok(constitution.includes("When the session's execution mode waives a stage confirmation"));
   assert.ok(orchestrator.includes('a user confirmation that the execution mode has not waived'));
-  // Mode (b) promises one stop, and the review offer comes last, so its settings are asked when (b) is chosen.
+  // Existing-project settings are asked once up front in Gate 1; mode (b) then stops only once after the Plan.
   const devPlanBuilder = read('skills/dev-plan-builder/SKILL.md');
-  assert.ok(orchestrator.includes('When the user picks (b), ask once, right away, for these settings'));
-  assert.ok(orchestrator.includes('The stop after the Plan then asks only the review offer and the confirmation'));
-  assert.ok(devPlanBuilder.includes("Under execution mode (b), apply the answers from the orchestrator's (b) intake instead"));
+  assert.ok(orchestrator.includes('first ask (§7) in one intake batch for:'));
+  assert.ok(orchestrator.includes('Never save the commit policy across changes; ask it at each intake.'));
+  assert.ok(orchestrator.includes('Under (a), if the Plan adds a new page, `dev-plan-builder` still asks once about the Story 0 stop.'));
+  assert.ok(orchestrator.includes('Under (b), the stop after the Plan asks only the review offer and the confirmation'));
+  assert.ok(devPlanBuilder.includes('Under execution mode (b), ask nothing here so the Plan stop asks only the review offer and confirmation'));
   // Every question names its recommendation (constitution §7), the execution-mode question included.
   assert.ok(orchestrator.includes('(a) stop after each stage (the default and the recommendation)'));
 });
@@ -763,15 +766,16 @@ test('in goal mode the AI owns UI decisions and checks them itself, and says so'
   assert.ok(devBuilder.includes('self-check the artifact against the Design section and `design-spec.md`'));
   assert.ok(designSpecBuilder.includes('each labeled an assumption (`A-n`)'));
   assert.ok(designSpecBuilder.includes('lists these designs as made without user confirmation'));
-  // Planning settings are collected before the run starts, so an autonomous run never pauses to plan.
-  assert.ok(orchestrator.includes('When the user picks (c), ask once, right away'));
+  // Planning settings are collected in one Gate 1 intake batch before the run starts, so an autonomous run never pauses to plan.
+  assert.ok(orchestrator.includes('first ask (§7) in one intake batch for:'));
+  assert.ok(orchestrator.includes("the Plan's execution granularity, except under (c)"));
   assert.ok(orchestrator.includes('so planning never stops the run'));
   assert.ok(devPlanBuilder.includes('Inside a Goal Wrap, apply the answers it collected up front, and record whole-work-item granularity'));
   // A new page found mid-run cannot reopen a planning question.
   assert.ok(goalWrap.includes('with the recommended `html` direction source'));
   // Goal mode has no reporting stops, so its intake does not ask a granularity that could add some back.
   assert.ok(orchestrator.includes('A Goal Wrap asks nothing after this intake'));
-  assert.ok(orchestrator.includes("the Plan's commit policy, with the options that `dev-plan-builder` Breakdown Mode lists"));
+  assert.ok(orchestrator.includes('`dev-plan-builder` Breakdown Mode lists the options and recommendations for granularity and commit policy'));
   assert.ok(goalWrap.includes('Its Plan records whole-work-item granularity'));
   // The generic "wait for confirmation" report must not override the goal-mode waivers.
   assert.ok(orchestrator.includes('a Goal Wrap reports and continues'));
@@ -1679,8 +1683,10 @@ test('a failed premise has one path, an Approach Challenge, never a Stop Conditi
   assert.ok(planTemplate.includes('After them, add the stops that are specific to this change.'));
 });
 
-test('a phase with a UI surface always has a Design section, so its design criteria are planned and reviewed', () => {
+test('a UI work-item always has a Design section, and reuses design-spec.md when nothing in it changes', () => {
   const constitution = read(CONSTITUTION);
+  const orchestrator = read('skills/workflow-orchestrator/SKILL.md');
+  const productSpecBuilder = read('skills/product-spec-builder/SKILL.md');
   const devPlanBuilder = read('skills/dev-plan-builder/SKILL.md');
   const devBuilder = read('skills/dev-builder/SKILL.md');
   const reviewer = read('skills/code-reviewer/SKILL.md');
@@ -1689,19 +1695,24 @@ test('a phase with a UI surface always has a Design section, so its design crite
   // so a strict reader treated the planner's phase Requirement as a section written by the wrong owner.
   assert.ok(constitution.includes('## Requirement        <- product-spec-builder (dev-plan-builder on phase-derived items)'));
   assert.ok(constitution.includes('`dev-plan-builder` writes the Quick Overview and Requirement from these sources. It never invents content.'));
-  // Plans cite only the Requirement and Design sections. A UI phase without a Design section left every
+  // Plans cite only the Requirement and Design sections. Any UI work-item without a Design section left every
   // design-spec D-n outside the Plan and the final code review.
   assert.ok(devPlanBuilder.includes('every story or task AC traces to a criterion in the Requirement or Design section'));
-  assert.ok(constitution.includes('A phase with a UI surface always has a Design section'));
+  assert.ok(constitution.includes('a work-item with a UI surface always has a Design section, whether standalone or phase-derived'));
+  assert.ok(constitution.includes('`design-spec.md` covers every affected screen, the change alters nothing in it, and the Requirement has no `[design]` deferred choices'));
   assert.ok(constitution.includes('Plans and code reviews cite these `D-n` like any other Design criterion.'));
   // Screens that design-spec.md already covers hold no design decision, so they cost no extra stage or stop.
   assert.ok(constitution.includes('`dev-plan-builder` writes a reference-only Design section'));
   assert.ok(constitution.includes('Otherwise, `design-spec-builder` writes the Design section before breakdown.'));
-  assert.ok(devPlanBuilder.includes('by constitution §3 Phase-derived items'));
+  assert.ok(orchestrator.includes('Run `design-spec-builder` only when the work-item needs a new or changed Design section (constitution §3)'));
+  assert.ok(productSpecBuilder.includes('If the work-item needs a new or changed Design section (constitution §3), recommend `design-spec-builder`'));
+  assert.ok(devPlanBuilder.includes('by constitution §3 Design section'));
+  assert.ok(devPlanBuilder.includes('If it is missing and the reference-only conditions hold, write a reference-only Design section yourself.'));
+  assert.ok(devPlanBuilder.includes('Otherwise, if it is missing or not buildable, route to `design-spec-builder` and stop.'));
   // "No Design section" and "an empty Design section" gave three shapes for one case; one rule remains.
   assert.ok(!devPlanBuilder.includes('A phase work-item without a Design section is normal'));
   assert.ok(!devBuilder.includes('An empty Design section'));
-  assert.ok(devBuilder.includes('A reference-only Design section on a phase work-item is complete'));
+  assert.ok(devBuilder.includes('A reference-only Design section is complete (constitution §3 Design section)'));
   assert.ok(!reviewer.includes('all five sections'), 'a change without a UI surface has only four sections');
 });
 

@@ -60,7 +60,7 @@ Read both plugin files. If either required file is unavailable, report the gap a
 Read these project inputs when present. Document paths use the resolved documents root:
 
 - `memory/agent-guideline.md`, which holds project-specific overrides.
-- The **target work-item** in the top level of `work-items/`. Identify it by the Target Resolution rule (constitution §3). Never guess. A reference-only Design section on a phase work-item is complete (constitution §3 Phase-derived items).
+- The **target work-item** in the top level of `work-items/`. Identify it by the Target Resolution rule (constitution §3). Never guess. A reference-only Design section is complete (constitution §3 Design section).
 - `product-spec.md`, `design-spec.md`, `architecture.md`, `memory/decisions.md`, and `memory/lessons.md` (constitution §2).
 - `dev-phase-plan.md`, for a phase work-item.
 - `BACKLOG.md`, when deferred tasks may affect scope.

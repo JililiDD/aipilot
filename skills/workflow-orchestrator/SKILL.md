@@ -33,7 +33,7 @@ Route to the stage whose skill fits the gap. The workflow follows this order:
 
 `product-spec-builder` → `design-spec-builder` → `dev-plan-builder` → `dev-builder` ⇄ `code-reviewer` → merge-back → the next unbuilt phase.
 
-Run `design-spec-builder` only for a change with a UI surface. When you skip it, say so. `release-builder` runs only on request. Name the target work-item in every handoff to a stage that operates on one.
+Run `design-spec-builder` only when the work-item needs a new or changed Design section (constitution §3). When you skip it, say so. `release-builder` runs only on request. Name the target work-item in every handoff to a stage that operates on one.
 
 A routed CLI must return control to its host instead of routing again. Outside Pi, if `~/.aipilot/` exists, follow Stage handoff in `references/agent-routing.md` before each main stage. In Claude Code (`mcp__aipilot__stage`) or Codex (`stage` from the `aipilot` server), call the stage tool alone with the authorized main `stage` when available. Repeat on continuation, including after a resume or compaction. For merge-back use `workflow-orchestrator`. Never send a judge to this tool. Follow its result and stop on error. Claude Code session: `${CLAUDE_SESSION_ID}`. Pass it as `--session` only when it is a UUID.
 
@@ -45,23 +45,18 @@ One main agent at a time runs the current stage and writes all code. A configure
 
 ## Gates
 
-1. **Execution mode.** For any change to an existing project, first ask (§7) which execution mode to use:
-   - (a) stop after each stage (the default and the recommendation);
-   - (b) stop once, after the Plan;
-   - (c) run autonomously as a single-work-item Goal Wrap.
-
-   When the user picks (b), ask once, right away, for these settings:
-   - the Plan's execution granularity;
+1. **Execution mode.** For any change to an existing project, first ask (§7) in one intake batch for:
+   - the execution mode:
+     - (a) stop after each stage (the default and the recommendation);
+     - (b) stop once, after the Plan;
+     - (c) run autonomously as a single-work-item Goal Wrap.
+   - the Plan's execution granularity, except under (c);
    - the Plan's commit policy, except in a project without a repository (constitution §5);
    - the test tiers, if none are recorded.
 
-   Recommend a granularity that fits the change. `dev-plan-builder` Breakdown Mode lists the options and their recommendations. The stop after the Plan then asks only the review offer and the confirmation.
+   Recommend a granularity that fits the change. `dev-plan-builder` Breakdown Mode lists the options and recommendations for granularity and commit policy. Never save the commit policy across changes; ask it at each intake. Under (a), if the Plan adds a new page, `dev-plan-builder` still asks once about the Story 0 stop. Under (b), the stop after the Plan asks only the review offer and the confirmation.
 
-   When the user picks (c), ask once, right away, for these settings, so planning never stops the run:
-   - the Plan's commit policy, with the options that `dev-plan-builder` Breakdown Mode lists;
-   - the test tiers, if none are recorded.
-
-   A Goal Wrap uses whole-work-item granularity, so it has no reporting stops. It runs until the work-item's merge-back. A Goal Wrap asks nothing after this intake. It stops only for these blockers:
+   A Goal Wrap uses whole-work-item granularity, so it has no reporting stops. It runs until the work-item's merge-back. A Goal Wrap asks nothing after this intake, so planning never stops the run. It stops only for these blockers:
    - a Plan Stop Condition;
    - the main agent cannot load required plugin rules (§7 Reading is idempotent);
    - no viable approach within the allowed scope after routing to the responsible owner;
@@ -71,7 +66,7 @@ One main agent at a time runs the current stage and writes all code. A configure
    - a route that would change content the user confirmed (§7 Routing).
 
    Record the chosen execution mode for this session. Name it in every later handoff for this change. Let it govern every later stop. The original request never waives the stops of (a) or (b). With no execution mode recorded in this session, use (a) until the user asks for more autonomy (gate 3). This case includes a resumed session, a new product, and a roadmap phase that starts with no recorded execution mode.
-2. **Granularity.** Before `dev-builder`, ask the user to confirm the Plan's execution granularity for this session, and wait for the reply. Skip this when the user already chose or confirmed it this session. For example, the user may have chosen it at the (b) intake or in the planning question batch. Under a Goal Wrap, state the granularity and proceed. The handoff names the target and the granularity. The granularity is the one confirmed this session, or whole work-item under a Goal Wrap.
+2. **Granularity.** Before `dev-builder`, ask the user to confirm the Plan's execution granularity for this session, and wait for the reply. Skip this when the user already chose or confirmed it this session. For example, the user may have chosen it at the Gate 1 intake or in the planning question batch. Under a Goal Wrap, state the granularity and proceed. The handoff names the target and the granularity. The granularity is the one confirmed this session, or whole work-item under a Goal Wrap.
 3. **Continue.** Continue-style words, in any language, authorize one next stage. "Keep going" is not permission for multi-stage automation. For open-ended requests in any language, ask whether to run them as a `dev-plan-builder` Goal Wrap. Examples include "do everything" and "all remaining phases". The Goal Wrap starts only after the user confirms goal mode. The rules of the Goal Wrap say which stops it waives.
 4. **Build–review loop.** Inside the loop between `dev-builder` and `code-reviewer`, never stop to ask about code review findings. Record interim P3 findings for final review. Fix blocking findings, reverify, and repeat the code review until it passes. A blocker still stops the run for the user. Outside a Goal Wrap, the granularity's reporting stops also apply. After the final pass and Completion entry, perform merge-back (§6) without asking. A Story 0 marked `[stop: user-confirm]` stops at every granularity. Only a planning-time `[stop: skip]` waives this stop.
 5. **Stage boundaries.** Everywhere else, apply constitution §8 exactly.

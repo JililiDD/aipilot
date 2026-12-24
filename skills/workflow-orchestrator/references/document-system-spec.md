@@ -102,17 +102,19 @@ phase: 2                  # only on phase-derived work-items
 ```markdown
 ## Quick Overview     <- product-spec-builder (dev-plan-builder on phase-derived items)
 ## Requirement        <- product-spec-builder (dev-plan-builder on phase-derived items)
-## Design             <- design-spec-builder (only with a UI surface; see Phase-derived items)
+## Design             <- design-spec-builder (only with a UI surface; see Design section)
 ## Plan               <- dev-plan-builder
 ## Execution Record   <- dev-builder (Build/Diagnosis Modes)
 ```
 
-Each skill writes only its own section and reads all of them. If an upstream section is missing or not buildable, route to its owner. Never fill it in yourself. A change without a UI surface has no Design section. That is not a missing section.
+Each skill writes only its own section and reads all of them. If an upstream section is missing or not buildable, route to its owner. Never fill it in yourself.
 
-**Phase-derived items**: `dev-plan-builder` derives one work-item for each phase of the roadmap (§4). Its sources are `product-spec.md` for the requirement and `design-spec.md` for the design. After an escalation, its sources are the first phase's deferred lists (`dev-plan-builder` Valves). `dev-plan-builder` writes the Quick Overview and Requirement from these sources. It never invents content. A phase with a UI surface always has a Design section:
+**Design section**: a work-item with a UI surface always has a Design section, whether standalone or phase-derived. A change without a UI surface has no Design section. That is not a missing section.
 
-- If the design source covers every screen of the phase and the phase changes nothing in it, `dev-plan-builder` writes a reference-only Design section. That section names the design source and the `D-n` that apply, with their source IDs. Plans and code reviews cite these `D-n` like any other Design criterion.
+- Check three conditions: `design-spec.md` covers every affected screen, the change alters nothing in it, and the Requirement has no `[design]` deferred choices. When all three hold, `dev-plan-builder` writes a reference-only Design section. That section names the design source and the `D-n` that apply, with their source IDs. Plans and code reviews cite these `D-n` like any other Design criterion.
 - Otherwise, `design-spec-builder` writes the Design section before breakdown.
+
+**Phase-derived items**: `dev-plan-builder` derives one work-item for each phase of the roadmap (§4). Its sources are `product-spec.md` for the requirement and `design-spec.md` for the design. After an escalation, its sources are the first phase's deferred lists (`dev-plan-builder` Valves). `dev-plan-builder` writes the Quick Overview and Requirement from these sources. It never invents content. For a phase with a UI surface, apply the Design section rule above, using the phase's design source.
 
 - **Quick Overview**: the section holds these parts:
   - a `> **Summary:**` of 1–2 sentences;
@@ -124,7 +126,7 @@ Each skill writes only its own section and reads all of them. If an upstream sec
   - a Before/After or capability/scope table;
   - a milestone summary, only for work with distinct stages or releases.
 - **Requirement**: the context, the scope with its product non-goals, the behavior or bug symptom, and the Acceptance Criteria. Assumptions, Open Questions, Deferred Choices, and the **Impact on Product-Spec** merge map appear only when they have content. `product-spec-builder` defines the subsections.
-- **Design** (only with a UI surface): design deltas, Design Acceptance Criteria, and the **Impact on Design-Spec** merge map. In-flight design decisions live here, not in `design-spec.md`.
+- **Design** (only with a UI surface): design deltas, Design Acceptance Criteria, and the **Impact on Design-Spec** merge map. When the rule above applies, it is a reference-only Design section instead. In-flight design decisions live here, not in `design-spec.md`.
 - **Plan**: approach decisions, stories and tasks with verification, execution granularity, reuse notes, and implementation non-goals. It references acceptance criteria from Requirement and Design. It never invents them. A Plan may also hold an Architecture subsection. `dev-plan-builder`'s `planning-rules.md` defines when. If a change introduces a new page or screen, its first story is **Story 0**. Story 0 is a visual-direction smoke. `dev-plan-builder`'s `planning-rules.md` defines its markers.
 - **Execution Record**: what was actually done, with evidence, reviews, and remaining risks. `dev-builder` also records the `code-reviewer` results here. `dev-builder`'s Execution Record Format defines the entries.
 
