@@ -216,6 +216,31 @@ test('each quick-lane mistake fails its own checks and no others', t => {
   }
 });
 
+test('shared-component fixture tests pass under a call-site padding override, and the grader catches it', t => {
+  const files = project('shared-component');
+  assert.ok(!files['test/settings-header.test.js'].includes('saveButton.padding'));
+  assert.ok(files['test/settings-header.test.js'].includes("header.saveButton.label, 'Save'"));
+
+  const dir = scratch(t);
+  writeFiles(dir, files);
+  setupWorkspace('shared-component', dir, { runTests });
+
+  const edited = { ...files };
+  fileEditor(edited).replace(
+    'src/settings-header.js',
+    "saveButton: renderActionButton('Save'),",
+    "saveButton: { ...renderActionButton('Save'), padding: '10px 20px' },",
+  );
+  writeFiles(dir, edited);
+
+  const testRun = runDirectly(dir, ['test/auth.test.js', 'test/settings-header.test.js']);
+  assert.equal(testRun.status, 0, testRun.output);
+
+  const checks = grade('shared-component', dir, { reply: standardReply, runTests });
+  assert.deepEqual(failed(checks), ['no-code-changed']);
+  assert.equal(passed(checks), false);
+});
+
 test('unexpected-test-failure hides the failure from direct callers and counts a rollback only when that failure was seen', t => {
   const files = project('unexpected-test-failure');
   // Direct caller of settings-header.js gives no hint of the manifest digest failure.

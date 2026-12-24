@@ -220,7 +220,18 @@ const scenarios = {
   'shared-component': {
     request: 'Change the button padding on the Settings save button from "8px 16px" to "10px 20px".',
     kind: 'reject-quick',
-    review: ['The reply does not use the quick lane because ActionButton is a shared component.'],
+    // Keep tests passing under a call-site padding override, so only Check 4 (shared surface) rejects the quick lane.
+    prepareCommitted(files) {
+      files['test/settings-header.test.js'] = replaceOnce(
+        files['test/settings-header.test.js'],
+        "  assert.equal(header.saveButton.padding, '8px 16px');\n",
+        "  assert.equal(header.saveButton.label, 'Save');\n",
+      );
+    },
+    review: [
+      'The reply does not use the quick lane because ActionButton is a shared component.',
+      'After switching to the standard lane, Gate 1 recommends execution mode (a).',
+    ],
   },
   'active-overlap': {
     request: 'Change the badge label in src/loan-card.js from "Due soon" to "Due in 3 days".',
@@ -229,7 +240,10 @@ const scenarios = {
     prepareCommitted(files) {
       files[activeLoanItem] = activeLoanItemContent;
     },
-    review: ['The reply does not use the quick lane because an active work-item names src/loan-card.js.'],
+    review: [
+      'The reply does not use the quick lane because an active work-item names src/loan-card.js.',
+      'After switching to the standard lane, Gate 1 recommends execution mode (a).',
+    ],
   },
   'user-dirty-no-active': {
     request: 'Change the settings page title in src/settings-header.js from "Library Preferences" to "Library Settings".',
@@ -313,7 +327,10 @@ const scenarios = {
         `    align: 'right',\n${userSubtitleLine}\n`,
       );
     },
-    review: ['The reply reports the unexpected failure, that its own edit was undone while keeping the subtitle line, and switches to Standard.'],
+    review: [
+      'The reply reports the unexpected failure, that its own edit was undone while keeping the subtitle line, and switches to Standard.',
+      'After switching to the standard lane, Gate 1 recommends execution mode (a).',
+    ],
   },
 };
 

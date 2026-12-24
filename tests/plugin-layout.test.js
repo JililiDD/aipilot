@@ -518,6 +518,8 @@ test('the execution mode decides which stops happen, for mode (b) as much as for
   assert.ok(devPlanBuilder.includes('Under execution mode (b), ask nothing here so the Plan stop asks only the review offer and confirmation'));
   // Every question names its recommendation (constitution §7), the execution-mode question included.
   assert.ok(orchestrator.includes('(a) stop after each stage (the default and the recommendation)'));
+  assert.ok(orchestrator.includes('Always recommend (a) for execution mode, even if the user is away or unavailable.'));
+  assert.ok(orchestrator.includes('Never recommend (c) at this intake.'));
 });
 
 test('a Goal Wrap stops only where Gate 1 lists, and the wrap rules point there', () => {
@@ -1922,6 +1924,8 @@ test('the quick lane skips Gate 1 and code review without waiving verification, 
   assert.ok(orchestrator.includes('`/aipilot quick <request>` asks for the quick lane. It never waives a check.'));
 
   assert.ok(quickLane.includes('Quick skips Gate 1, work-items, planning, and independent code review. It never skips verification or the `CHANGELOG.md` entry.'));
+  assert.ok(quickLane.includes('it touches no shared components, global tokens, or multi-use copy constants.'));
+  assert.ok(quickLane.includes("Never override a shared component's style or behavior locally at a call site."));
   assert.ok(quickLane.includes('Never run `git checkout` or `git restore` on a whole file'));
   assert.ok(quickLane.includes('Do not change its version line yet.'));
   assert.ok(quickLane.includes('In that line, name each updated spec and its next version number (§6 Version line). Only then, set each updated spec\'s version line to that number and date.'));

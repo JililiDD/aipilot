@@ -72,7 +72,7 @@ One main agent at a time runs the current stage and writes all code. A configure
    - the Plan's commit policy, except in a project without a repository (constitution §5);
    - the test tiers, if none are recorded.
 
-   Recommend a granularity that fits the change. `dev-plan-builder` Breakdown Mode lists the options and recommendations for granularity and commit policy. Never save the commit policy across changes; ask it at each intake. Under (a), if the Plan adds a new page, `dev-plan-builder` still asks once about the Story 0 stop. Under (b), the stop after the Plan asks only the review offer and the confirmation.
+   Always recommend (a) for execution mode, even if the user is away or unavailable. Never recommend (c) at this intake. Recommend a granularity that fits the change. `dev-plan-builder` Breakdown Mode lists the options and recommendations for granularity and commit policy. Never save the commit policy across changes; ask it at each intake. Under (a), if the Plan adds a new page, `dev-plan-builder` still asks once about the Story 0 stop. Under (b), the stop after the Plan asks only the review offer and the confirmation.
 
    A Goal Wrap uses whole-work-item granularity, so it has no reporting stops. It runs until the work-item's merge-back. A Goal Wrap asks nothing after this intake, so planning never stops the run. It stops only for these blockers:
    - a Plan Stop Condition;
