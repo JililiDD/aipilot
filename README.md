@@ -78,7 +78,7 @@ The CLI may access project files under its own permissions. Project settings ove
 
 **In Pi:** the native picker uses Pi's available models, with scoped models first. Choose **Save and use** to activate the selection. In Manual mode, use Pi's `/model` to leave `aipilot/auto` if it is still selected. Advanced mode selects `aipilot/auto` and switches models after each `aipilot_stage` call in one session. With `pi-subagents`, tagged judge calls use fresh context. Each provider may receive session history, code and tool results. Review project overrides first.
 
-Pi keeps its own settings in `~/.pi/agent/aipilot.json` and trusted projects' `.pi/aipilot.json`. Run `/reload` after manual edits. Shortcuts target the project by default. In Pi, append `--global` to switch the global mode.
+Pi keeps its own settings in `~/.pi/agent/aipilot.json` and trusted projects' `.pi/aipilot.json`. Run `/reload` after manual edits. Across Claude Code, Codex, and Pi, mode shortcuts target the project by default; append `--global` (for example, `/aipilot-config manual --global`) to switch the global mode.
 
 ## Use one entry point
 
@@ -98,15 +98,17 @@ Start or resume work using a slash command or natural language prompt:
 Use AIPilot to build a TODO list app.
 ```
 
+In **Codex**, pick AIPilot from the plugin list or start with `Aipilot: Workflow Orchestrator` (or describe the change in natural language; Codex does not use `/aipilot` slash commands).
+
 AIPilot routes every new request into one of three lanes:
 
 | Lane | When | Stages | Code review | Record |
 | --- | --- | --- | --- | --- |
-| **Quick** | Trivial, bounded changes that pass every check in `quick-lane.md` | change → verify | none | one `[quick]` line in `CHANGELOG.md` |
+| **Quick** | Trivial, bounded changes that pass every check in [`quick-lane.md`](skills/workflow-orchestrator/references/quick-lane.md) | change → verify | none | one `[quick]` line in `docs/aipilot/CHANGELOG.md` |
 | **Standard** | Any other bounded change | requirement → (design) → plan → build ⇄ review → merge-back | yes | one work-item |
 | **Project** | A new product, or a verification dependency | roadmap, then Standard for each phase | yes | a roadmap and one work-item per phase |
 
-`/aipilot quick <request>` requests the quick lane without waiving any check. If a check fails on an explicit `/aipilot quick` request, AIPilot names the failed check, changes no files, and asks whether to switch to Standard (recommended) or narrow the scope. On an auto-detected request, a failed check falls straight back to Standard.
+**Quick fits** isolated changes to display copy, alignment, spacing, local styling, comments, typos, or an obvious local bug. It **never** covers business logic, shared components or global tokens, new pages, or spec contract changes. `/aipilot quick <request>` (or asking for a quick change in Codex) requests the quick lane without waiving any check: if a check fails on an explicit quick request, AIPilot names the failed check, changes no files, and asks whether to switch to Standard (recommended) or narrow the scope. On an auto-detected request, a failed check falls straight back to Standard. If verification fails unexpectedly in Quick, AIPilot undoes its own edits individually without discarding your earlier uncommitted work and switches to Standard.
 
 For UI changes in Standard or Project, AIPilot runs `design-spec-builder` only when the change alters `design-spec.md`, touches an uncovered screen, or has `[design]` deferred choices. Otherwise, `dev-plan-builder` writes a reference-only Design section citing existing `D-n` criteria.
 
@@ -121,6 +123,9 @@ flowchart LR
     Review --> Merge["merge back"]
     Review -->|Findings| Build
 ```
+
+- **Smart stage routing:** Non-UI tasks (such as backend or CLI work) automatically skip `design-spec-builder`. `release-builder` runs only on request (such as before packaging, deployment, or a release); it includes `[quick]` entries since the last release in release notes and supports quick-only releases.
+- **Human-in-the-loop gates:** By default, AIPilot pauses at stage boundaries so you can review each document before the next stage starts.
 
 ## Choose how often AIPilot stops
 
@@ -140,7 +145,7 @@ The intake batch includes how to commit (never remembered across changes, and sk
 - `branch`: AIPilot commits on an `aipilot/<work-item>` branch, including the final document updates, and you do the git merge.
 - `auto`: AIPilot commits on the current branch after each passing code review.
 
-Quick changes skip this intake batch and never commit by default. They commit only when the current request explicitly asks for a commit, and the commit holds only the edits of that quick change, never your earlier uncommitted work.
+Quick changes skip this intake batch and never commit by default. They commit only when the current request explicitly asks for a commit (for example, `/aipilot quick Align the settings title left, and commit`), and the commit holds only the edits of that quick change, never your earlier uncommitted work.
 
 ## Review documents in HTML with ezreview (optional)
 
@@ -163,8 +168,10 @@ The workflow orchestrator automatically selects these skills based on project st
 | [`dev-plan-builder`](skills/dev-plan-builder/SKILL.md) | Builds executable phase roadmaps with ordered tasks, reuse strategies, and verification test plans |
 | [`dev-builder`](skills/dev-builder/SKILL.md) | Implements approved plans, collects execution evidence, and diagnoses root causes on test/build failures |
 | [`code-reviewer`](skills/code-reviewer/SKILL.md) | Conducts fresh-context code reviews against product specs, design guidelines, implementation plans, and tests |
-| [`release-builder`](skills/release-builder/SKILL.md) | Verifies packaging, permissions, privacy compliance, release notes, and deployment readiness |
+| [`release-builder`](skills/release-builder/SKILL.md) | Verifies packaging, permissions, privacy compliance, release notes (including `[quick]` entries and quick-only releases), and deployment readiness |
 | [`note-keeper`](skills/note-keeper/SKILL.md) | Records architectural decisions, discovered pitfalls, and project guidelines into persistent memory |
+
+Two companion command skills, [`aipilot-config`](skills/aipilot-config/SKILL.md) and [`aipilot-habits`](skills/aipilot-habits/SKILL.md), handle model routing settings and personal habit learning.
 
 ## Keep project memory between conversations
 
@@ -217,7 +224,7 @@ AIPilot can learn how you like to work from the messages that you type in Pi, Cl
 
 | Command | Action |
 |---|---|
-| `/aipilot-habits` | List saved habits. Name a habit after the command to manage it. |
+| `/aipilot-habits` | List saved habits. To delete or restore one, name it after the command (for example, `/aipilot-habits delete <habit>` or `/aipilot-habits restore <habit>`). |
 | `/aipilot-habits auto` | Learn now, and then by itself. |
 | `/aipilot-habits manual` | Learn only on request. This is the default. |
 | `/aipilot-habits learn` | Learn from new messages since the last time. |
@@ -242,6 +249,8 @@ docs/aipilot/
 ├── design-spec.md
 ├── architecture.md       # appears with the first architecture views
 ├── dev-phase-plan.md
+├── CHANGELOG.md          # merge-back lines, [quick] lines, and release markers
+├── BACKLOG.md            # optional deferred ideas, created on confirmation
 ├── memory/               # appears when the first memory is recorded
 │   ├── decisions.md
 │   ├── lessons.md
@@ -253,7 +262,7 @@ docs/aipilot/
     └── merged/
 ```
 
-Master specs describe the approved product state. An active work item owns the pending Requirement, Design, Plan, and Execution Record until review finishes. Merge-back updates the master documents and moves the completed work item into `work-items/merged/`. If all tasks of another work item are complete but it is not merged, AIPilot reminds you to finish its merge-back or abandon it.
+Master specs describe the approved product state. An active work item owns the pending Requirement, Design, Plan, and Execution Record until review finishes. Merge-back keeps master specs current instead of growing them—rewriting changed criteria in place and removing obsolete behavior—while recording history in `CHANGELOG.md` and moving the completed work item into `work-items/merged/`. If all tasks of another work item are complete but it is not merged, AIPilot reminds you to finish its merge-back or abandon it.
 
 Cold start creates `work-items/`, `work-items/merged/`, and `design-assets/`. The `memory/` directory remains lazy: the Skill that captures the first memory creates it together with the corresponding Markdown file and required headings.
 

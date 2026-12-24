@@ -78,7 +78,7 @@ pi install git:github.com/JililiDD/aipilot@v2.14.0
 
 **使用 Pi 时**，原生菜单列出 Pi 本地可用的模型，常用模型排在前面。选择 `Save and use` 立即生效。进入手动模式时，如果当前模型仍是 `aipilot/auto`，请用 Pi 的 `/model` 选择其他模型。高级模式通过 `aipilot/auto` 在同一会话内切换模型。安装 `pi-subagents` 后，带 AIPilot 标记的评审和仲裁使用独立上下文。切换服务商时，新服务商可能收到历史对话、代码和工具输出。
 
-Pi 使用单独的 `~/.pi/agent/aipilot.json` 和受信任项目的 `.pi/aipilot.json`。手动改文件后执行 `/reload`。快捷切换默认作用于项目，在 Pi 中可追加 `--global` 切换全局模式。
+Pi 使用单独的 `~/.pi/agent/aipilot.json` 和受信任项目的 `.pi/aipilot.json`。手动改文件后执行 `/reload`。在 Claude Code、Codex 和 Pi 中，快捷切换默认都作用于当前项目；追加 `--global`（例如 `/aipilot-config manual --global`）可切换全局模式。
 
 ## 单一入口启动
 
@@ -98,17 +98,17 @@ Pi 使用单独的 `~/.pi/agent/aipilot.json` 和受信任项目的 `.pi/aipilot
 使用 AIPilot 构建一个 TODO 列表应用。
 ```
 
-在 **Codex** 中，从插件列表中选择 AIPilot 或选择 `Aipilot: Workflow Orchestrator` 作为入口。
+在 **Codex** 中，从插件列表中选择 AIPilot 或选择 `Aipilot: Workflow Orchestrator` 作为入口（也可以直接用自然语言说明要做极小改动；Codex 不使用 `/aipilot` 斜杠命令）。
 
 AIPilot 会为每个新请求选择三条通道之一：
 
 | 通道 | 什么时候用 | 流程 | 独立审查 | 留下的记录 |
 | --- | --- | --- | --- | --- |
-| **Quick** | 通过 `quick-lane.md` 全部准入条件的极小改动 | 修改 → 验证 | 无 | `CHANGELOG.md` 一行 `[quick]` |
+| **Quick** | 通过 [`quick-lane.md`](../skills/workflow-orchestrator/references/quick-lane.md) 全部准入条件的极小改动 | 修改 → 验证 | 无 | `docs/aipilot/CHANGELOG.md` 一行 `[quick]` |
 | **Standard** | 其他边界清楚的改动 | 需求 →（设计）→ 计划 → 开发 ⇄ 审查 → 合并回写 | 有 | 一个 work-item |
 | **Project** | 新产品，或存在必须先验证的部分 | 路线图，然后每个阶段走一次 Standard | 有 | 路线图 + 每阶段一个 work-item |
 
-`/aipilot quick <请求>` 用来请求 Quick 通道，但不会豁免任何准入条件。显式使用 `/aipilot quick` 且不满足条件时，AIPilot 会说明不符合哪条、不改文件，并询问走 Standard（推荐）还是缩小范围；自动识别且不满足条件时，直接走 Standard。
+**Quick 适用于**展示文案、对齐、间距、局部样式、注释、拼写，或一眼可见原因的局部小修；**绝不适用于**业务逻辑、共享组件或全局 token、新页面，以及规格契约变更。`/aipilot quick <请求>`（或在 Codex 中明确要求走快速通道）用于请求 Quick 通道，但不会豁免任何准入条件：显式请求且不满足条件时，AIPilot 会说明不符合哪条、不改文件，并询问走 Standard（推荐）还是缩小范围；自动识别且不满足条件时，直接走 Standard。如果 Quick 验证意外失败，AIPilot 会逐处撤销本次改动（保留你原有的未提交修改）并转入 Standard。
 
 在 Standard 或 Project 中，如果 `design-spec.md` 已覆盖所有相关界面、改动不改变其中内容且没有 `[design]` 待定项，`dev-plan-builder` 会直接写只引用 `D-n` 的 Design 章节，不再进入 `design-spec-builder`。
 
@@ -124,7 +124,7 @@ flowchart LR
     Review -->|审查意见| Build
 ```
 
-* **智能阶段路由：** 对于无 UI 界面（如后端/CLI）的任务，系统会自动跳过视觉设计阶段（`design-spec-builder`）。发布准备（Release Readiness，`release-builder`）只在你要求时运行，例如打包、部署、公开发布或最终交接之前。
+* **智能阶段路由：** 对于无 UI 界面（如后端/CLI）的任务，系统会自动跳过视觉设计阶段（`design-spec-builder`）。发布准备（Release Readiness，`release-builder`）只在你要求时运行，例如打包、部署、公开发布或最终交接之前；它会自动把上次发布以来的 `[quick]` 记录纳入发布说明，并支持纯 quick 发布。
 * **人工门控审查：** AIPilot 默认会在阶段边界处暂停，允许你在下一个 Skill 启动前审查当前文档，确保不会将误解的需求转化为错误的实施。
 
 ## 选择 AIPilot 停下的频率
@@ -145,7 +145,7 @@ flowchart LR
 - `branch`：AIPilot 在 `aipilot/<work-item>` 分支上提交，包括最后的文档更新，由你做 git merge。
 - `auto`：每次 code review 通过后，AIPilot 在当前分支上提交。
 
-Quick 改动跳过这组提问，且默认不提交；只有当次请求明确要求提交时才会提交，且只提交本次改动的内容，不会带上你之前未提交的改动。
+Quick 改动跳过这组提问，且默认不提交；只有当次请求明确要求提交时才会提交（例如 `/aipilot quick 把设置页标题改为左对齐，并提交`），且只提交本次改动的内容，不会带上你之前未提交的改动。
 
 ## 使用 ezreview 进行 HTML 文档审查（可选）
 
@@ -154,7 +154,7 @@ AIPilot 与 [ezreview](https://github.com/JililiDD/ezreview) 结合，为产品�
 1. **零 Token 消耗渲染：** AIPilot 使用 [marked](https://github.com/markedjs/marked) 将 Markdown 源码本地转换为临时 HTML 文件，不消耗任何 API Token。内置的 [Mermaid](https://github.com/mermaid-js/mermaid) 使用离线 ELK 布局绘制流程图，渲染失败时回退 Dagre。Mermaid 仍是唯一图源。每张图可全屏查看、适应宽度或完整视图，也可缩放；退出全屏后再使用 `ezreview` 批注。
 2. **浏览器内批注：** `ezreview` 在浏览器中打开页面并提供批注工具，允许你针对具体标题、段落或界面元素附带反馈意见。
 3. **自动化更新循环：** AIPilot 直接将反馈更新至 Markdown 源码，回复批注，并重新加载 HTML 预览以进行下一轮审查。
-4. **批准与清理：** 循环持续直至你给予最终批准。Markdown 始终保持为唯一的真实来源——当审查关闭时，临时 HTML 文件会自动从会话暂存区中清理（或作为视觉设计产物保留）。
+4. **批准、拒绝与清理：** 批准（Approve）会正常结束审查。拒绝（Disapprove）仅否决当前预览：AIPilot 会停止流程、保留 Markdown 或原始视觉产物，并询问你接下来想怎么做；拒绝不会推进工作流，也不会回滚源文件。审查结束后，ezreview 会删除临时 HTML 及其批注历史。
 
 ## 各 Skill 职责一览
 
@@ -168,8 +168,10 @@ AIPilot 与 [ezreview](https://github.com/JililiDD/ezreview) 结合，为产品�
 | [`dev-plan-builder`](../skills/dev-plan-builder/SKILL.md) | 构建包含有序任务、复用策略及验证测试计划的可执行阶段路线图 |
 | [`dev-builder`](../skills/dev-builder/SKILL.md) | 实施已批准的计划、收集执行证据，并在测试/构建失败时诊断根因 |
 | [`code-reviewer`](../skills/code-reviewer/SKILL.md) | 基于产品规格、设计指南、实施计划及测试证据，在干净上下文中开展代码审查 |
-| [`release-builder`](../skills/release-builder/SKILL.md) | 验证打包、权限、隐私合规、发布说明及部署准备情况 |
+| [`release-builder`](../skills/release-builder/SKILL.md) | 验证打包、权限、隐私合规、发布说明（包含 `[quick]` 记录，支持纯 quick 发布）及部署准备情况 |
 | [`note-keeper`](../skills/note-keeper/SKILL.md) | 将架构决策、发现的坑点及项目指南记录至持久化记忆中 |
+
+另有两个命令型 Skill：[`aipilot-config`](../skills/aipilot-config/SKILL.md) 与 [`aipilot-habits`](../skills/aipilot-habits/SKILL.md)，分别用于模型路由配置和个人习惯学习。
 
 ## 跨会话保持项目记忆
 
@@ -222,7 +224,7 @@ AIPilot 可以从你在 Pi、Claude Code 和 Codex 里输入的消息中学习�
 
 | 命令 | 作用 |
 |---|---|
-| `/aipilot-habits` | 查看已有习惯。在命令后说明要管理哪一条。 |
+| `/aipilot-habits` | 查看已有习惯。如需删除或恢复某一条，在命令后直接说明（例如 `/aipilot-habits delete <习惯名>` 或 `/aipilot-habits restore <习惯名>`）。 |
 | `/aipilot-habits auto` | 立即学习，之后自动学习。 |
 | `/aipilot-habits manual` | 只在你要求时学习。这是默认模式。 |
 | `/aipilot-habits learn` | 从上次学到的位置继续，只学新消息。 |
@@ -247,6 +249,8 @@ docs/aipilot/
 ├── design-spec.md
 ├── architecture.md       # 绘制第一批架构视图时生成
 ├── dev-phase-plan.md
+├── CHANGELOG.md          # 合并回写记录、[quick] 记录和发布标记
+├── BACKLOG.md            # 可选的待办想法，经你确认后创建
 ├── memory/               # 记录第一条记忆时生成
 │   ├── decisions.md
 │   ├── lessons.md
@@ -258,7 +262,7 @@ docs/aipilot/
     └── merged/
 ```
 
-主规格书描述已批准的产品状态。活动工作项拥有挂起的 Requirement、Design、Plan 及 Execution Record，直至审查结束。合并回写会更新主文档并将已完成的工作项移动至 `work-items/merged/`。如果另一个工作项的任务已全部完成但尚未合并回写，AIPilot 会提醒你完成合并回写或放弃它。
+主规格书描述已批准的产品状态。活动工作项拥有挂起的 Requirement、Design、Plan 及 Execution Record，直至审查结束。合并回写会就地更新主规格书（直接改写变更的条目、删除已移除的行为，避免文档越堆越长），同时在 `CHANGELOG.md` 记下历史并将已完成的工作项移动至 `work-items/merged/`。如果另一个工作项的任务已全部完成但尚未合并回写，AIPilot 会提醒你完成合并回写或放弃它。
 
 冷启动会创建 `work-items/`、`work-items/merged/` 以及 `design-assets/`。`memory/` 目录保持延迟创建：记录第一条记忆的 Skill 会随对应的 Markdown 文件及必需标题一并创建它。
 
