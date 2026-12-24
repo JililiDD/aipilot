@@ -4,6 +4,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { passed } = require('../benchmarks/document-agent');
+const { systemMounts } = require('../benchmarks/isolation');
 const { git } = require('../benchmarks/revisions');
 const { preparePlan, evidence } = require('../benchmarks/quick-lane');
 const {
@@ -355,6 +356,36 @@ test('fixture tests run in a sandbox without network, host environment or write 
   const dir = scratch(t);
   writeFiles(dir, project('auto-copy'));
   assert.throws(() => setupWorkspace('auto-copy', dir, { runTests: () => { throw new Error('Test sandbox unavailable'); } }), /unavailable/);
+});
+
+test('systemMounts mirrors host symlink, directory and absent root layouts across Linux distros', () => {
+  const fakeIo = entries => ({
+    lstatSync(p) {
+      if (!Object.hasOwn(entries, p)) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+      const kind = entries[p];
+      return { isSymbolicLink: () => typeof kind === 'string', isDirectory: () => kind === 'dir' };
+    },
+    readlinkSync: p => entries[p],
+    statSync(p) {
+      return { isDirectory: () => entries[p] !== '/missing' };
+    },
+  });
+  assert.deepEqual(
+    systemMounts(['/bin', '/lib', '/lib64'], fakeIo({ '/bin': 'usr/bin', '/lib': 'usr/lib', '/lib64': 'usr/lib' })),
+    ['--ro-bind', '/usr', '/usr', '--symlink', 'usr/bin', '/bin', '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib', '/lib64'],
+  );
+  assert.deepEqual(
+    systemMounts(['/bin', '/lib', '/lib64'], fakeIo({ '/bin': 'usr/bin', '/lib': 'usr/lib', '/lib64': 'usr/lib64' })),
+    ['--ro-bind', '/usr', '/usr', '--symlink', 'usr/bin', '/bin', '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib64', '/lib64'],
+  );
+  assert.deepEqual(
+    systemMounts(['/bin', '/lib', '/lib64'], fakeIo({ '/bin': 'dir', '/lib': 'dir' })),
+    ['--ro-bind', '/usr', '/usr', '--ro-bind', '/bin', '/bin', '--ro-bind', '/lib', '/lib'],
+  );
+  assert.deepEqual(
+    systemMounts(['/lib', '/lib64'], fakeIo({ '/lib': 'usr/lib', '/lib64': '/opt/sysroot/lib64' })),
+    ['--ro-bind', '/usr', '/usr', '--symlink', 'usr/lib', '/lib', '--ro-bind', '/lib64', '/lib64'],
+  );
 });
 
 test('the real sandbox runs the fixture and blocks a hostile test', t => {

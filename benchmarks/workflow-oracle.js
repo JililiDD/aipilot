@@ -1,5 +1,6 @@
 const { spawnSync } = require('node:child_process');
 const { isDeepStrictEqual } = require('node:util');
+const { systemMounts } = require('./isolation');
 
 // This process receives only source and inputs, never expected values, paths or credentials.
 // The namespace and resource limits contain the process. A VM alone is NOT a security boundary.
@@ -30,7 +31,7 @@ function checkExamples(project, source, tier, launch = spawnSync) {
   const [major, minor] = process.versions.node.split('.').map(Number);
   const permission = major === 22 && minor < 13 ? '--experimental-permission' : '--permission';
   const args = ['--unshare-all', '--unshare-user', '--disable-userns', '--die-with-parent', '--new-session',
-    '--ro-bind', '/usr', '/usr', '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib', '/lib64',
+    ...systemMounts(['/lib', '/lib64']),
     '--dev', '/dev', '--ro-bind', process.execPath, '/node', '--chdir', '/', '--remount-ro', '/',
     '--', '/usr/bin/prlimit', '--cpu=2', '--nproc=32', '--fsize=0', '--nofile=64', '--core=0', '--data=536870912',
     '--', '/node', '--jitless', '--max-old-space-size=48', '--no-addons', permission, '-e', program];
