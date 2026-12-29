@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Release 2.14.0" src="https://img.shields.io/badge/release-2.14.0-12B5EA">
+  <img alt="Release 2.14.1" src="https://img.shields.io/badge/release-2.14.1-12B5EA">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-0B1537">
   <img alt="Claude Code, Codex, and Pi" src="https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex%20%7C%20Pi-F7B32B">
 </p>
@@ -41,7 +41,7 @@ codex plugin add aipilot@aipilot
 ### Pi (1.10+)
 
 ```bash
-pi install git:github.com/JililiDD/aipilot@v2.14.0
+pi install git:github.com/JililiDD/aipilot@v2.14.1
 ```
 
 To try a local checkout without installing it, run `pi -e /absolute/path/to/aipilot` in your project. Restart Pi or run `/reload` after installation.
@@ -108,7 +108,7 @@ AIPilot routes every new request into one of three lanes:
 | **Standard** | Any other bounded change | requirement → (design) → plan → build ⇄ review → merge-back | yes | one work-item |
 | **Project** | A new product, or a verification dependency | roadmap, then Standard for each phase | yes | a roadmap and one work-item per phase |
 
-**Quick fits** isolated changes to display copy, alignment, spacing, local styling, comments, typos, or an obvious local bug. It **never** covers business logic, shared components or global tokens, new pages, or spec contract changes. `/aipilot quick <request>` (or asking for a quick change in Codex) requests the quick lane without waiving any check: if a check fails on an explicit quick request, AIPilot names the failed check, changes no files, and asks whether to switch to Standard (recommended) or narrow the scope. On an auto-detected request, a failed check falls straight back to Standard. If verification fails unexpectedly in Quick, AIPilot undoes its own edits individually without discarding your earlier uncommitted work and switches to Standard.
+**Quick fits** isolated changes to display copy, alignment, spacing, local styling, comments, typos, or an obvious local bug. It **never** covers business logic, shared components or global tokens, new pages, or spec contract changes. A multi-use copy constant is allowed only when the request explicitly asks to change every usage. `/aipilot quick <request>` (or asking for a quick change in Codex) requests the quick lane without waiving any check: if a check fails on an explicit quick request, AIPilot names the failed check, changes no files, and asks whether to switch to Standard (recommended) or narrow the scope. On an auto-detected request, a failed check falls straight back to Standard. If an unexpected verification check fails, AIPilot undoes its own edits individually and reruns the check. If it passes without the edits, AIPilot keeps them undone and switches to Standard; if it still fails, AIPilot restores its edits and reports the pre-existing failure.
 
 For UI changes in Standard or Project, AIPilot runs `design-spec-builder` only when the change alters `design-spec.md`, touches an uncovered screen, or has `[design]` deferred choices. Otherwise, `dev-plan-builder` writes a reference-only Design section citing existing `D-n` criteria.
 

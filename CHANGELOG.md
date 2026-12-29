@@ -3,29 +3,25 @@
 All notable changes to AIPilot are documented here. Releases follow Semantic
 Versioning.
 
-## [Unreleased]
+## [2.14.1] - 2026-12-29
 
 ### Changed
 
-- A quick change may change a multi-use copy constant when the request asks to change every usage. Shared components and global tokens never qualify, as the README already states.
-- When only the merge-back check fails, the quick lane finishes the interrupted merge-back and runs its checks again. It no longer switches to Standard.
-- A memory entry that a stage writes for a work-item carries a `Work-item: <filename>` line. Merge-back uses it to find the entries of its change. Entries without the line still work.
-- Before each memory write, AIPilot searches `memory/archive.md` for the same matter. The new entry names an archived entry that covers it.
+- Quick-lane Reading Scope now reads only the `Code naming`, `Code text`, and `Code layout` sections of `engineering-rules.md`, keeping the complete quick-path rules within the 40 KB budget.
+- A quick change may update a multi-use copy constant when the request explicitly asks to change every usage. Shared components and global tokens remain excluded.
+- Work-item memory entries now carry a `Work-item: <filename>` line. Before writing, AIPilot searches `memory/archive.md` for the same matter, and merge-back uses the work-item line to identify entries belonging to that change.
+- Multi-spec `[quick]` changelog entries use comma-separated spec/version pairs. Spec versioning accounts for the highest version already named in `CHANGELOG.md`.
+- When only quick-lane check 8 fails, AIPilot repairs the interrupted merge-back and reruns the admission checks. Rollback now reruns a failed check to distinguish a change-caused failure from a pre-existing one.
+- Routed quick-change handoffs name the quick lane. Under a Goal Wrap, merge-back reports possible repeat memory entries in the final report. Archive resumption avoids duplicate `Archived:` lines, and engineering rules use “pattern” for surrounding code.
 
 ### Fixed
 
-- Habit learning keeps your own words in a Claude Code message that holds pasted text. It also keeps the arguments of slash commands, and ignores `[Request interrupted by user]` notices. Earlier runs skipped these words. To learn from them, use `learn` with a number, such as `learn 200`.
-- In the quick lane, a check that also fails without the edits counts as pre-existing. It no longer rolls back the change or switches to Standard.
-- A new spec version takes the highest number in `CHANGELOG.md` into account. An interrupted quick change can no longer cause a repeated version number.
-- A routed quick change names the quick lane in its handoff.
-- A `[quick]` line can name several specs.
-- Under a Goal Wrap, merge-back lists possible repeat memory entries in the final report and does not ask during the run.
-- Resuming an interrupted archive no longer writes a second `Archived:` line.
-- `engineering-rules.md` says "pattern" for the code around a change, so "habit" means only a personal habit.
+- Habit learning preserves typed text outside Claude Code `<pasted_content>` blocks, extracts slash-command arguments, and ignores `[Request interrupted by user]` notices. Existing secret redaction, input limits, and generated-prompt filtering remain in place.
+- The bwrap sandbox mirrors host root library mounts, fixing access to required host libraries.
 
 ### Known limitations
 
-- The rule changes were not live tested with an agent. The habit fix was tested with synthetic sessions and with the Claude Code sessions of one machine. Codex and Pi were not tested.
+- The imported workflow-rule changes were not live tested with an agent. Habit parsing changes were covered by synthetic session tests; Claude Code, Codex, and Pi live-session behavior was not tested for this release.
 
 ## [2.14.0] - 2026-12-24
 
@@ -596,6 +592,7 @@ Versioning.
 - Deterministic browser-review rendering with vendored offline dependencies.
 
 [Unreleased]: https://github.com/JililiDD/aipilot/compare/v2.14.0...HEAD
+[2.14.1]: https://github.com/JililiDD/aipilot/compare/v2.14.0...v2.14.1
 [2.14.0]: https://github.com/JililiDD/aipilot/compare/v2.13.0...v2.14.0
 [2.13.0]: https://github.com/JililiDD/aipilot/compare/v2.12.1...v2.13.0
 [2.12.1]: https://github.com/JililiDD/aipilot/compare/v2.12.0...v2.12.1
