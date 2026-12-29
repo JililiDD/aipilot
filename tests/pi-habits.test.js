@@ -65,6 +65,23 @@ test('only text that the user typed is read', async t => {
   assert.deepEqual((await habits.readMessages(sessions, messages[1].time)).map(({ text }) => text), ['token [secret] leaked']);
 });
 
+test('pasted blocks, slash commands, interruptions, and secrets are filtered without losing typed text', async t => {
+  const { sessions, say } = setup(t);
+  say([
+    'Keep this <pasted_content title="clipboard">pasted secret text</pasted_content> please',
+    '<command-name>/aipilot</command-name><command-args>quick fix the label</command-args>',
+    '<command-name>/aipilot</command-name><command-args>   </command-args>',
+    '<command-name>/aipilot</command-name>',
+    '[Request interrupted by user]',
+    'token sk-abcdefghijklmnop1234 and ghp_abcdefghijklmnop1234',
+    'x'.repeat(1501),
+    'x'.repeat(1500),
+  ]);
+  assert.deepEqual((await habits.readMessages(sessions)).map(({ text }) => text), [
+    'Keep this please', '/aipilot quick fix the label', 'token [secret] and [secret]', 'x'.repeat(1500),
+  ]);
+});
+
 test('Claude Code and Codex sessions count only when a person typed the message', async t => {
   const { sessions } = setup(t);
   const write = (file, entries) => {

@@ -144,8 +144,12 @@ export function sessionRoots() {
 }
 
 // Hosts and AIPilot submit some prompts themselves. They say nothing about the user.
-const generated = /^(<|#\s|─{3}|\[(Orca|aipilot|Conversation context)\b|You are working inside )/i;
+const generated = /^(<|#\s|─{3}|\[(Orca|aipilot|Conversation context|Request interrupted)\b|You are working inside )/i;
 const secret = /\b(?:(?:sk|pk|gh[a-z]|github_pat|glpat|xox[a-z])[-_]|AKIA|AIza)[-_A-Za-z0-9]{12,}/g;
+// Claude Code wraps pasted text and slash commands in tags. The words that the user typed stand outside a paste and in the arguments.
+const pastedBlock = /<pasted_content\b[^>]*>[\s\S]*?<\/pasted_content[^>]*>/g;
+const commandNameTag = /<command-name>([^<]*)<\/command-name>/;
+const commandArgumentsTag = /<command-args>([\s\S]*?)<\/command-args>/;
 
 // Each host has its own record of a user message. Return the content only when a person typed it.
 const formats = {
@@ -168,11 +172,21 @@ function parse(line) {
 
 /** @param {unknown} content */
 function cleanText(content) {
-  const text = (typeof content === 'string' ? content
+  const text = extractTypedText(typeof content === 'string' ? content
     : Array.isArray(content) ? content.filter(part => part?.type === 'text' || part?.type === 'input_text').map(part => part.text).join('\n') : '')
     .trim().replace(/\s+/g, ' ');
   if (text.length < 4 || text.length > maxMessageLength || generated.test(text)) return undefined;
   return text.replace(secret, '[secret]');
+}
+
+/** @param {string} text */
+function extractTypedText(text) {
+  const typedText = text.replace(pastedBlock, ' ');
+  const commandName = commandNameTag.exec(typedText)?.[1].trim();
+  if (commandName === undefined) return typedText;
+  const commandArguments = commandArgumentsTag.exec(typedText)?.[1].trim();
+  // A command without arguments says nothing about the user.
+  return commandArguments ? `${commandName} ${commandArguments}` : '';
 }
 
 /** @param {string} folder @param {number} depth @returns {Promise<string[]>} */

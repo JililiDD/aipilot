@@ -120,6 +120,7 @@ When a Goal Wrap ends, finished or stopped, its final report also lists:
 - every simpler candidate that only the scope gate dropped;
 - every Approach Challenge and its ruling;
 - every contradiction that a merge-back or a memory write left unsettled;
+- every memory entry that a merge-back listed as a possible repeat of the specs (§6);
 - every bug found in passing.
 
-For each bug in the final report, ask whether to start it now, add it to `BACKLOG.md`, or leave it.
+For each bug in the final report, ask whether to start it now, add it to `BACKLOG.md`, or leave it. Ask once which of the listed memory entries to archive.

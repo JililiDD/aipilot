@@ -1824,6 +1824,7 @@ test('the lane table lives only in workflow-orchestrator, and quick admission li
   assert.deepStrictEqual(admissionOwners, ['skills/workflow-orchestrator/references/quick-lane.md']);
 
   const quickLanePath = path.join(root, 'skills/workflow-orchestrator/references/quick-lane.md');
+  const quickLane = fs.readFileSync(quickLanePath, 'utf8');
   assert.ok(fs.statSync(quickLanePath).size <= 6144, 'quick-lane.md must stay at or below 6 KB');
 
   const constitution = read(CONSTITUTION);
@@ -1848,11 +1849,19 @@ test('the lane table lives only in workflow-orchestrator, and quick admission li
   );
 
   const coldStartBytes = fs.statSync(path.join(root, 'skills/workflow-orchestrator/references/cold-start.md')).size;
+  const engineeringRules = read('skills/workflow-orchestrator/references/engineering-rules.md');
+  const engineeringReadBytes = ['Code naming', 'Code text', 'Code layout'].reduce((sum, section, index, sections) => {
+    const start = engineeringRules.indexOf(`## ${section}`);
+    const next = sections[index + 1];
+    const end = next ? engineeringRules.indexOf(`## ${next}`, start + 1) : engineeringRules.indexOf('## Code design', start + 1);
+    assert.ok(start >= 0 && end > start, `missing engineering-rules section: ${section}`);
+    return sum + Buffer.byteLength(engineeringRules.slice(start, end), 'utf8');
+  }, 0);
   const baseQuickReadBytes = [
     'skills/workflow-orchestrator/SKILL.md',
     'skills/workflow-orchestrator/references/quick-lane.md',
-    'skills/workflow-orchestrator/references/engineering-rules.md',
-  ].reduce((sum, file) => sum + fs.statSync(path.join(root, file)).size, 0) + constitutionRulesBytes;
+  ].reduce((sum, file) => sum + fs.statSync(path.join(root, file)).size, 0) + engineeringReadBytes + constitutionRulesBytes;
+  assert.ok(quickLane.includes('`engineering-rules.md`, only its `Code naming`, `Code text`, and `Code layout` sections'));
 
   assert.ok(baseQuickReadBytes <= 40960, `Quick path plugin rules without routing must stay <= 40 KB (got ${baseQuickReadBytes})`);
   assert.ok(
@@ -1954,4 +1963,29 @@ test('quick-change CHANGELOG lines enter release notes and never enter pending',
   assert.ok(releaseBuilder.includes('The accounting gate checks only work-items; `[quick]` lines have no work-item file.'));
   assert.ok(releaseBuilder.includes('their merge-back lines, and the `[quick]` lines since the last `RELEASE` marker'));
   assert.ok(releaseBuilder.includes('Exclude `[quick]` lines from `pending` (constitution §2).'));
+});
+
+test('imported quick-lane and memory contracts stay explicit', () => {
+  const quick = read('skills/workflow-orchestrator/references/quick-lane.md');
+  const constitution = read(CONSTITUTION);
+  const orchestrator = read('skills/workflow-orchestrator/SKILL.md');
+  const routing = read('skills/workflow-orchestrator/references/agent-routing.md');
+  const rules = read('skills/workflow-orchestrator/references/engineering-rules.md');
+
+  assert.match(quick, /`engineering-rules\.md`, only its `Code naming`, `Code text`, and `Code layout` sections/);
+  assert.match(quick, /change every usage of a multi-use copy constant/);
+  assert.match(quick, /Shared components and global tokens have no exception/);
+  assert.match(quick, /Only check 8 fails[\s\S]*run every check again/);
+  assert.match(quick, /Rollback on failure[\s\S]*Then run the check again:[\s\S]*If it still fails, the failure is pre-existing[\s\S]*Redo your edits/);
+
+  assert.match(constitution, /If several specs changed, separate them with commas/);
+  assert.match(constitution, /`Work-item: <filename>`/);
+  assert.match(constitution, /Before you write a new entry, also search `memory\/archive\.md`/);
+  assert.match(constitution, /If this line already follows the copy, do not write it again/);
+  assert.match(constitution, /highest number that an earlier `CHANGELOG\.md` line names/);
+  assert.match(constitution, /Under a Goal Wrap, do not ask\. List the entries in the final report instead/);
+  assert.ok(orchestrator.includes('every memory entry that a merge-back listed as a possible repeat of the specs'));
+  assert.match(routing, /For a quick change, name the quick lane in place of the work-item, execution mode and granularity/);
+  assert.match(rules, /pattern of the surrounding code/);
+  assert.doesNotMatch(rules, /habit of the surrounding code/);
 });

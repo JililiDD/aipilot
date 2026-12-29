@@ -30,7 +30,7 @@ While a change is in flight, it never edits the state documents, except memory (
 | `BACKLOG.md` | Pre-requirement | Deferred ideas. They are not requirements until `product-spec-builder` promotes them. | Any stage, with the user's explicit confirmation |
 | `design-assets/` | Design evidence | Direction-exploration artifacts referenced by the Design Spec or a Design section | `design-spec-builder` |
 
-**Quick-change line**: `<timestamp> [quick] <summary>` (plus `(<spec> <version>)` when a spec literal changed). Example: `2026-12-24T13:15:00 [quick] Align the settings title left (design-spec 1.6).`
+**Quick-change line**: `<timestamp> [quick] <summary>` (plus `(<spec> <version>)` when a spec literal changed). Example: `2026-12-24T13:15:00 [quick] Align the settings title left (design-spec 1.6).` If several specs changed, separate them with commas, such as `(design-spec 1.6, product-spec 2.3)`.
 
 **Release marker**: use `RELEASE <version or channel> — <timestamp>` for a full release. For a partial release, add `; pending=["<filename>"]` on the same line. The JSON array lists every unshipped work-item from the eligible set, once by filename. Omit the suffix when none remain. Only merge-back and `[quick]` lines count as new work, never filenames inside a marker. `[quick]` lines belong to the next release and never enter `pending`.
 
@@ -53,10 +53,14 @@ Do not read `memory/archive.md` by default. Read it only to trace why something 
 - **The new entry replaces a part of an old one**: archive the old entry, but keep its still-valid part active. Write the new entry.
 - **They contradict, and it is unclear which one holds**: change no memory file, and ask the user. Under a Goal Wrap, do not ask. List both statements in the final report.
 
+Before you write a new entry, also search `memory/archive.md` for the same matter. Do not read the whole file for this. If an archived entry covers the matter, the new entry names that entry as its source.
+
+**Work-item line**: when a stage writes an entry for a work-item, put `Work-item: <filename>` on the line below the entry heading. Use the filename only, as in `CHANGELOG.md`. An entry from outside a work-item has no such line.
+
 **Archive an entry** in this order, so that an interruption can leave a duplicate but never a loss:
 
 1. Append the full original text, unchanged, to `memory/archive.md`. If the archive already holds a copy with exactly this text, do not add a second one.
-2. Below the text, write `Archived: YYYY-MM-DD, from <file>. Reason: <what replaced or ended it, or which document and ID now states it>.`
+2. Below the text, write `Archived: YYYY-MM-DD, from <file>. Reason: <what replaced or ended it, or which document and ID now states it>.` If this line already follows the copy, do not write it again.
 3. Only after that write succeeds, change the active file. Add the new entry, if there is one. Then remove the old entry, or cut it to the part that stays.
 
 Never move an archived entry back. To revive one, write a new entry that names the archived entry as its source.
@@ -190,7 +194,7 @@ A work-item criterion or design delta without an entry stays in the work-item, u
 
 If the work-item clearly settles a contradiction, fix it by the rules above. Otherwise, leave the text, continue, and report both statements to the user. Report unrelated old problems and affected active work-items, but never edit them.
 
-**Memory cleanup**: check each active memory entry that this work-item wrote, and each older one that its change affects. Compare it with the updated state documents:
+**Memory cleanup**: check each active memory entry whose `Work-item:` line (§2) names this work-item, and each older one that its change affects. An entry without that line counts as an older one. Compare it with the updated state documents:
 
 - The state documents state its conclusion and all its constraints, or none of it holds any longer: archive it (§2).
 - Only a part still holds and is not stated there: archive it, but keep that part active.
@@ -198,11 +202,11 @@ If the work-item clearly settles a contradiction, fix it by the rules above. Oth
 
 Also archive, without asking, each entry already tagged as fully superseded. In `agent-guideline.md`, archive each rule under `## Superseded Overrides`, and then remove that heading.
 
-At merge-back, never archive any other entry on your own. If one looks fully stated in the state documents, list it in the stage report. Ask the user once which of the listed entries to archive, but do not hold up merge-back for the answer. Add the line `Kept: YYYY-MM-DD` to each entry that the user keeps, and never list it again.
+At merge-back, never archive any other entry on your own. If one looks fully stated in the state documents, list it in the stage report. Ask the user once which of the listed entries to archive, but do not hold up merge-back for the answer. Under a Goal Wrap, do not ask. List the entries in the final report instead. Add the line `Kept: YYYY-MM-DD` to each entry that the user keeps, and never list it again.
 
 Name every entry that moved on one line of the stage report, never as a list.
 
-**Version line**: each spec that this merge-back changed gets a new version, if it has a version line. Changes from before an interruption count too. The new number is the old one with its last part raised by one.
+**Version line**: each spec that this merge-back changed gets a new version, if it has a version line. Changes from before an interruption count too. The old number is the version line or the highest number that an earlier `CHANGELOG.md` line names for this spec, whichever is higher. The new number is the old one with its last part raised by one.
 
 First, name the new number in the `CHANGELOG.md` line, such as `product-spec 1.61`. Only then, set the version line to that number and the date of the `CHANGELOG.md` line. Remove any other text from the version line.
 
@@ -358,7 +362,7 @@ Every skill uses these words with one meaning only.
 - **ask**: put a question to the user in the §7 format, then stop until it is answered.
 - **confirm**: give the user's explicit go-ahead at a stop. **User-confirmed** content is content the user answered or confirmed, never content a Goal Wrap inferred. **Approve** names the review runtime's accept action, which alone confirms nothing (§8). **Disapprove** names its reject action; it stops the review without confirming the source or the next stage (§8).
 - **assumption**: a decision made without the user's answer, recorded as `A-n`.
-- **route to X**: hand the work to X in the same run (§7 Routing). A **handoff** is the message that carries it: the target, the execution mode, and the granularity.
+- **route to X**: hand the work to X in the same run (§7 Routing). A **handoff** is the message that carries it: the target, the execution mode, and the granularity. For a quick change, it names the quick lane instead of the execution mode and the granularity.
 - **the user**: the person who works with AIPilot. People who use the product being built are **end users**. "Target user", "new user", and "power users" also mean end users.
 - **execution mode**: the Gate 1 choice, (a), (b), or (c), always written in full. A skill's own modes carry a capital: Build Mode, Diagnosis Mode, Roadmap Mode, Breakdown Mode, Arbitration Mode, Architecture Baseline Mode, 0-to-1 Mode, and Iteration Mode.
 - **Approach Challenge**: `dev-builder`'s evidence-based proposal to change an approach choice that the Plan records. A clean-context **arbiter** rules on it in `dev-plan-builder` Arbitration Mode. An **approach pre-check** is the arbiter's check of a risky approach choice before the Plan's stage report.

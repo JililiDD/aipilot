@@ -5,6 +5,28 @@ Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- A quick change may change a multi-use copy constant when the request asks to change every usage. Shared components and global tokens never qualify, as the README already states.
+- When only the merge-back check fails, the quick lane finishes the interrupted merge-back and runs its checks again. It no longer switches to Standard.
+- A memory entry that a stage writes for a work-item carries a `Work-item: <filename>` line. Merge-back uses it to find the entries of its change. Entries without the line still work.
+- Before each memory write, AIPilot searches `memory/archive.md` for the same matter. The new entry names an archived entry that covers it.
+
+### Fixed
+
+- Habit learning keeps your own words in a Claude Code message that holds pasted text. It also keeps the arguments of slash commands, and ignores `[Request interrupted by user]` notices. Earlier runs skipped these words. To learn from them, use `learn` with a number, such as `learn 200`.
+- In the quick lane, a check that also fails without the edits counts as pre-existing. It no longer rolls back the change or switches to Standard.
+- A new spec version takes the highest number in `CHANGELOG.md` into account. An interrupted quick change can no longer cause a repeated version number.
+- A routed quick change names the quick lane in its handoff.
+- A `[quick]` line can name several specs.
+- Under a Goal Wrap, merge-back lists possible repeat memory entries in the final report and does not ask during the run.
+- Resuming an interrupted archive no longer writes a second `Archived:` line.
+- `engineering-rules.md` says "pattern" for the code around a change, so "habit" means only a personal habit.
+
+### Known limitations
+
+- The rule changes were not live tested with an agent. The habit fix was tested with synthetic sessions and with the Claude Code sessions of one machine. Codex and Pi were not tested.
+
 ## [2.14.0] - 2026-12-24
 
 ### Added

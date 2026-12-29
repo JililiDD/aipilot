@@ -53,7 +53,7 @@ These rules decide when to write a comment. Write a comment only for what the co
 - **Reason, not action**: a comment states a reason, a constraint, or a contract. Examples are a limit of a downstream system, the source of a business rule, and a workaround with its removal condition. Do not write a comment that repeats what the code does.
 - **No change history**: do not describe the change in a comment, such as "now uses the cache" or "fixed for the ticket". The commit message holds the change history.
 - **Documentation comments**: do not write a documentation comment, such as Javadoc, on a method, a constructor, or a field. State the contract in the code instead: in names, types, and tests. A class, an interface, or an enum may have one short documentation comment. It is optional.
-- **Project practice**: the project decides the form of a comment. If the build or a linter of the project requires a documentation comment, write the shortest one that passes. Do not copy a habit of the surrounding code, such as a documentation comment on every method.
+- **Project practice**: the project decides the form of a comment. If the build or a linter of the project requires a documentation comment, write the shortest one that passes. Do not copy a pattern of the surrounding code, such as a documentation comment on every method.
 - **Changed code**: if your change makes an existing comment wrong, correct or delete that comment in the same change. This correction is part of the task.
 - **Existing comments**: do not delete an existing comment only to follow these rules. Delete a comment only when your change makes it wrong or removes its code.
 
