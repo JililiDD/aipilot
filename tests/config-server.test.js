@@ -548,4 +548,9 @@ test('status and shortcuts need no form, and hosts without forms are told where 
   assert.match(refused.text, /cannot show AIPilot settings forms/);
   assert.equal(forms.length, 0);
   assert.equal(readdirSync(join(env.home, '.aipilot/projects')).length, 1);
+  const printMode = client(t, env, { env: { CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' } });
+  const printRefused = await printMode.tool({ projectDir: env.project });
+  assert.equal(printRefused.isError, true);
+  assert.match(printRefused.text, /cannot show AIPilot settings forms/);
+  assert.equal(printMode.forms.length, 0);
 });

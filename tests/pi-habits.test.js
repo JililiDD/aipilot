@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { piSessionRoots, runHabitsCommand } = require('../extensions/lib/habits.ts');
+const { piSessionRoots, openHabitsMenu } = require('../extensions/lib/habits.ts');
 const { isJudgeTask } = require('../extensions/lib/routing.ts');
 
 let habits;
@@ -215,69 +215,97 @@ test('learning again from old messages keeps the time of a newer habit', () => {
   assert.match(habits.learningPrompt(store.habits, []), /"updated":"2026-02-01"/);
 });
 
-test('the command chooses the mode, starts learning and lets the user delete a habit', async t => {
-  const { file, read } = setup(t, { mode: 'off', learnedUntil: '2026-01-01T00:00:00.000Z', habits: [
-    { id: 'a', category: 'product', rule: 'Rule a', reason: 'said so', updated: 'x' }] });
-  const picks = [];
-  const ctx = { ui: { notify() {}, select: async () => picks.shift() } };
+test('the habits menu lists, deletes, restores, learns and edits settings with confirmation', async t => {
+  const deleted = (id, updated) => ({ id, category: 'engineering', rule: `Deleted ${id}`, reason: 'old', updated, deleted: true });
+  const { file, read } = setup(t, { mode: 'off', learnedUntil: '2026-01-01T00:00:00.000Z', settings: { maxDeleted: 25 }, habits: [
+    { id: 'a', category: 'product', rule: 'Rule a', reason: 'said so', updated: '2026-01-02' },
+    deleted('d1', '2026-01-01'),
+    deleted('d2', '2026-01-03'),
+  ] });
   const started = [];
-  const run = args => runHabitsCommand(ctx, args, recent => started.push(recent), file);
-  await assert.rejects(run('learn'), /Habits are off/);
-  for (const wrong of ['wrong', 'on', 'auto 5', 'learn 5 6']) await assert.rejects(run(wrong), /Use \/aipilot-habits/);
-  await run('manual');
-  assert.equal(read().mode, 'manual');
-  assert.deepEqual(started, []);
-  await run('learn 80');
-  picks.push('Last 100 messages');
-  await run('learn');
-  picks.push('New messages since last time (2026-01-01)');
-  await run('learn');
-  picks.push(undefined);
-  await run('learn');
-  await assert.rejects(run('learn many'), /number of messages/);
-  await run('auto');
-  assert.deepEqual(started, [80, 100, undefined, undefined]);
-  picks.push('Learned habits (1)', '1. [product] Rule a', 'Delete');
-  await run('');
-  assert.equal(read().habits[0].deleted, true);
-  await run('off');
-  assert.equal(read().mode, 'off');
-});
-
-test('the habits menu shows saved habits and starts learning only after a choice', async t => {
-  const { file, read } = setup(t, { mode: 'off', habits: [] });
-  const started = [];
+  const notices = [];
   const screens = [];
-  const picks = ['Learned habits (0)', 'Back', 'Change mode', 'Manual — learn only when asked', 'Learn now', undefined];
-  const ctx = { ui: { notify() {}, select: async (title, options) => {
-    screens.push({ title, options });
-    const pick = picks.shift();
-    if (pick !== undefined) assert.ok(options.includes(pick), `Expected ${pick} in ${options.join(', ')}`);
-    return pick;
-  } } };
-  const run = () => runHabitsCommand(ctx, '', recent => started.push(recent), file);
+  const picks = [];
+  const inputs = [];
+  const ctx = { ui: {
+    notify: (message, level) => notices.push({ message, level }),
+    input: async (title, placeholder) => { screens.push({ title, placeholder }); return inputs.shift(); },
+    select: async (title, options) => {
+      screens.push({ title, options });
+      const pick = picks.shift();
+      if (pick !== undefined) assert.ok(options.includes(pick), `Expected ${pick} in ${options.join(', ')}`);
+      return pick;
+    },
+  } };
+  const run = () => openHabitsMenu(ctx, recent => started.push(recent), file);
+
+  // Off mode hides Learn now; View all shows grouped list.
+  picks.push('View all habits and reasons');
   await run();
-  assert.match(screens[0].title, /off/);
+  assert.match(screens[0].title, /off · 1\/30 habits/);
   assert.ok(!screens[0].options.includes('Learn now'));
-  assert.match(screens[1].title, /No habits yet/);
+  assert.match(notices[0].message, /product \(1\)\n1\. Rule a\n {3}Why: said so/);
+
+  // Delete a habit (deleting the last active habit returns to the main menu automatically).
+  picks.push('Delete a habit (1)', '1. [product] Rule a', 'Delete', undefined);
+  await run();
+  assert.equal(read().habits.find(h => h.id === 'a').deleted, true);
+
+  // Restore a habit.
+  picks.push('Restore a deleted habit (3)', '1. [product] Rule a', 'Restore', 'Back', undefined);
+  await run();
+  assert.equal(read().habits.find(h => h.id === 'a').deleted, false);
+
+  // Settings: change mode to manual, change minimumNew, and lower maxDeleted (0 expired so no prompt).
+  picks.push('Settings', 'Mode: off', 'Manual — learn only when asked', 'New messages before automatic learning: 10', '20',
+    'Most deleted habits to keep: 25', '20', 'Back', undefined);
+  await run();
   assert.equal(read().mode, 'manual');
+  assert.equal(read().settings.minimumNew, 20);
+  assert.equal(read().settings.maxDeleted, 20);
   assert.deepEqual(started, []);
+
+  // Learn now with custom number.
+  picks.push('Learn now', 'Another number…');
+  inputs.push('80');
+  await run();
   picks.push('Learn now', 'Last 50 messages');
   await run();
-  assert.deepEqual(started, [50]);
-  picks.push('Change mode', 'Automatic — learn now and from future messages');
+  picks.push('Learn now', 'New messages since last time (2026-01-01)');
+  await run();
+  assert.deepEqual(started, [80, 50, undefined]);
+
+  // Settings: switch to auto triggers immediate learning and closes the menu.
+  picks.push('Settings', 'Mode: manual', 'Automatic — learn now and from future messages');
   await run();
   assert.equal(read().mode, 'auto');
-  assert.deepEqual(started, [50, undefined]);
+  assert.deepEqual(started, [80, 50, undefined, undefined]);
+
+  // Custom invalid range rejects with error.
+  picks.push('Learn now', 'Another number…');
+  inputs.push('many');
+  await assert.rejects(run(), /number of messages/);
+
+  // Lowering maxDeleted below deleted count asks for confirmation and drops oldest.
+  habits.updateHabits(store => {
+    store.settings.maxDeleted = 25;
+    store.habits = Array.from({ length: 22 }, (_, i) => deleted(`x${i}`, `2026-01-${String(i + 1).padStart(2, '0')}`));
+  }, file);
+  picks.push('Settings', 'Most deleted habits to keep: 25', '20', 'Back', 'Most deleted habits to keep: 25', '20',
+    'Save and remove 2 deleted habits', 'Back', undefined);
+  await run();
+  assert.equal(read().settings.maxDeleted, 20);
+  assert.equal(read().habits.length, 20);
+  assert.ok(!read().habits.some(h => h.id === 'x0' || h.id === 'x1'));
 });
 
 test('messages sent while habits were off are never used, and older unread ones are', async t => {
   const { file, sessions, say, read } = setup(t, { mode: 'manual', habits: [] });
-  habits.setMode('off', file);
-  habits.setMode('off', file);
+  habits.saveSettings('off', undefined, file);
+  habits.saveSettings('off', undefined, file);
   assert.equal(read().pauses.length, 1);
   assert.equal(read().pauses[0].to, undefined);
-  habits.setMode('auto', file);
+  habits.saveSettings('auto', undefined, file);
   assert.ok(read().pauses[0].to >= read().pauses[0].from);
   say(['before the pause', 'during the pause', 'after the pause']);
   habits.updateHabits(store => { store.pauses = [{ from: '2026-01-02T00:00:00.000Z', to: '2026-01-02T23:00:00.000Z' }]; }, file);
@@ -357,4 +385,32 @@ test('judges get only habits that can explain a finding', () => {
   assert.equal(piSessionRoots('/s/--home-me--').pi, '/s');
   assert.equal(piSessionRoots('/custom').pi, '/custom');
   assert.ok(piSessionRoots('').pi.endsWith('sessions'));
+});
+
+test('settings fall back on invalid values, skipped rules warn only while full, and restore respects maxActive', async t => {
+  assert.deepEqual(habits.settingsOf({ mode: 'manual', habits: [] }), { minimumNew: 10, maxActive: 30, maxDeleted: 50 });
+  assert.deepEqual(habits.settingsOf({ mode: 'manual', settings: { minimumNew: 0, maxActive: 1.5, maxDeleted: 'x' }, habits: [] }),
+    { minimumNew: 10, maxActive: 30, maxDeleted: 50 });
+  const { file, sessions, say, read } = setup(t, { mode: 'manual', settings: { maxActive: 1, maxDeleted: 2 }, habits: [
+    { id: 'one', category: 'product', rule: 'First', reason: 'r1', updated: '2026-01-01' },
+    { id: 'del', category: 'product', rule: 'Gone', reason: 'r2', updated: '2026-01-02', deleted: true },
+  ] });
+  assert.throws(() => habits.setDeleted('del', false, file), /full/);
+  say(['second message']);
+  await learn(sessions, async () => reply(add('two', 'Second')), {}, file);
+  assert.deepEqual(read().skipped, ['Second']);
+  assert.match(habits.describeSkipped(read()), /skipped 1 new habit/);
+  assert.match(habits.describeState(read()), /1\/1 habits.*the list is full/);
+  assert.match(habits.learningPrompt(read().habits, []), /later "updated" time/);
+  habits.setDeleted('one', true, file);
+  assert.equal(habits.describeSkipped(read()), undefined);
+  assert.doesNotMatch(habits.describeTables(read(), { ids: true }), /First/);
+  habits.setDeleted('del', false, file);
+  assert.match(habits.describeTables({ mode: 'manual', habits: [{ id: 'p', category: 'product', rule: 'A | B', reason: 'r\n2', updated: '2026-01-03T00:00:00Z' }] }),
+    /\| 1 \| A \\\| B \| r 2 \| 2026-01-03 \|/);
+  assert.match(habits.describeTables({ mode: 'manual', habits: [{ id: 'p', category: 'product', rule: 'A', reason: 'r', updated: '2026-01-03' }] }, { ids: true }),
+    /\| 1 \| p \| A \| r \| 2026-01-03 \|/);
+  say(['third message']);
+  await learn(sessions, async () => reply(), {}, file);
+  assert.equal(read().skipped, undefined);
 });

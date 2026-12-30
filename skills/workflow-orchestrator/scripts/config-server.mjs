@@ -43,9 +43,9 @@ function request(method, params) {
   });
 }
 
-// A client that names only `url` cannot show forms. An empty object predates form and url modes.
+// Print mode of Claude Code offers forms, but cancels each one. A client that names only `url` cannot show forms. An empty object predates form and url modes.
 function canShowForms() {
-  if (!elicitation) return false;
+  if (!elicitation || process.env.CLAUDE_CODE_ENTRYPOINT === 'sdk-cli') return false;
   return elicitation.form !== undefined || elicitation.url === undefined;
 }
 
@@ -176,7 +176,7 @@ function shortcut(action, dir, scope) {
  * @param {unknown} progressToken
  */
 async function call(name, args, progressToken) {
-  if (outerHost && name === 'habits') return text(await manageHabits(args, host));
+  if (outerHost && name === 'habits') return text(await manageHabits(canShowForms() ? ask : undefined, host));
   if (name !== 'configure') return text(`Unknown tool: ${name}`, true);
   const dir = project(args?.projectDir);
   const action = args?.action ?? 'edit';

@@ -4,7 +4,8 @@ import { describe, describeMode, getAssignment, isMode, judges, levels, merge, m
 
 /** @typedef {{ model: string; thinking: readonly string[] }} CatalogEntry */
 /** @typedef {{ type: 'string'; title: string; enum: string[]; enumNames: string[]; default?: string }} Choice */
-/** @typedef {{ message: string; requestedSchema: { type: 'object'; properties: Record<string, Choice>; required: string[] }; }} Form */
+/** @typedef {{ type: 'string'; title: string }} TextField */
+/** @typedef {{ message: string; requestedSchema: { type: 'object'; properties: Record<string, Choice | TextField>; required: string[] }; }} Form */
 /** @typedef {'project' | 'global'} Scope */
 /** @typedef {{ scope: Scope; mode: Mode | 'inherit'; main: string; codexTui?: string }} Basics */
 const codexTuiChoices = ['keep', 'on', 'off', 'unset'];
@@ -40,7 +41,7 @@ function modelName(model) {
  * @param {string} [fallback]
  * @returns {Choice}
  */
-function choice(title, options, fallback) {
+export function choice(title, options, fallback) {
   const values = options.map(([value]) => value);
   return {
     type: 'string', title, enum: values, enumNames: options.map(([, name]) => name),
@@ -50,10 +51,10 @@ function choice(title, options, fallback) {
 
 /**
  * @param {string} message
- * @param {[string, Choice][]} fields
+ * @param {[string, Choice | TextField][]} fields
  * @returns {Form}
  */
-function form(message, fields) {
+export function form(message, fields) {
   return {
     message,
     requestedSchema: {
@@ -69,7 +70,7 @@ function form(message, fields) {
  * @param {unknown} content
  * @returns {Record<string, string>}
  */
-function answers(content) {
+export function readAnswers(content) {
   if (!content || typeof content !== 'object') return {};
   return Object.fromEntries(Object.entries(content).flatMap(([name, value]) =>
     typeof value === 'string' ? [[name.replace(/^\d+_/, ''), value]] : []));
@@ -121,7 +122,7 @@ export function basicsForm(input) {
  * @returns {{basics?: Basics, error?: string}}
  */
 export function parseBasics(content, input) {
-  const value = answers(content);
+  const value = readAnswers(content);
   const scope = value.scope === 'project' && input.project ? 'project' : value.scope === 'global' ? 'global' : undefined;
   const mode = value.mode;
   const known = [KEEP, UNSET, ...input.catalog.map(entry => entry.model)];
@@ -167,7 +168,7 @@ export function stagesForm(draft, catalog, inherited) {
  * @param {readonly CatalogEntry[]} catalog
  */
 export function parseStages(content, catalog) {
-  const value = answers(content);
+  const value = readAnswers(content);
   const known = [KEEP, INHERIT, ...catalog.map(entry => entry.model)];
   const choices = {};
   for (const role of editable) {
@@ -227,7 +228,7 @@ export function thinkingForm(modelsByRole, catalog, draft) {
  * @returns {{ thinking?: Partial<Record<Role, Level | undefined>>, error?: string }}
  */
 export function parseThinking(content, modelsByRole, catalog, draft) {
-  const value = answers(content);
+  const value = readAnswers(content);
   /** @type {Partial<Record<Role, Level | undefined>>} */
   const thinking = {};
   for (const [role, model] of Object.entries(modelsByRole)) {

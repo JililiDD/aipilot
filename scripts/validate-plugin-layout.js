@@ -72,12 +72,12 @@ function assertManifestsInSync() {
   assert.ok(fs.existsSync(path.join(root, 'hooks/register.mjs')), 'Claude stage router must exist');
   const habitsCli = 'skills/workflow-orchestrator/scripts/habits-cli.mjs';
   assert.ok(fs.existsSync(path.join(root, habitsCli)), 'habit learner must exist');
-  const sessionHook = hooks => {
-    assert.deepStrictEqual(Object.keys(hooks), ['SessionStart'], 'only the habit hook is declared');
-    return hooks.SessionStart[0].hooks[0].command;
-  };
-  assert.strictEqual(sessionHook(claudeManifest.hooks), `node "\${CLAUDE_PLUGIN_ROOT}/${habitsCli}" session-start claude`);
-  assert.strictEqual(sessionHook(codexManifest.hooks.hooks), `node "$PLUGIN_ROOT/${habitsCli}" session-start codex`);
+  const habitHook = (hooks, event) => hooks[event][0].hooks[0].command;
+  assert.deepStrictEqual(Object.keys(claudeManifest.hooks), ['SessionStart', 'SessionEnd'], 'only the habit hooks are declared for Claude');
+  assert.strictEqual(habitHook(claudeManifest.hooks, 'SessionStart'), `node "\${CLAUDE_PLUGIN_ROOT}/${habitsCli}" session-start claude`);
+  assert.strictEqual(habitHook(claudeManifest.hooks, 'SessionEnd'), `node "\${CLAUDE_PLUGIN_ROOT}/${habitsCli}" session-end claude`);
+  assert.deepStrictEqual(Object.keys(codexManifest.hooks.hooks), ['SessionStart'], 'only the habit hook is declared for Codex');
+  assert.strictEqual(habitHook(codexManifest.hooks.hooks, 'SessionStart'), `node "$PLUGIN_ROOT/${habitsCli}" session-start codex`);
   assert.strictEqual(codexManifest.interface.displayName, 'AIPilot', 'Codex displayName');
 }
 

@@ -11,7 +11,12 @@ import { writePrivateJson } from './agent-config.mjs';
 /**
  * `learnedUntil` is the timestamp of the newest message that a run for new messages needs no more.
  * `pauses` are the periods in which habits were off.
- * @typedef {{ mode: Mode; learnedUntil?: string; pauses?: { from: string; to?: string }[]; lastError?: string; habits: Habit[] }} HabitStore
+ * `skipped` holds the rules that the last run could not add, because the list was full.
+ * @typedef {{ mode: Mode; settings?: Partial<Settings>; learnedUntil?: string; pauses?: { from: string; to?: string }[]; lastError?: string; skipped?: string[]; habits: Habit[] }} HabitStore
+ */
+/**
+ * `minimumNew` is the number of new messages that automatic learning waits for. The end of a session does not wait.
+ * @typedef {{ minimumNew: number; maxActive: number; maxDeleted: number }} Settings
  */
 /** @typedef {{ time: string; project: string; text: string }} UserMessage */
 /** @typedef {{ action: 'add' | 'update' | 'delete'; id: string; category?: Category; rule?: string; reason?: string }} Change */
@@ -23,10 +28,10 @@ export const categories = ['product', 'collaboration', 'engineering'];
 /** `manual` is the default. It applies habits, but learns only on request. */
 export const modes = /** @type {const} */ (['auto', 'manual', 'off']);
 export const habitsPath = () => join(homedir(), '.aipilot', 'habits.json');
-/** Automatic learning waits for this number of new messages. */
-export const minimumNewMessages = 20;
-const maxActive = 30;
-const maxDeleted = 50;
+/** @type {Readonly<Settings>} */
+const defaultSettings = { minimumNew: 10, maxActive: 30, maxDeleted: 50 };
+/** The values that the settings offer. @type {Readonly<Record<keyof Settings, readonly number[]>>} */
+export const settingChoices = { minimumNew: [10, 20, 30, 50], maxActive: [30, 50, 100], maxDeleted: [20, 50, 100] };
 const maxRuleLength = 400;
 const maxMessageLength = 1_500;
 const maxBatchMessages = 100;
@@ -60,30 +65,95 @@ export function updateHabits(change, path = habitsPath()) {
   return store;
 }
 
-/** @param {Mode} mode */
-export function setMode(mode, path = habitsPath()) {
+/**
+ * A file that a person edited can hold any value, so an unusable one gives the default.
+ * @param {HabitStore} store
+ * @returns {Settings}
+ */
+export function settingsOf({ settings }) {
+  const read = name => Number.isInteger(settings?.[name]) && settings[name] > 0 ? settings[name] : defaultSettings[name];
+  return { minimumNew: read('minimumNew'), maxActive: read('maxActive'), maxDeleted: read('maxDeleted') };
+}
+
+/** @param {HabitStore} store @param {boolean} deleted */
+export const listHabits = (store, deleted) => store.habits.filter(habit => !!habit.deleted === deleted);
+
+/** @param {HabitStore} store */
+const isFull = store => listHabits(store, false).length >= settingsOf(store).maxActive;
+
+/**
+ * The oldest deleted habits beyond the limit.
+ * @param {HabitStore} store
+ */
+export function findExpired(store, maxDeleted = settingsOf(store).maxDeleted) {
+  return listHabits(store, true).sort((a, b) => a.updated < b.updated ? 1 : -1).slice(maxDeleted);
+}
+
+/** @param {HabitStore} store */
+function dropExpired(store) {
+  const expired = new Set(findExpired(store));
+  store.habits = store.habits.filter(habit => !expired.has(habit));
+}
+
+/** @param {Mode} mode @param {Settings} [settings] */
+export function saveSettings(mode, settings, path = habitsPath()) {
   return updateHabits(store => {
     const now = new Date().toISOString();
     const pauses = store.pauses ?? [];
     if (mode === 'off' && store.mode !== 'off') store.pauses = [...pauses, { from: now }];
     if (mode !== 'off') store.pauses = pauses.map(pause => ({ to: now, ...pause }));
     store.mode = mode;
+    if (!settings) return;
+    store.settings = settings;
+    dropExpired(store);
   }, path);
 }
 
 /** @param {string} id @param {boolean} deleted */
 export function setDeleted(id, deleted, path = habitsPath()) {
-  updateHabits(({ habits }) => {
-    const habit = habits.find(candidate => candidate.id === id);
+  updateHabits(store => {
+    const habit = store.habits.find(candidate => candidate.id === id);
     if (!habit) throw new Error(`No habit has the ID ${id}.`);
+    if (!deleted && habit.deleted && isFull(store)) throw new Error('The habit list is full. Delete a habit or raise the limit in the settings first.');
     Object.assign(habit, { deleted, updated: new Date().toISOString() });
   }, path);
 }
 
 /** @param {HabitStore} store */
 export function describeState(store) {
-  return [store.mode, store.learnedUntil && `learned until ${store.learnedUntil.slice(0, 10)}`,
-    store.lastError && `last error: ${store.lastError}`].filter(Boolean).join(' · ');
+  return [store.mode, `${listHabits(store, false).length}/${settingsOf(store).maxActive} habits`,
+    store.learnedUntil && `learned until ${store.learnedUntil.slice(0, 10)}`,
+    describeSkipped(store), store.lastError && `last error: ${store.lastError}`].filter(Boolean).join(' · ');
+}
+
+/**
+ * Stays quiet once the list has room again.
+ * @param {HabitStore} store
+ */
+export function describeSkipped(store) {
+  return store.skipped?.length && isFull(store)
+    ? `the list is full, so the last run skipped ${store.skipped.length} new ${store.skipped.length === 1 ? 'habit' : 'habits'}` : undefined;
+}
+
+/**
+ * Every active habit with its reason, in one Markdown table per category.
+ * @param {HabitStore} store
+ * @param {{ ids?: boolean }} [options] A host without forms needs the IDs to edit the file.
+ */
+export function describeTables(store, { ids = false } = {}) {
+  const cell = value => String(value ?? '').replace(/\s+/g, ' ').replaceAll('|', '\\|');
+  const active = listHabits(store, false);
+  const tables = categories.flatMap(category => {
+    const habits = active.filter(habit => habit.category === category);
+    if (!habits.length) return [];
+    const rows = habits.map((habit, index) =>
+      [index + 1, ...(ids ? [habit.id] : []), habit.rule, habit.reason, habit.updated?.slice(0, 10)].map(cell));
+    const header = ['#', ...(ids ? ['ID'] : []), 'Habit', 'Why', 'Updated'];
+    return [[`**${category[0].toUpperCase()}${category.slice(1)} (${habits.length})**`, '',
+      ...[header, header.map(() => '---'), ...rows].map(row => `| ${row.join(' | ')} |`)].join('\n')];
+  });
+  return [`AIPilot habits: ${describeState(store)}`, ...(tables.length ? tables : ['No habits yet.']),
+    `Deleted habits: ${listHabits(store, true).length}`].join('\n\n');
 }
 
 /**
@@ -256,7 +326,7 @@ export function lastMessages(messages) {
  * @param {UserMessage[]} messages
  * @param {UserMessage[]} [earlier] Messages before this batch. They show whether a request repeats.
  */
-export function learningPrompt(habits, messages, earlier = []) {
+export function learningPrompt(habits, messages, earlier = [], maxActive = defaultSettings.maxActive) {
   const print = list => list.map(message => `[${message.time.slice(0, 16)} ${message.project}] ${message.text}`).join('\n') || 'none';
   const list = (deleted) => JSON.stringify(habits.filter(habit => !!habit.deleted === deleted)
     .map(({ id, category, rule, updated }) => ({ id, category, rule, updated })));
@@ -281,6 +351,7 @@ Later messages override earlier ones. A message that is older than the "updated"
 - If the user now wants otherwise, delete it. Add a replacement if the new preference is clear.
 - If only part of it changed, or an exception appeared, update it.
 - A one-time exception changes nothing. Silence is not a reversal.
+- If two active habits contradict each other, keep the one with the later "updated" time and delete the other.
 The user no longer wants the deleted habits. Restore one only when a message after its "updated" time clearly wants it again: add it with the same id.
 
 Work in two passes. First check every active habit. Then look for preferences that no habit covers yet, in every project of the list.
@@ -347,7 +418,7 @@ export function parseChanges(reply) {
 }
 
 /**
- * Returns the changes that took effect.
+ * Returns the changes that took effect. `store.skipped` collects the rules that found no room.
  * @param {HabitStore} store
  * @param {Change[]} changes
  * @param {string} time The time of the newest message behind the changes.
@@ -366,16 +437,18 @@ export function applyChanges(store, changes, time) {
       Object.assign(current, { deleted: true, reason, updated });
     } else {
       const isActive = current && !current.deleted;
-      if (!isActive && (change.action === 'update' || store.habits.filter(habit => !habit.deleted).length >= maxActive)) continue;
+      if (!isActive && change.action === 'update') continue;
+      if (!isActive && isFull(store)) {
+        store.skipped = [...store.skipped ?? [], change.rule];
+        continue;
+      }
       const habit = { id: change.id, category: change.category, rule: change.rule.replace(/\s+/g, ' ').trim(), reason, updated };
       if (current) store.habits[store.habits.indexOf(current)] = habit;
       else store.habits.push(habit);
     }
     applied.push(change);
   }
-  const deleted = store.habits.filter(habit => habit.deleted).sort((a, b) => a.updated < b.updated ? 1 : -1);
-  const expired = new Set(deleted.slice(maxDeleted));
-  store.habits = store.habits.filter(habit => !expired.has(habit));
+  dropExpired(store);
   return applied;
 }
 
@@ -416,6 +489,17 @@ function lock(path) {
 export const isLearning = (path = habitsPath()) => isLocked(`${path}.lock`);
 
 /**
+ * Leaves out the messages that the user typed while habits were off.
+ * @param {SessionRoots} roots @param {HabitStore} store @param {string} since
+ */
+async function readUsable(roots, { pauses = [] }, since) {
+  return (await readMessages(roots, since)).filter(({ time }) => !pauses.some(({ from, to }) => time > from && (!to || time <= to)));
+}
+
+/** @param {SessionRoots} roots @param {HabitStore} store */
+export const countNew = async (roots, store) => (await readUsable(roots, store, store.learnedUntil ?? '')).length;
+
+/**
  * Learns from the messages since the last completed batch, or from the `recent` last ones.
  * A failed batch stays unread and is tried again later.
  * @param {SessionRoots} roots
@@ -428,11 +512,11 @@ export async function learn(roots, ask, { minimum = 1, recent } = {}, path = hab
   /** @type {Change[]} */
   const applied = [];
   try {
-    const { learnedUntil = '', pauses = [], lastError } = loadHabits(path);
+    const saved = loadHabits(path);
+    const { learnedUntil = '', lastError } = saved;
     if (lastError) updateHabits(store => { delete store.lastError; }, path); // It belongs to an earlier run.
     /** @param {string} since */
-    const read = async since => (await readMessages(roots, since))
-      .filter(({ time }) => !pauses.some(({ from, to }) => time > from && (!to || time <= to)));
+    const read = since => readUsable(roots, saved, since);
     // Most checks end here, after a look at the changed files only.
     if (!recent && (await read(learnedUntil)).length < minimum) return applied;
     const since = recent || !learnedUntil ? '' : new Date(Date.parse(learnedUntil) - earlierPeriod).toISOString();
@@ -440,11 +524,13 @@ export async function learn(roots, ask, { minimum = 1, recent } = {}, path = hab
     const unread = messages.filter(message => message.time > learnedUntil).length;
     const count = recent ?? unread;
     let start = Math.max(0, messages.length - count);
+    if (start < messages.length && saved.skipped) updateHabits(store => { delete store.skipped; }, path);
     while (start < messages.length) {
       utimesSync(lockPath, new Date(), new Date());
       const batch = nextBatch(messages.slice(start));
       const earlier = lastMessages(messages.slice(0, start));
-      const proposals = parseChanges(await ask(learningPrompt(loadHabits(path).habits, batch, earlier)));
+      const current = loadHabits(path);
+      const proposals = parseChanges(await ask(learningPrompt(current.habits, batch, earlier, settingsOf(current).maxActive)));
       const changes = await dropRequirements(proposals, ask);
       const { time } = batch[batch.length - 1];
       let isOff = false;
@@ -468,7 +554,7 @@ export async function learn(roots, ask, { minimum = 1, recent } = {}, path = hab
 }
 
 /**
- * Reads the message count that the user typed after `learn`.
+ * Reads the message count that the user chose or typed.
  * @param {string | undefined} value
  */
 export function parseRecent(value) {

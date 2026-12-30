@@ -211,25 +211,34 @@ AIPilot can learn how you like to work from the messages that you type in Pi, Cl
 
 - **What it learns:** how products should look and behave, how the agent should work with you, and how code should be written.
 - **Manual mode (default):** saved habits apply, but AIPilot learns only when you start it.
-- **Automatic mode:** AIPilot checks when a session starts. Pi also checks every 20 prompts. With at least 20 new messages from you, it learns.
+- **Automatic mode:** in Claude Code, AIPilot learns when a session ends, from any number of new messages. In all three hosts, it also checks when a session starts, and learns from at least 10 new messages. Pi repeats this check every 10 prompts. You can change the number.
 - **First run:** unless you give a number, it reads the saved sessions of all projects in all three hosts.
-- **How it learns:** a model reads your new messages, and up to 100 earlier ones to notice repeated requests. A second, short question removes rules that fit only one product. Then AIPilot shows what it learned, updated or deleted. In Pi and in automatic mode, this runs in the background. If you replace or close the Pi session before it finishes, the next run continues. In Claude Code and Codex, `learn` reports after at most 45 seconds and finishes a longer run in the background.
+- **How it learns:** a model reads your new messages, and up to 100 earlier ones to notice repeated requests. A second, short question removes rules that fit only one product. Then AIPilot shows what it learned, updated or deleted. In Pi and in automatic mode, this runs in the background. If you replace or close the Pi session before it finishes, the next run continues. In Claude Code and Codex, **Learn now** reports after at most 45 seconds and finishes a longer run in the background.
 - **Which model learns:** your main AIPilot model. In Claude Code and Codex, AIPilot uses the default model of that host when your main model runs elsewhere, is not set, or the mode is Manual.
-- **How it forgets:** when you reverse a preference, AIPilot updates or deletes the habit. A deleted habit stays restorable.
+- **How it forgets:** when you reverse a preference, AIPilot updates or deletes the habit. You can restore a deleted habit while it is on the list of deleted habits.
 - **Where it applies:** in every new session, with or without the AIPilot workflow, and in AIPilot reviews. Your current request and the project's rules come first. A habit never authorizes an action or weakens a safeguard.
 
-**Pi:** open `/aipilot-habits`. Use **Learn now** to pick a range, **Change mode** to set how learning runs, or **Learned habits** to view, delete, or restore saved habits. For a custom number of messages, you can still type `/aipilot-habits learn 80`.
+Open `/aipilot-habits` in Pi or Claude Code, or `$aipilot-habits` in Codex. The command has no options. Its menu holds every action:
 
-**Claude Code and Codex:** use the commands below. In Codex, use `$aipilot-habits` in place of `/aipilot-habits`.
-
-| Command | Action |
+| Menu | Action |
 |---|---|
-| `/aipilot-habits` | List saved habits. To delete or restore one, name it after the command (for example, `/aipilot-habits delete <habit>` or `/aipilot-habits restore <habit>`). |
-| `/aipilot-habits auto` | Learn now, and then by itself. |
-| `/aipilot-habits manual` | Learn only on request. This is the default. |
-| `/aipilot-habits learn` | Learn from new messages since the last time. |
-| `/aipilot-habits learn 100` | Learn from your last 100 messages, or from every message with `all`. |
-| `/aipilot-habits off` | Stop learning and applying habits. Saved habits remain. AIPilot never learns from messages that you send while habits are off. |
+| View all habits and reasons | Show every habit with the reason why AIPilot learned it, by category. |
+| Delete a habit | Pick a habit, read its reason and confirm. |
+| Restore a deleted habit | Pick a deleted habit and confirm. |
+| Learn now | Learn from new messages, the last 50, 100 or 300, all messages, or another number. |
+| Settings | Change the mode and the limits below. |
+
+| Setting | Default | Choices |
+|---|---|---|
+| Mode | Manual | Automatic, Manual, Off |
+| New messages before automatic learning | 10 | 10, 20, 30, 50 |
+| Most habits in use | 30 | 30, 50, 100 |
+| Most deleted habits to keep | 50 | 20, 50, 100 |
+
+- **Off** stops learning and applying habits. Saved habits remain. AIPilot never learns from messages that you send while habits are off.
+- When the list is full and a new habit finds no room, AIPilot tells you. Delete a habit or raise the limit.
+- A longer list adds text to every session, and an agent follows a short list more reliably.
+- With the Claude Code mod enabled, the menu opens directly, without a model turn. Without forms, as in print mode, the command shows the habits only.
 
 **Codex:** plugin hooks run only after you trust them. Open `/hooks` and trust the AIPilot `SessionStart` hook. Codex can ask again after an update.
 

@@ -8,7 +8,9 @@ const base = { turnId: 'one', model: 'haiku', effort: 'medium', messageCount: 5 
 
 async function host({ nested = false, lookup = () => native, connect = async () => ({ isConnected: true, server: 'plugin:aipilot:aipilot' }), callResult } = {}) {
   const hooks = {};
+  const commandHooks = {};
   const catchHandlers = {};
+  const commandCatches = {};
   const status = [];
   const tools = [];
   const calls = [];
@@ -34,7 +36,11 @@ async function host({ nested = false, lookup = () => native, connect = async () 
   };
   register((name, ...args) => {
     if (name === 'tool.call') assert.deepEqual(args[0], { tool: 'mcp__aipilot__stage' });
-    if (name === 'command.run') assert.deepEqual(args[0], { command: 'aipilot:aipilot-config' });
+    if (name === 'command.run') {
+      assert.ok(['aipilot:aipilot-config', 'aipilot:aipilot-habits'].includes(args[0].command), args[0].command);
+      commandHooks[args[0].command] = args.at(-1);
+      return { catch(handler) { commandCatches[args[0].command] = handler; } };
+    }
     hooks[name] = args.at(-1);
     return { catch(handler) { catchHandlers[name] = handler; } };
   });
@@ -49,15 +55,17 @@ async function host({ nested = false, lookup = () => native, connect = async () 
   const finish = event => hooks['turn.complete']($, { turnId: base.turnId, ...event }, e => e);
   const skillResult = { text: 'skill ran' };
   // A failing hook gets the reply of its registered catch handler, as the mod runtime does.
-  const runSettings = async (args = '') => {
-    const e = { command: 'aipilot:aipilot-config', args };
+  const runCommand = async (command, args = '') => {
+    const e = { command, args };
     try {
-      return await hooks['command.run']($, e, () => skillResult);
+      return await commandHooks[command]($, e, () => skillResult);
     } catch {
-      return catchHandlers['command.run']($, e, () => skillResult);
+      return commandCatches[command]($, e, () => skillResult);
     }
   };
-  return { calls, mcpCalls, skillResult, status, tools, start, step, enter, finish, runSettings };
+  const runSettings = (args = '') => runCommand('aipilot:aipilot-config', args);
+  const runHabits = (args = '') => runCommand('aipilot:aipilot-habits', args);
+  return { calls, mcpCalls, skillResult, status, tools, start, step, enter, finish, runSettings, runHabits };
 }
 
 test('Claude rewrites the next and later steps in place until the next declaration', async () => {
@@ -240,4 +248,29 @@ test('a connection closed after dispatch does not repeat the settings command', 
 test('a failed settings call reports that the settings did not finish', async () => {
   const app = await host({ callResult: () => { throw new Error('private detail'); } });
   assert.deepEqual(await app.runSettings(), { text: 'AIPilot settings did not finish. Check /mcp, then run /aipilot-config again.' });
+});
+
+test('the habits command opens the menu without arguments and falls back like settings', async () => {
+  const app = await host({ callResult: () => ({ content: [{ type: 'text', text: 'AIPilot habits unchanged.' }], isError: false }) });
+  assert.deepEqual(await app.runHabits('auto extra'), { text: 'AIPilot habits unchanged.' });
+  assert.deepEqual(app.mcpCalls, [['plugin:aipilot:aipilot', 'habits', {}]]);
+
+  const routed = await host({ nested: true });
+  assert.equal(await routed.runHabits(), routed.skillResult);
+  assert.deepEqual(routed.mcpCalls, []);
+
+  const offline = await host({ connect: async () => ({ isConnected: false }) });
+  assert.equal(await offline.runHabits(), offline.skillResult);
+  assert.deepEqual(offline.mcpCalls, []);
+
+  const missing = await host({ callResult: () => {
+    const error = new Error('$.mcp.call: no connected MCP tool "habits" on a server named "plugin:aipilot:aipilot"');
+    error.name = 'HooksError';
+    throw error;
+  } });
+  assert.equal(await missing.runHabits(), missing.skillResult);
+  assert.equal(missing.mcpCalls.length, 1);
+
+  const failed = await host({ callResult: () => { throw new Error('private detail'); } });
+  assert.deepEqual(await failed.runHabits(), { text: 'AIPilot habits did not finish. Check /mcp, then run /aipilot-habits again.' });
 });

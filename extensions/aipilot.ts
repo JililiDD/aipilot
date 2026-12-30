@@ -4,9 +4,9 @@ import { getSupportedThinkingLevels, StringEnum } from '@earendil-works/pi-ai';
 import { CONFIG_DIR_NAME, getAgentDir, type ExtensionAPI, type ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 import { describeMode, levels, modeOf, modes, stages, type Config } from '../skills/workflow-orchestrator/scripts/agent-config.mjs';
-import { describeDifference, learn, loadHabits, minimumNewMessages, readHabits, readJudgeHabits, type Ask } from '../skills/workflow-orchestrator/scripts/habits.mjs';
+import { describeDifference, describeSkipped, learn, loadHabits, readHabits, readJudgeHabits, settingsOf, type Ask } from '../skills/workflow-orchestrator/scripts/habits.mjs';
 import { editConfig, loadConfig, quickConfig } from './lib/config.ts';
-import { askModel, habitActions, piSessionRoots, runHabitsCommand } from './lib/habits.ts';
+import { askModel, openHabitsMenu, piSessionRoots } from './lib/habits.ts';
 import { configureJudge, isJudgeTask, modelName, requireModel, route, type StageState } from './lib/routing.ts';
 
 const skillsRoot = fileURLToPath(new URL('../skills/', import.meta.url));
@@ -17,9 +17,6 @@ function configPaths(ctx: ExtensionContext) {
     project: ctx.isProjectTrusted() ? join(ctx.cwd, CONFIG_DIR_NAME, 'aipilot.json') : undefined,
   };
 }
-
-// Learning checks for new messages at the first prompt of a session and then at this interval.
-const promptsPerCheck = 20;
 
 function isAuto(ctx: ExtensionContext) {
   return ctx.model?.provider === 'aipilot' && ctx.model.id === 'auto';
@@ -159,7 +156,9 @@ export default function aipilot(pi: ExtensionAPI) {
       if (!changes) {
         if (isRequested) notify('Another session is already learning.');
       } else if (changes.length || isRequested) {
-        notify(`AIPilot habits:\n${describeDifference(before, loadHabits())}`);
+        const after = loadHabits();
+        const skipped = describeSkipped(after);
+        notify([`AIPilot habits:\n${describeDifference(before, after)}`, skipped && `Note: ${skipped}.`].filter(Boolean).join('\n'));
       }
     } catch (error) {
       // A failed check stays quiet. The next one tries again, and /aipilot-habits shows the error.
@@ -167,11 +166,13 @@ export default function aipilot(pi: ExtensionAPI) {
     }
   }
 
-  function isAutomatic() {
+  /** The number of new messages that automatic learning waits for, or nothing when it is not on. */
+  function automaticMinimum() {
     try {
-      return loadHabits().mode === 'auto';
+      const store = loadHabits();
+      return store.mode === 'auto' ? settingsOf(store).minimumNew : undefined;
     } catch {
-      return false; // /aipilot-habits reports an unreadable file.
+      return undefined; // /aipilot-habits reports an unreadable file.
     }
   }
 
@@ -180,20 +181,19 @@ export default function aipilot(pi: ExtensionAPI) {
     const habits = readHabits();
     if (habits) event.systemPromptOptions.sections.personal_habits = habits;
     // Sub-agents and scripts have no UI. Their prompts do not come from the user.
-    if (!ctx.hasUI || event.messageType !== 'user' || prompts++ % promptsPerCheck) return;
-    if (isAutomatic()) void learnHabits(ctx, { minimum: minimumNewMessages });
+    if (!ctx.hasUI || event.messageType !== 'user') return;
+    // Learning checks for new messages at the first prompt of a session and then at this interval.
+    const minimum = automaticMinimum();
+    if (prompts++ % (minimum ?? 1) === 0 && minimum) void learnHabits(ctx, { minimum });
   });
 
   pi.registerCommand('aipilot-habits', {
-    description: 'Review personal habits, learn from recent messages, or choose auto, manual or off',
-    getArgumentCompletions(prefix) {
-      return habitActions.filter(value => value.startsWith(prefix)).map(value => ({ value, label: value }));
-    },
-    async handler(args, ctx) {
+    description: 'View, delete or restore personal habits, learn from recent messages, or change the settings',
+    async handler(_args, ctx) {
       if (!ctx.hasUI) throw new Error('/aipilot-habits requires interactive Pi.');
       try {
         // Learning can take minutes. The command returns, so the user can keep working.
-        await runHabitsCommand(ctx, args, recent => { void learnHabits(ctx, { recent }); });
+        await openHabitsMenu(ctx, recent => { void learnHabits(ctx, { recent }); });
       } catch (error) {
         ctx.ui.notify(error instanceof Error ? error.message : String(error), 'error');
       }

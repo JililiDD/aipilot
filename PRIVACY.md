@@ -25,8 +25,8 @@ When you select `aipilot/auto` in Pi, each configured provider may receive
 session history, code, and tool results. Check project overrides before use.
 The picker asks Pi for available models. It does not run live model probes.
 
-By default, habit learning reads nothing until you use `learn` of the
-`aipilot-habits` command. The optional `auto` mode learns by itself. Learning reads
+By default, habit learning reads nothing until you choose **Learn now** in the
+`aipilot-habits` menu. The optional `auto` mode learns by itself. Learning reads
 the saved Pi, Claude Code and Codex sessions of all projects, whichever of these
 hosts you use. Unless you give a number, the first run reads them in full. Later
 runs read new messages and up to 100 earlier ones for comparison. It keeps the
@@ -43,6 +43,8 @@ you turn habits on again.
 
 A `SessionStart` hook in Claude Code and Codex runs a local script at each session
 start. The script loads the saved habits. It starts learning only in `auto` mode.
+In Claude Code, a `SessionEnd` hook runs the same script at each session end. In `auto`
+mode, it learns from the new messages in the background after the session closes.
 
 Outside Pi, the optional router queries installed CLIs for account status
 and model listings. Those CLIs may contact their services. The Claude Code mod
@@ -113,8 +115,9 @@ search path. Each form refreshes it. Delete it at any time; the next form then
 queries the CLIs first.
 
 Learned habits, including deleted ones, stay in `~/.aipilot/habits.json` for all
-hosts. Run the `aipilot-habits` command with `off` to stop, and delete the file to
-remove them.
+hosts, with the habit settings. Deleted habits beyond the limit in the settings are
+removed, oldest first. To stop, open the `aipilot-habits` menu and set the mode to Off in
+**Settings**. Delete the file to remove all habits.
 
 ## Changes
 

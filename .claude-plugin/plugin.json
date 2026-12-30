@@ -38,6 +38,17 @@
           }
         ]
       }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/workflow-orchestrator/scripts/habits-cli.mjs\" session-end claude",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }

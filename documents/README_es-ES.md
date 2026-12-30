@@ -196,25 +196,34 @@ AIPilot puede aprender cómo prefiere trabajar a partir de los mensajes que escr
 
 - **Qué aprende:** cómo deben verse y comportarse los productos, cómo debe colaborar el agente con usted y cómo debe escribirse el código.
 - **Modo manual (predeterminado):** los hábitos guardados se aplican, pero AIPilot solo aprende cuando usted lo solicita.
-- **Modo automático:** AIPilot comprueba al iniciar cada sesión. Pi también comprueba cada 20 mensajes. Aprende cuando acumula al menos 20 mensajes nuevos.
+- **Modo automático:** en Claude Code, AIPilot aprende al terminar cada sesión, con cualquier número de mensajes nuevos. En los tres anfitriones también comprueba al iniciar la sesión y aprende si hay al menos 10 mensajes nuevos. Pi repite la comprobación cada 10 mensajes. Puede cambiar este número.
 - **Primera ejecución:** salvo que indique un número, lee las sesiones guardadas de todos los proyectos en los tres anfitriones.
-- **Cómo aprende:** un modelo lee sus mensajes nuevos y hasta 100 anteriores para detectar peticiones repetidas. Una segunda comprobación breve elimina las reglas que solo encajan con un producto concreto. Luego AIPilot muestra lo aprendido, actualizado o eliminado. En Pi y en modo automático se ejecuta en segundo plano; si cambia o cierra la sesión de Pi antes de terminar, la siguiente ejecución continúa. En Claude Code y Codex, `learn` informa tras un máximo de 45 segundos y completa en segundo plano las ejecuciones más largas.
+- **Cómo aprende:** un modelo lee sus mensajes nuevos y hasta 100 anteriores para detectar peticiones repetidas. Una segunda comprobación breve elimina las reglas que solo encajan con un producto concreto. Luego AIPilot muestra lo aprendido, actualizado o eliminado. En Pi y en modo automático se ejecuta en segundo plano; si cambia o cierra la sesión de Pi antes de terminar, la siguiente ejecución continúa. En Claude Code y Codex, **Learn now** informa tras un máximo de 45 segundos y completa en segundo plano las ejecuciones más largas.
 - **Qué modelo aprende:** su modelo principal de AIPilot. En Claude Code y Codex, si el modelo principal pertenece a otro anfitrión, no está configurado o el modo es Manual, se usa el modelo predeterminado del anfitrión actual.
-- **Cómo olvida:** cuando revierte una preferencia, AIPilot actualiza o elimina el hábito. Un hábito eliminado puede restaurarse.
+- **Cómo olvida:** cuando revierte una preferencia, AIPilot actualiza o elimina el hábito. Un hábito eliminado puede restaurarse mientras siga en la lista de eliminados.
 - **Dónde se aplica:** en cada nueva sesión (con o sin flujo de AIPilot) y en las revisiones de AIPilot. Su solicitud actual y las reglas del proyecto siempre tienen prioridad. Un hábito nunca autoriza una acción ni debilita una salvaguarda.
 
-**Pi:** abra `/aipilot-habits`. Use **Learn now** para elegir el alcance, **Change mode** para cambiar el modo o **Learned habits** para ver, eliminar o restaurar hábitos guardados. Para un número concreto de mensajes, también puede escribir `/aipilot-habits learn 80`.
+Abra `/aipilot-habits` en Pi o Claude Code, o `$aipilot-habits` en Codex. El comando no tiene opciones. Su menú reúne todas las acciones:
 
-**Claude Code y Codex:** use los comandos siguientes. En Codex, utilice `$aipilot-habits` en lugar de `/aipilot-habits`.
-
-| Comando | Acción |
+| Menú | Acción |
 |---|---|
-| `/aipilot-habits` | Lista los hábitos guardados. Para eliminar o restaurar uno, indíquelo tras el comando (por ejemplo, `/aipilot-habits delete <hábito>` o `/aipilot-habits restore <hábito>`). |
-| `/aipilot-habits auto` | Aprende ahora y después automáticamente. |
-| `/aipilot-habits manual` | Aprende solo cuando usted lo solicita (predeterminado). |
-| `/aipilot-habits learn` | Aprende de los mensajes nuevos desde la última vez. |
-| `/aipilot-habits learn 100` | Aprende de sus últimos 100 mensajes, o de todos con `all`. |
-| `/aipilot-habits off` | Detiene el aprendizaje y la aplicación, conservando los hábitos guardados. Los mensajes enviados mientras está desactivado nunca se usan para aprender. |
+| View all habits and reasons | Muestra todos los hábitos por categoría, con el motivo por el que se aprendieron. |
+| Delete a habit | Elija un hábito, lea el motivo y confirme. |
+| Restore a deleted habit | Elija un hábito eliminado y confirme. |
+| Learn now | Aprende de los mensajes nuevos, de los últimos 50, 100 o 300, de todos o de otro número. |
+| Settings | Cambia el modo y los límites siguientes. |
+
+| Ajuste | Predeterminado | Opciones |
+|---|---|---|
+| Modo | Manual | Automatic, Manual, Off |
+| Mensajes nuevos antes del aprendizaje automático | 10 | 10, 20, 30, 50 |
+| Máximo de hábitos en uso | 30 | 30, 50, 100 |
+| Máximo de hábitos eliminados que se conservan | 50 | 20, 50, 100 |
+
+- **Off** detiene el aprendizaje y la aplicación, y conserva los hábitos guardados. Los mensajes enviados mientras está desactivado nunca se usan para aprender.
+- Si la lista está llena y un hábito nuevo no cabe, AIPilot le avisa. Elimine un hábito o suba el límite.
+- Una lista más larga añade texto a cada sesión, y un agente sigue mejor una lista corta.
+- Con el mod de Claude Code activado, el menú se abre directamente, sin turno del modelo. Sin formularios, como en el modo print, el comando solo muestra los hábitos.
 
 **Codex:** los hooks del plugin solo se ejecutan tras confiar en ellos. Abra `/hooks` y confíe en el hook `SessionStart` de AIPilot. Codex puede volver a pedirlo tras una actualización.
 
