@@ -3,6 +3,33 @@
 All notable changes to AIPilot are documented here. Releases follow Semantic
 Versioning.
 
+## [2.15.0] - 2026-12-30
+
+### Added
+
+- **Habits menu in Claude Code and Codex.** `/aipilot-habits` (or `$aipilot-habits` in Codex) opens a form to view, delete, and restore habits, learn from a chosen range, and change the settings without habit IDs. With the Claude Code mod enabled, it opens without a model turn.
+- **Habit settings** in every host: the number of new messages before automatic learning (default 10; choices 10, 20, 30, 50), the most habits in use (default 30; choices 30, 50, 100), and the most deleted habits to keep (default 50; choices 20, 50, 100). Lowering the deleted-habit limit asks before removing older deleted habits.
+- **Learning at the end of a Claude Code session.** In automatic mode, a `SessionEnd` hook learns from any number of new messages in the background, so the next session can use the result.
+- Viewing all habits shows one Markdown table per category with each habit's reason and date (including IDs only in the no-form fallback). Pi shows a grouped plain-text list.
+- AIPilot notifies the user when a full active-habit list causes the last run to skip new habits, and stays quiet once room is freed or a subsequent run processes messages.
+
+### Changed
+
+- **Breaking:** `/aipilot-habits` no longer accepts command options. `auto`, `manual`, `off`, `learn`, `delete`, and `restore` live inside the menu. Trailing text is ignored and opens the menu. The `habits` MCP tool takes no arguments.
+- Automatic learning waits for 10 new messages instead of 20 by default. Pi checks at the same interval.
+- Restoring a deleted habit stops when the active-habit list is full instead of exceeding the limit.
+- When two active habits contradict each other, the learner prompt instructs the model to keep the one with the later `updated` time and delete the other.
+
+### Fixed
+
+- Hosts in Claude Code print mode (`CLAUDE_CODE_ENTRYPOINT=sdk-cli`) are treated as unable to show MCP elicitation forms, returning the table fallback for `habits` and the non-form guidance for `configure`.
+- Restoring a previous `skipped` count clears cleanly when the list is no longer full or when the next run processes messages.
+
+### Known limitations
+
+- The habits menu was tested through MCP elicitation and synthetic Pi screens, not in a live terminal. `SessionEnd` learning was verified with synthetic hook tests here (and in Claude Code print mode upstream on Windows); live Claude Code, Codex, and Pi interactive sessions were not tested for this release.
+- Codex learns only at session start and on request (`SessionStart` hook only).
+
 ## [2.14.1] - 2026-12-29
 
 ### Changed
@@ -591,7 +618,8 @@ Versioning.
 - Claude Code, Codex, and Grok Build installation support.
 - Deterministic browser-review rendering with vendored offline dependencies.
 
-[Unreleased]: https://github.com/JililiDD/aipilot/compare/v2.14.0...HEAD
+[Unreleased]: https://github.com/JililiDD/aipilot/compare/v2.15.0...HEAD
+[2.15.0]: https://github.com/JililiDD/aipilot/compare/v2.14.1...v2.15.0
 [2.14.1]: https://github.com/JililiDD/aipilot/compare/v2.14.0...v2.14.1
 [2.14.0]: https://github.com/JililiDD/aipilot/compare/v2.13.0...v2.14.0
 [2.13.0]: https://github.com/JililiDD/aipilot/compare/v2.12.1...v2.13.0
@@ -643,3 +671,4 @@ RELEASE 2.12.0 — 2026-12-22T09:09:15
 RELEASE 2.12.1 — 2026-12-22T09:47:00
 RELEASE 2.13.0 — 2026-12-23T15:06:52
 RELEASE 2.14.0 — 2026-12-24T16:09:43
+RELEASE 2.14.1 — 2026-12-29T15:44:34
