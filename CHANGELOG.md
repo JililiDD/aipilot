@@ -3,6 +3,16 @@
 All notable changes to AIPilot are documented here. Releases follow Semantic
 Versioning.
 
+## [2.15.1] - 2026-12-30
+
+### Added
+
+### Changed
+
+### Fixed
+
+- Pi reviewer routing now passes clean-context selection as the subagent API's top-level `context: "fresh"` field, preserving unrelated options and leaving untagged reviewers unchanged.
+
 ## [2.15.0] - 2026-12-30
 
 ### Added
@@ -619,6 +629,7 @@ Versioning.
 - Deterministic browser-review rendering with vendored offline dependencies.
 
 [Unreleased]: https://github.com/JililiDD/aipilot/compare/v2.15.0...HEAD
+[2.15.1]: https://github.com/JililiDD/aipilot/compare/v2.15.0...v2.15.1
 [2.15.0]: https://github.com/JililiDD/aipilot/compare/v2.14.1...v2.15.0
 [2.14.1]: https://github.com/JililiDD/aipilot/compare/v2.14.0...v2.14.1
 [2.14.0]: https://github.com/JililiDD/aipilot/compare/v2.13.0...v2.14.0
@@ -672,3 +683,4 @@ RELEASE 2.12.1 — 2026-12-22T09:47:00
 RELEASE 2.13.0 — 2026-12-23T15:06:52
 RELEASE 2.14.0 — 2026-12-24T16:09:43
 RELEASE 2.14.1 — 2026-12-29T15:44:34
+RELEASE 2.15.0 — 2026-12-30T12:23:59
