@@ -16,7 +16,7 @@ function fixture(pi) {
     name: 'subagent', label: 'Stub', description: 'Capture a judge assignment without launching an agent',
     parameters: { type: 'object', properties: { agent: { type: 'string' }, task: { type: 'string' } } },
     async execute(_id, input) {
-      judge = [input.model, input.options.context];
+      judge = [input.model, input.context];
       return { content: [{ type: 'text', text: 'Stub result' }], details: {} };
     },
   });

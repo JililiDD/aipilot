@@ -72,7 +72,7 @@ test('quick switches preserve stage and judge settings while changing both effec
     const judge = { agent: 'reviewer', task: '[aipilot:arbiter] decide' };
     configureJudge(judge, ctx, saved);
     assert.equal(judge.model, mode === 'simple' ? 'one/spec' : 'two/team/build');
-    assert.equal(judge.options.context, 'fresh');
+    assert.equal(judge.context, 'fresh');
   }
 });
 
@@ -216,10 +216,13 @@ test('a missing model or recursive virtual route fails instead of sending contex
 
 test('tagged reviewer calls use the configured judge in a fresh context without changing other requests', () => {
   for (const [role, model] of [['code-reviewer', 'one/spec:low'], ['arbiter', 'two/team/build']]) {
-    const input = { agent: 'reviewer', task: `[aipilot:${role}] check`, options: { context: 'fork', agentScope: 'user' } };
+    const input = { agent: 'reviewer', task: `[aipilot:${role}] check`, context: 'fork', options: { context: 'fork', agentScope: 'user' } };
+    const originalOptions = input.options;
     configureJudge(input, context(), config);
     assert.equal(input.model, model);
-    assert.deepEqual(input.options, { context: 'fresh', agentScope: 'user' });
+    assert.equal(input.context, 'fresh');
+    assert.deepEqual(input.options, { agentScope: 'user' });
+    assert.deepEqual(originalOptions, { context: 'fork', agentScope: 'user' });
     assert.equal(input.async, false);
   }
   const unrelated = { agent: 'reviewer', task: 'other review' };

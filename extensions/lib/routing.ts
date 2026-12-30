@@ -82,6 +82,9 @@ export function configureJudge(input: Record<string, unknown>, ctx: ExtensionCon
   requireModel(ctx, assignment.model);
   input.model = assignment.thinking ? `${assignment.model}:${assignment.thinking}` : assignment.model;
   input.async = false;
-  const options = input.options && typeof input.options === 'object' ? input.options : {};
-  input.options = { ...options, context: 'fresh' };
+  const options = input.options && typeof input.options === 'object' ? { ...input.options } : {};
+  delete options.context;
+  input.context = 'fresh';
+  if (Object.keys(options).length > 0) input.options = options;
+  else delete input.options;
 }
